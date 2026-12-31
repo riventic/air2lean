@@ -130,8 +130,8 @@ theorem execBody_dropCheck (c : Ctx M) (x : InstId) (tx : TyId) (i : InstId) (ti
       | rep t => rfl
       | ret u => rfl
     · rw [execInst_quiet c jid jty _ _ hq, execInst_quiet c jid jty _ _ hq,
-        evalMem_off (EnvOff.unset x env tx (.bool true)) c.func ⟨jid, jty, jop⟩ (freeInst_op hfree)]
-      refine Still.step_eq (Still.liftMem (evalMem_still c.func env jid jty hq)) fr m fun w => ?_
+        evalOn_off (EnvOff.unset x env tx (.bool true)) c.func _ ⟨jid, jty, jop⟩ (freeInst_op hfree)]
+      refine Still.step_eq (Still.liftMem (evalOn_still _ c.func env jid jty hq)) fr m fun w => ?_
       rw [Sink.set_comm env hne]
       exact ih hQ' _ fr m
 

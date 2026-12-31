@@ -294,7 +294,7 @@ def loadAt (w : Value) : StateT Frame M Value :=
   match w with
   | .cell k _ path => do liftR (cellRead c.func ty ((← get).cells k) path)
   | .ref t v => liftR (if t = ty then pure v else stuck)
-  | _ => liftMem (evalMem c.func env ⟨id, ty, .load p⟩)
+  | _ => onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩))
 
 theorem execInst_load : execInst c ⟨id, ty, .load p⟩ rest env = (do
     let v ← liftR (operand c.func env p) >>= fun w => loadAt c env id ty p w
@@ -306,7 +306,7 @@ theorem loadAt_cell (k : InstId) (pt : TyId) (path : List Nat) : loadAt c env id
 theorem loadAt_ref (t : TyId) (v : Value) : loadAt c env id ty p (.ref t v) =
     liftR (if t = ty then pure v else stuck) := rfl
 theorem loadAt_ptr (q : Zig.Ptr) : loadAt c env id ty p (.ptr q) =
-    liftMem (evalMem c.func env ⟨id, ty, .load p⟩) := rfl
+    onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩)) := rfl
 
 /-- What a `store` does at the value `w` of its pointer (`execInst`), but for the value that a read-only copy
 gets (`Env.held`). -/
@@ -317,7 +317,8 @@ def storeAt (w : Value) : StateT Frame M Unit :=
     let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
     modify (·.setCell k w)
   | .refNew => do let _ ← liftR (refStore c.func env p v)
-  | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)
+  | _ => do
+    let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩ (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
 
 theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env id ty p v (.cell k pt path) = (do
     let x ← liftR (cellVal c.func env v)
@@ -325,7 +326,8 @@ theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env 
     modify (·.setCell k w)) := rfl
 theorem storeAt_refNew : storeAt c env id ty p v .refNew = (do let _ ← liftR (refStore c.func env p v)) := rfl
 theorem storeAt_ptr (q : Zig.Ptr) : storeAt c env id ty p v (.ptr q) =
-    (do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)) := rfl
+    (do let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩
+          (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))) := rfl
 
 theorem execInst_store [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] :
     execInst c ⟨id, ty, .store p v⟩ rest env = (do

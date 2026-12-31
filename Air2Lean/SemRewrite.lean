@@ -133,10 +133,25 @@ theorem asmStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) 
   have hc : asmCells (f.withBody b raw) env i.op = asmCells f env i.op := by cases i.op <;> rfl
   simp only [asmStep, hc, evalAsm_withBody, asmWrites_withBody]
 
-theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) (i : Inst) :
-    (evalStep run (f.withBody b raw) env i : StateT Frame M Value) = evalStep run f env i := by
+theorem envStep?_withBody (w : ProgramEnv) (env : Env) (i : Inst) :
+    envStep? w (f.withBody b raw) env i = envStep? w f env i := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> first | rfl | exact asmStep_withBody ..
+  cases op <;> rfl
+
+theorem evalOn_withBody (w : ProgramEnv) (env : Env) (i : Inst) :
+    evalOn w (f.withBody b raw) env i = evalOn w f env i := by
+  rw [evalOn, evalOn, envStep?_withBody, evalMem_withBody]
+
+theorem onEnv_withBody [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (env : Env) (i : Inst)
+    (other : StateT Frame M Value) : onEnv w (f.withBody b raw) env i other = onEnv w f env i other := by
+  rw [onEnv, onEnv, envStep?_withBody]
+
+theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (env : Env) (i : Inst) :
+    (evalStep w (f.withBody b raw) env i : StateT Frame M Value) = evalStep w f env i := by
+  have ha : (evalAtomic (f.withBody b raw) env i : Zig.CM Tgt Frame Value) = evalAtomic f env i := by
+    obtain ⟨id, ty, op⟩ := i
+    cases op <;> rfl
+  simp only [evalStep, ha, onEnv_withBody, asmStep_withBody, evalMem_withBody]
 
 theorem retLoadVal_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (id : InstId) (p : Val) :
     (retLoadVal (f.withBody b raw) env id p : StateT Frame M Value) = retLoadVal f env id p := rfl
@@ -168,8 +183,8 @@ theorem callPtr_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (ca
       callPtr c env callee args := rfl
 
 /-- By cases, so that `rfl` compares one row and not the table. -/
-theorem evalOs_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (fn : OsFn) (args : List Val) :
-    (evalOs (f.withBody b raw) env fn args : StateT Frame M Value) = evalOs f env fn args := by
+theorem evalOs_withBody [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (env : Env) (fn : OsFn) (args : List Val) :
+    (evalOs w (f.withBody b raw) env fn args : StateT Frame M Value) = evalOs w f env fn args := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;> cases fn <;> rfl
 
 theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
@@ -247,9 +262,9 @@ theorem evalBound_congr (T : SpawnTargets Tgt) {f : Func} {E₁ E₂ : Env} (fn 
     cases fn <;> simp only [List.map_cons, List.map_nil, evalBound, packedOperand, h]
 
 /-- A call of an OS row runs it on the values of its operands. -/
-theorem evalOs_congr [Monad M] [BodyMonad M Tgt] {f : Func} {E₁ E₂ : Env} (fn : OsFn) (g : Val → Val) (l : List Val)
+theorem evalOs_congr [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) {f : Func} {E₁ E₂ : Env} (fn : OsFn) (g : Val → Val) (l : List Val)
     (h : ∀ v ∈ l, SameVal f E₁ E₂ (g v) v) :
-    (evalOs f E₁ fn (l.map g) : StateT Frame M Value) = evalOs f E₂ fn l := by
+    (evalOs w f E₁ fn (l.map g) : StateT Frame M Value) = evalOs w f E₂ fn l := by
   unfold SameVal at h
   rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;>
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
@@ -267,7 +282,7 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
   | none => simp only [mapM_same g l h]
   | some row =>
     cases row with
-    | os fn => exact evalOs_congr fn g l h
+    | os fn => exact evalOs_congr _ fn g l h
     | thread fn =>
       by_cases hg : callsBack fn = true
       · cases fn <;> first
@@ -320,12 +335,15 @@ theorem callPtr_prog (c : Ctx M) (q : Prog) (h : q.fnLookup = c.prog.fnLookup) (
   rfl
 
 omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] in
-theorem evalStep_prog (c : Ctx M) (q : Prog) (h : q.fnLookup = c.prog.fnLookup) (env : Env) (i : Inst) :
-    (evalStep q.asm c.func env i : StateT Frame M Value) = evalStep c.prog.asm c.func env i := by
-  rw [show q.asm = c.prog.asm from congrArg (·.2.2) h]
+theorem callValue_prog (c : Ctx M) (q : Prog) (h : q.toProgramEnv = c.prog.toProgramEnv) (env : Env) (name : String)
+    (worker : Option String) (args : Array Val) :
+    (callValue { c with prog := q } env name worker args : StateT Frame M Value) = callValue c env name worker args := by
+  unfold callValue
+  simp only [h]
+  rfl
 
 /-- A body runs the same in every program with the same loop-tick policy for its function, the same
-functions behind the function pointers and the same assembly blocks. -/
+functions behind the function pointers and the same environment. -/
 theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
     (hfn : q.fnLookup = c.prog.fnLookup) :
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
@@ -360,7 +378,8 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     intros
     simp only at *
     subst_vars
-    simp_all only [execInst, callPtr_prog c q hfn, evalStep_prog c q hfn, ite_true, ite_false, Bool.false_eq_true]
+    have henv : q.toProgramEnv = c.prog.toProgramEnv := congrArg (·.2.2) hfn
+    simp_all only [execInst, callPtr_prog c q hfn, callValue_prog c q henv, ite_true, ite_false, Bool.false_eq_true]
     try rfl
 
 /-- A function runs the same in every program with the same tick policy for it and the same functions

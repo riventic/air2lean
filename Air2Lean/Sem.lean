@@ -6094,6 +6094,10 @@ inductive EnvStep where
   | event (x : MemM Value)
   | address (x : MemM Value)
 
+/-- The step on the memory. -/
+def EnvStep.mem : EnvStep → MemM Value
+  | .event x | .address x => x
+
 def EnvStep.run [Monad M] [BodyMonad M Tgt] : EnvStep → StateT Frame M Value
   | .event x => StateT.lift (BodyMonad.shared x)
   | .address x => liftMem x
@@ -6134,14 +6138,18 @@ def deviceLoad (d : Zig.Device) (f : Func) (rt : TyId) (align : Nat) (q : Zig.Pt
 def deviceProject (d : Zig.Device) (q : Zig.Ptr) (project : Zig.Ptr → Zig.Ptr) : MemM Value :=
   .ptr <$> Zig.ptrProjectDevice d q project
 
+/-- An input of a declared block, as its event records it. -/
+def asmWord (f : Func) (env : Env) (o : AsmOperand) : Result Nat :=
+  match o.ref with
+  | some r => do match ← operand f env r with
+    | .int _ _ x => pure x.toNat
+    | _ => stuck
+  | none => stuck
+
 /-- A declared block: one event with its inputs, and its result, if it has an output. -/
 def deviceAsm (d : Zig.Device) (f : Func) (env : Env) (rt : TyId) (source : String)
     (outputs inputs : Array AsmOperand) : MemM Value := do
-  let ins ← StateT.lift (inputs.toList.mapM fun o => match o.ref with
-    | some r => do match ← operand f env r with
-      | .int _ _ x => pure x.toNat
-      | _ => stuck
-    | none => stuck)
+  let ins ← StateT.lift (inputs.toList.mapM (asmWord f env))
   if outputs.isEmpty then do Zig.vasmEffect d source ins; pure .void
   else match intTy? f rt with
     | some (s, b) => .int s b <$> Zig.vasm d source ins b
@@ -6175,7 +6183,7 @@ def envStep? (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) : Option EnvStep
       match (pointee? g i.ty).bind (layoutOf g), f.volatileTy i.ty with
       | some (size, _), true => deviceProject d q (itemPtr g t sub size k)
       | _, _ => StateT.lift stuck
-  | .elemPtr p idx => deviceStep? w f env p .address fun d g t q _ => do
+  | .elemPtr p idx => if f.laneTy i.ty then none else deviceStep? w f env p .address fun d g t q _ => do
       let k ← StateT.lift (indexOperand f env idx)
       checkCount g t k
       match (pointee? g i.ty).bind (layoutOf g), f.volatileTy i.ty with
@@ -6197,7 +6205,36 @@ def onEnv [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env) (i
 theorem envStep?_closed {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env) (i : Inst) :
     envStep? w f env i = none := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [envStep?, deviceStep?, h]
+  cases op <;> simp only [envStep?, deviceStep?, h, ite_self]
+
+/-- An access through no `volatile` pointer is no step on a device. -/
+theorem deviceStep?_plain {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk : MemM Value → EnvStep}
+    {step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value}
+    (h : ∀ t, operandTy env p = some t → f.volatileTy t = false) : deviceStep? w f env p mk step = none := by
+  unfold deviceStep?
+  split
+  · rename_i ht
+    rw [h _ ht]; rfl
+  · rfl
+
+/-- What `i` runs on the memory, if it is no access of the device: its step on the device, or `evalMem`'s. -/
+def evalOn (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) : MemM Value :=
+  match envStep? w f env i with
+  | some s => s.mem
+  | none => evalMem f env i
+
+/-- An operation that the device may have a step for (`envStep?`). -/
+def deviceOp : Op → Bool
+  | .load _ | .store .. | .ptrElemVal .. | .fieldPtr .. | .ptrAdd .. | .elemPtr .. | .asm .. => true
+  | _ => false
+
+theorem envStep?_none {op : Op} (h : deviceOp op = false) (w : ProgramEnv) (f : Func) (env : Env) (id : InstId)
+    (ty : TyId) : envStep? w f env ⟨id, ty, op⟩ = none := by
+  cases op <;> first | rfl | cases h
+
+theorem evalOn_plain {op : Op} (h : deviceOp op = false) (w : ProgramEnv) (f : Func) (env : Env) (id : InstId)
+    (ty : TyId) : evalOn w f env ⟨id, ty, op⟩ = evalMem f env ⟨id, ty, op⟩ := by
+  rw [evalOn, envStep?_none h]
 
 /-- A program without a device contract has no such step. -/
 theorem onEnv_closed [Monad M] [BodyMonad M Tgt] {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env)
@@ -8144,6 +8181,8 @@ class LoopMonad (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCP
     (h : ∀ a, Q a → Returns P (f a)) : Returns P (x >>= f)
   returns_mem {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) :
     Returns P (BodyMonad.mem x)
+  returns_shared {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) :
+    Returns P (BodyMonad.shared x)
   returns_conc {α : Type} {P : α → Prop} {x : ConcM Tgt α}
     (h : ∀ n m, AllLeaves (fun r : α × Zig.Mem => P r.1) (x n m)) : Returns P (BodyMonad.conc x)
   returns_adm {α : Type} (P : α → Prop) : admissible (fun x : M α => Returns P x)
@@ -8183,6 +8222,7 @@ instance : LoopMonad MemM where
     obtain ⟨p, hp, hf⟩ := Result.bind_ok hr
     exact h _ (hx m p hp) _ _ hf
   returns_mem h := h
+  returns_shared h := h
   returns_conc _ _ _ hr := by cases hr
   returns_adm {α} P := by
     apply admissible_pi; intro m

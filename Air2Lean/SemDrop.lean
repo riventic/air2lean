@@ -509,6 +509,43 @@ def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := 
   | some (size, _), true => projectTo f t tx base (itemPtr f t false size k)
   | _, _ => StateT.lift stuck
 
+theorem volatileTy_of_ptrTy {f : Func} {t : TyId} (h : f.ptrTy t = true) : f.volatileTy t = false :=
+  (Bool.or_eq_false_iff.1 (placeTy_ptrTy h)).1
+
+/-- No step on a device through `p`, whatever the step is. -/
+theorem deviceStep?_none {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk mk' : MemM Value → EnvStep}
+    {step step' : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value} (h : deviceStep? w f env p mk step = none) :
+    deviceStep? w f env p mk' step' = none := by
+  unfold deviceStep? at h ⊢
+  split at h
+  · split at h
+    · cases h
+    · rename_i hv; exact if_neg hv
+  · rfl
+
+/-- An item pointer on a device has no value if its type is not `volatile`. -/
+theorem elemPtr_device {w : ProgramEnv} {f : Func} {env : Env} {x : InstId} {tx : TyId} {p idx : Val} {s : EnvStep}
+    (hv : f.volatileTy tx = false) (h : envStep? w f env ⟨x, tx, .elemPtr p idx⟩ = some s) :
+    ∃ y : MemM Unit, Silent y ∧ s = .address (y >>= fun _ => StateT.lift stuck) := by
+  simp only [envStep?] at h
+  split at h
+  · cases h
+  unfold deviceStep? at h
+  split at h
+  · split at h
+    · rename_i t _ _
+      cases h
+      refine ⟨StateT.lift (volatileOperand f env t p) >>= fun _ => StateT.lift (indexOperand f env idx) >>= fun k =>
+        checkCount f.unvolatile t k, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ =>
+          Silent.bind (Silent.lift (indexOperand_run _ _ _)) fun _ => checkCount_silent _ _ _, ?_⟩
+      simp only [hv, bind_assoc]
+      refine congrArg EnvStep.address (bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_)
+      split
+      · contradiction
+      · rfl
+    · cases h
+  · cases h
+
 /-- `elem_ptr` has a pointer value. -/
 theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) {tx : TyId} (p idx : Val) (hl : f.laneTy tx = false) :
     evalMem f env ⟨x, tx, .elemPtr p idx⟩ = elemPtrP f env tx p idx >>= fun q => pure (.ptr q) := by
@@ -533,16 +570,31 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
+    simp only [execInst, evalStep, onEnv, envStep?, deviceStep?_plain (p := p) (fun t h => by rw [ht] at h; cases h), ite_self,
+      atomicOp, asmOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
     obtain ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩ := foldOk_elim hT hfold ht
+    cases hd : envStep? c.prog.toProgramEnv c.func env ⟨x, tx, .elemPtr p idx⟩ with
+    | some s =>
+      -- On a device the item pointer of the type `tx`, which is not `volatile`, has no value.
+      obtain ⟨y, hy, hs⟩ := elemPtr_device (volatileTy_of_ptrTy hp) hd
+      simp only [execInst, evalStep, onEnv, hd, hs, atomicOp, Bool.false_eq_true, ↓reduceIte, EnvStep.run, liftMem_bind,
+        bind_assoc]
+      exact Ub.silent hy fun _ => Ub.of_le (stuck_le _ _)
+    | none =>
+    have hplain : ∀ {mk step}, deviceStep? c.prog.toProgramEnv c.func env p mk step = none :=
+      deviceStep?_none (by simpa only [envStep?, laneTy_of_ptrTy hp, Bool.false_eq_true, ↓reduceIte] using hd)
     -- The run before: the pointer, the load through it, the rest.
     have hb : execInst c ⟨x, tx, .elemPtr p idx⟩ (⟨u, tu, .load (.inst x)⟩ :: rest) env =
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
+      have hl : ∀ q {mk step}, deviceStep? c.prog.toProgramEnv c.func (env.set x tx (.ptr q)) (.inst x) mk step = none :=
+        fun q => deviceStep?_plain fun t h => by
+          simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.some.injEq] at h
+          rw [← h]; exact volatileTy_of_ptrTy hp
+      simp only [execInst, evalStep, onEnv, hd, envStep?, hl, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -558,8 +610,8 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, atomicOp, asmOp, dctx,
-          evalMem_withBody]
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, onEnv_withBody, onEnv, envStep?, hplain,
+          atomicOp, asmOp, dctx, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
     | true =>
@@ -570,7 +622,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
         cases p <;>
-          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, dctx,
+          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep, onEnv, envStep?, atomicOp, asmOp, Bool.false_eq_true, dctx,
             hview, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
@@ -837,7 +889,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
-      simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, tyOf_withBody]
+      simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, onEnv_withBody, tyOf_withBody]
       exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl)
   case case18 =>
@@ -847,7 +899,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
-      simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, cellVal_withBody,
+      simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, onEnv_withBody, cellVal_withBody,
         cellWrite_withBody, refStore_withBody]
       exact Rl.bind_right fun held => (ih held).1 ((henv.hold p held).set (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl)
@@ -991,11 +1043,14 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           rw [dropBody_alone D F rest hD hF,
             Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19
               h20 h21 h22]
-          have he : (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
-              liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+          have hop : formation op = true ∨ deviceOp op = false := by
+            cases op <;> first | exact .inl rfl | exact .inr rfl | (simp [makesPtr, formation, ptrCast] at hform)
+          have he : (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+              liftMem (evalOn c.prog.toProgramEnv c.func env ⟨id, ty, op⟩) := by
+            rw [← onEnv_evalOn _ _ _ _ _ hop]
             cases op <;> first | rfl | (simp [makesPtr, formation, ptrCast] at hform)
           rw [he]
-          refine Ub.silent (evalMem_makesPtr c.func env id ty hform) fun v => ?_
+          refine Ub.silent (evalOn_makesPtr _ c.func env id ty hform) fun v => ?_
           have h := (ih v).1 (henv.set (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
           rwa [execBody_off (dctx c b) id _ _ _ (EnvOff.unset id env ty v) hfree] at h
         -- A folded pair: the item pointer `id` and the `load` after it.

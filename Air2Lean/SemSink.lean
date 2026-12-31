@@ -285,6 +285,15 @@ theorem evalMem_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     | exact StillM.lift (evalLanes f env _)
     | exact StillM.lift (evalPure f env _)
 
+theorem deviceOp_of_quiet {op : Op} (h : quiet op = true) : formation op = true ∨ deviceOp op = false := by
+  cases op <;> first | exact .inl rfl | exact .inr rfl | (simp [quiet, formation] at h; done)
+
+theorem evalOn_still (w : ProgramEnv) (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : quiet op = true) : StillM (evalOn w f env ⟨id, ty, op⟩) := by
+  rcases deviceOp_of_quiet h with hf | hd
+  · exact StillM.of_silent (evalOn_silent w f env id ty hf)
+  · rw [evalOn_plain hd]; exact evalMem_still f env id ty h
+
 section Exec
 variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [BodyMonad M Tgt]
@@ -293,7 +302,8 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M 
 theorem execInst_quiet (c : Ctx M) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst) (env : Env)
     (h : quiet op = true) :
     execInst c ⟨id, ty, op⟩ rest env =
-      liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+      liftMem (evalOn c.prog.toProgramEnv c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+  rw [← onEnv_evalOn _ _ _ _ _ (deviceOp_of_quiet h)]
   cases op <;> first
     | (simp [quiet, formation] at h; done)
     | (rw [execInst] <;> rfl)
@@ -970,13 +980,13 @@ theorem execBody_walk
     intro i rest env p hop ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
-    simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, tyOf_withBody]
+    simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, onEnv_withBody, tyOf_withBody]
     exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case18 =>
     intro i rest env p v hop ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
-    simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, cellVal_withBody,
+    simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, onEnv_withBody, cellVal_withBody,
       cellWrite_withBody, refStore_withBody]
     exact Rl.bind_right fun held => ih held (hset _ _ .void hq (hhold env p held hI)) hrest
   case case19 =>
@@ -1146,7 +1156,7 @@ theorem execInst_makesPtr {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMona
     (c : Ctx M) (id : InstId) {f : Func} (ty : TyId) {op : Op} (rest : List Inst)
     (env : Env) (h : makesPtr f ty op = true) :
     execInst c ⟨id, ty, op⟩ rest env =
-      liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+      liftMem (evalOn c.prog.toProgramEnv c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
   rcases Bool.or_eq_true _ _ ▸ h with h | h
   · exact execInst_quiet c id ty rest env (quiet_of_formation h)
   · cases op <;> first
@@ -1198,7 +1208,7 @@ may pass: the body that ran it first has the outcome of the body that runs it af
 theorem execBody_sink_at (c : Ctx M) (x : InstId) (tx : TyId) {xop : Op} {f : Func}
     (hx : makesPtr f tx xop = true) (R : List Inst) : ∀ (B : List Inst), (∀ j ∈ B, passable x xop j = true) →
     ∀ (env : Env) (fr : Frame) (m : Zig.Mem) (v : Value),
-      ((evalMem c.func env ⟨x, tx, xop⟩).run m).run = some (.ok (v, m)) →
+      ((evalOn c.prog.toProgramEnv c.func env ⟨x, tx, xop⟩).run m).run = some (.ok (v, m)) →
       UbM (startAt m ((execBody c (B ++ R) (env.set x tx v)).run fr))
         (startAt m ((execBody c (B ++ ⟨x, tx, xop⟩ :: R) env).run fr)) := by
   intro B
@@ -1215,9 +1225,9 @@ theorem execBody_sink_at (c : Ctx M) (x : InstId) (tx : TyId) {xop : Op} {f : Fu
     obtain ⟨jid, jty, jop⟩ := j
     simp only [passable, Bool.and_eq_true, bne_iff_ne, ne_eq] at hj
     obtain ⟨⟨⟨hpass, hne⟩, hxfree⟩, hfree⟩ := hj
-    have hset : ∀ w, ((evalMem c.func (env.set jid jty w) ⟨x, tx, xop⟩).run m).run =
+    have hset : ∀ w, ((evalOn c.prog.toProgramEnv c.func (env.set jid jty w) ⟨x, tx, xop⟩).run m).run =
         some (.ok (v, m)) := fun w => by
-      rw [evalMem_off (EnvOff.unset jid env jty w) c.func ⟨x, tx, xop⟩ hxfree]; exact hv
+      rw [evalOn_off (EnvOff.unset jid env jty w) c.func _ ⟨x, tx, xop⟩ hxfree]; exact hv
     simp only [List.cons_append, execBody]
     rcases passOp_cases hpass with ⟨n, rfl⟩ | ⟨n, dv, rfl⟩ | ⟨bd, rfl, hck⟩ | hq
     · simp only [execInst]
@@ -1243,8 +1253,8 @@ theorem execBody_sink_at (c : Ctx M) (x : InstId) (tx : TyId) {xop : Op} {f : Fu
       | rep t => exact UbM.refl _
       | ret u => exact UbM.refl _
     · rw [execInst_quiet c jid jty _ _ hq, execInst_quiet c jid jty _ _ hq,
-        evalMem_off (EnvOff.unset x env tx v) c.func ⟨jid, jty, jop⟩ (freeInst_op hfree)]
-      refine Still.step (Still.liftMem (evalMem_still c.func env jid jty hq)) fr m fun w => ?_
+        evalOn_off (EnvOff.unset x env tx v) c.func _ ⟨jid, jty, jop⟩ (freeInst_op hfree)]
+      refine Still.step (Still.liftMem (evalOn_still _ c.func env jid jty hq)) fr m fun w => ?_
       rw [set_comm env hne]
       exact ih hB' _ fr m v (hset w)
 
@@ -1265,7 +1275,7 @@ theorem execBody_sinkHead (f : Func) (S : InstId → Bool) (c : Ctx M) (hc : ∃
       simp only [execBody]
       rw [execInst_makesPtr c x tx _ env h.2]
       have hx : makesPtr c.func tx xop = true := by obtain ⟨b, hb⟩ := hc; rw [hb]; exact h.2
-      exact ub_silent_at (evalMem_makesPtr c.func env x tx hx) fr m fun v hv =>
+      exact ub_silent_at (evalOn_makesPtr _ c.func env x tx hx) fr m fun v hv =>
         execBody_sink_at c x tx h.2 _ _ (List.all_eq_true.mp List.all_takeWhile) env fr m v hv
     · exact Ub.refl _
 

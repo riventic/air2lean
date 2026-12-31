@@ -594,6 +594,13 @@ instance [SpawnTargets Tgt] : LoopMonad (ConcM Tgt) where
     · trivial
     · trivial
     · exact h m r hx
+  returns_shared {α P x} h n m := by
+    refine AllLeaves.bind (fun a k _ => ?_) (Zig.ConcM.stop n m) (AllLeaves.intro (fun _ => trivial) _)
+    show AllLeaves (fun r : α × Zig.Mem => P r.1) (.leaf (x.run a.2).run)
+    rcases hx : (x.run a.2).run with _ | _ | r
+    · trivial
+    · trivial
+    · exact h a.2 r hx
   returns_conc h := h
   returns_adm {α} P := by
     apply admissible_pi_apply (β := fun n => Zig.Mem → Zig.CoN Tgt (α × Zig.Mem) n)
