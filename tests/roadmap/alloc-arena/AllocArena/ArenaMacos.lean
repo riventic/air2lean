@@ -329,31 +329,31 @@ instance : Zig.Packed c_MAP__struct_1 32 where
   -- 2: arena.buffer
   (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 4096)) .undef, 1, .global),
   -- 3: heap.PageAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 4: heap.PageAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 5: heap.PageAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 6: heap.PageAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 7: arena.node_buf
   (Array.replicate (Zig.Enc.size (Vector (BitVec 64) 8)) .undef, 8, .global),
   -- 8: heap.ArenaAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 9: heap.ArenaAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 10: heap.ArenaAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 11: heap.ArenaAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 12: heap.FixedBufferAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 13: heap.FixedBufferAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 14: heap.FixedBufferAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 15: heap.FixedBufferAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 16: heap.PageAllocator.addr_hint
   (Zig.Enc.encode (none : Option (Zig.Ptr)), 8, .global),
   -- 17: a constant
