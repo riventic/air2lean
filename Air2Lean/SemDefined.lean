@@ -27,8 +27,8 @@ theorem map_ok {x : Result α} {f : α → α} (e : f <$> x = x) {r : α} (h : x
 
 /-- `map_ok` for the value of a run in memory. -/
 theorem map_run_ok {x : MemM α} {m : Zig.Mem} {f : α → α}
-    (e : (fun r : α × Zig.Mem => (f r.1, r.2)) <$> x.run m = x.run m) {r : α × Zig.Mem}
-    (h : (x.run m).run = some (.ok r)) : f r.1 = r.1 := congrArg Prod.fst (map_ok e h)
+    (e : (fun r : α × Zig.Mem => (f r.1, r.2)) <$> x.run m = x.run m) {m' : Zig.Mem} {r : α}
+    (h : (x.run m).run = some (.ok (r, m'))) : f r = r := congrArg Prod.fst (map_ok e h)
 
 /-- `map_ok` for a tree: every result after every schedule. -/
 theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f : α → α} (e : f <$> x = x) :
