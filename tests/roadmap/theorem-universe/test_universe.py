@@ -721,12 +721,12 @@ class ReplayTests(unittest.TestCase):
             self.assertRegex(run()['errors'][0], 'no source of HostImports.Gen')
             (work / 'made/HostImports').mkdir(parents=True)
             (work / 'made/HostImports/Gen.lean').write_text(
-                '-- air2lean-profile: {}\nimport ZigLean\nimport ZigLean.Env.Boxhub\n')
+                '-- air2lean-profile: {}\nimport ZigLean\nimport ZigLean.Env.HostLog\n')
             report = run(sources=work / 'made')
             self.assertEqual(report['status'], 'fail')
             self.assertEqual(len(report['errors']), 2, report)
             for error, name in zip(report['errors'], ('log', 'panic')):
-                self.assertIn(f'declares a binding that the translation does not have: extern:boxhub_{name}', error)
+                self.assertIn(f'declares a binding that the translation does not have: extern:host_{name}', error)
 
     def test_a_gate_refuses_a_module_that_a_package_directory_hides(self):
         gated = sorted(universe.GATES)[0]

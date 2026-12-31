@@ -13774,21 +13774,49 @@
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/protocol/check.sh"
       },
-      "block_sha256": "b9321ea00b11bb798b4cbb4ec2103316cbc51b96a8a23bdab0ebd93bde6e36e5"
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
+    },
+    "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-ask-any-thread": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/protocol/check.sh"
+      },
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
+    },
+    "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-ask-other-place": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/protocol/check.sh"
+      },
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
+    },
+    "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-ask-out-of-mutex": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/protocol/check.sh"
+      },
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
+    },
+    "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-ask-part-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/protocol/check.sh"
+      },
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
     },
     "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-other-place": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/protocol/check.sh"
       },
-      "block_sha256": "b9321ea00b11bb798b4cbb4ec2103316cbc51b96a8a23bdab0ebd93bde6e36e5"
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
     },
     "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-out-of-mutex": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/protocol/check.sh"
       },
-      "block_sha256": "b9321ea00b11bb798b4cbb4ec2103316cbc51b96a8a23bdab0ebd93bde6e36e5"
+      "block_sha256": "5672181e48e1e589615b048f8111e6cd54998980a230383010014fc8edb27f52"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-count-untied": {
       "killed_by": {

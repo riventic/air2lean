@@ -160,6 +160,7 @@ FIRST = [
       for ns in ENV_THREADED),
     ('Proofs/Shared/Handoff/ThreadInv.lean', '.', 'Proofs.Shared.Handoff.ThreadForms', 'Zig.Handoff'),
     ('Proofs/Shared/Handoff/IoInv.lean', '.', 'Proofs.Shared.Handoff.IoForms', 'Zig.Handoff'),
+    ('Proofs/Shared/Handoff/CancelInv.lean', '.', 'Proofs.Shared.Handoff.CancelForms', 'Zig.Handoff'),
     ('Proofs/Shared/Late/Inv.lean', '.', 'Proofs.Shared.Late.Forms', 'Zig.Late'),
     ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
     ('Proofs/Shared/MutexCounter/ThreadInv.lean', '.', 'Proofs.Shared.MutexCounter.ThreadForms', 'Zig.MutexCounter'),
@@ -170,7 +171,8 @@ FIRST = [
 # The modules of `FIRST` that are no translation: their loops are fields of a code structure, which stands for
 # the generated code of several translations (Air2Lean/InvGenProtocol.lean). No export is behind one, so the
 # generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
-STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms', 'Proofs.Shared.Late.Forms',
+STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms',
+              'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
               'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
               'Counts.Forms'}
 
@@ -190,6 +192,8 @@ FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
     **{f'Proofs/Shared/Handoff/{unit}Inv.lean':
            ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
+    'Proofs/Shared/Handoff/CancelInv.lean': (
+        'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_wait']),
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
     'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
@@ -197,8 +201,8 @@ FIRST_CONTRACTS = {
         'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
-        'Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
-                                      'Waits.SwapStep']),
+        'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
+                                              'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
     **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
