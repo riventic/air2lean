@@ -139,7 +139,8 @@ echo differential >> "$MOCK_EVENTS"
 if [ "$MOCK_MODE" = detected ] && [ "$PWD" -ef "$MOCK_BASELINE/../repo" ]; then
   first=$(printf '%s' "${AIR2LEAN_EXAMPLES:0:1}" | tr '[:lower:]' '[:upper:]')
   module="Proofs/$first${AIR2LEAN_EXAMPLES:1}/Gen.lean" declared=${AIR2LEAN_DIFF_MUTANT:-}
-  if cmp -s "$MOCK_BASELINE/$module" "$module"; then
+  # The copy holds only the modules that mutate.sh edits (SOURCE_PATHS): an absent one is unchanged.
+  if [ ! -e "$module" ] && [ ! -e "$MOCK_BASELINE/$module" ] || cmp -s "$MOCK_BASELINE/$module" "$module"; then
     [ -z "$declared" ] || { echo "undue mutant: $declared"; exit 1; }
   else
     [ "${declared%%=*}" = "$module" ] && cmp "$MOCK_BASELINE/$module" "${declared#*=}" ||
