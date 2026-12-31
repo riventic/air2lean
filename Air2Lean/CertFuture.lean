@@ -58,7 +58,7 @@ theorem noCell_of_valOk {ty : Ty} {v : Value} (h : valOk ty v = true) : v.noCell
     | rfl
     | exact h
     | exact (Bool.and_eq_true_iff.1 h).2
-    | cases h
+    | simpa [Value.noCell] using h
 
 theorem noCell_of_zip {ι : Type} {p : ι → Value → Bool} (hp : ∀ i x, p i x = true → x.noCell = true) {is : List ι}
     {v : Value} (hn : v.hasCount is.length = true) (h : ((is.zip (v.items?.getD [])).all fun a => p a.1 a.2) = true) :
@@ -272,7 +272,7 @@ theorem StoredAll.errUnion16 {s : TyId} {d : Zig.ErrorDomain}
     (hb : errStored f 16 s) (hn : d.names.size ≤ Zig.errCapacity 16) (hz : (e.size != 0 || errIntRepr f) = true)
     (hl : (layoutOf f t == some ((Zig.Enc.errorUnionWithW 16 e).size, (Zig.Enc.errorUnionWithW 16 e).align)) = true)
     (hc : StoredAll f n c enc e) : StoredAll f (n + 1) t (Value.ofExcept enc) (Zig.errorUnionEnc d e) :=
-  errorUnionEncW_sixteen d e ▸ .errUnion h hs hb hn hz hl hc
+  Zig.errorUnionEncW_sixteen d e ▸ .errUnion h hs hb hn hz hl hc
 
 theorem StoredAll.itemEnc (h : StoredAll f.noBody (f.types.size + 1) t enc e) (hd : hasDicts f = true) :
     ∃ d, itemEnc? f t = some d ∧ EncVia (fun _ => True) enc d e := by
@@ -294,7 +294,7 @@ theorem asyncC_same {σ₁ σ₂ : Type} [Zig.Enc α] (policy : Zig.SpawnPolicy)
   have once : SameTree (Zig.asyncEagerC eager : CM Tgt σ₁ _) (Zig.asyncEagerC eager : CM Tgt σ₂ _) :=
     .bind (.lift _) fun _ => .pure _
   unfold Zig.asyncWithPolicyC Zig.asyncOutcomeC
-  refine .bind (.lift _) fun choice => .ite once (.bind (.lift _) fun slot => .bind (.lift _) fun r => ?_)
+  refine .bind (.lift _) fun (choice : Nat) => .ite once (.bind (.lift _) fun slot => .bind (.lift _) fun r => ?_)
   cases r with
   | ok tid => exact .bind (.lift _) fun _ => .pure _
   | error _ => exact .bind (.lift _) fun _ => once
@@ -487,13 +487,15 @@ theorem StoredAll.await {e : Zig.Enc α} (h : StoredAll f.noBody (f.types.size +
     (p : Zig.Ptr) : (StateT.lift (@awaitTree Tgt Value (Sem.resultDict f c) p) : CM Tgt Frame Value) =
       enc <$> StateT.lift (@awaitTree Tgt α e p) := by
   have hv := awaitC_via (Tgt := Tgt) (σ := Frame) (h.resultDict hd) ⟨⟩ p
-  rwa [awaitC_tree, awaitC_tree] at hv
+  rw [@awaitC_tree Tgt Value Frame (Sem.resultDict f c), @awaitC_tree Tgt α Frame e] at hv
+  exact hv
 
 theorem StoredAll.cancel {e : Zig.Enc α} (h : StoredAll f.noBody (f.types.size + 1) c enc e) (hd : hasDicts f = true)
     (p : Zig.Ptr) : (StateT.lift (@cancelTree Tgt Value (Sem.resultDict f c) p) : CM Tgt Frame Value) =
       enc <$> StateT.lift (@cancelTree Tgt α e p) := by
   have hv := cancelC_via (Tgt := Tgt) (σ := Frame) (h.resultDict hd) ⟨⟩ p
-  rwa [cancelC_tree, cancelC_tree] at hv
+  rw [@cancelC_tree Tgt Value Frame (Sem.resultDict f c), @cancelC_tree Tgt α Frame e] at hv
+  exact hv
 
 /-! ## The targets and their tasks -/
 
