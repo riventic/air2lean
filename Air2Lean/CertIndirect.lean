@@ -176,7 +176,7 @@ def fnAlignTys (f : Func) : List TyId :=
   let insts := f.allInsts.toList
   let tyOf (r : InstId) : Option TyId := (insts.find? (·.id == r)).map (·.ty)
   ((insts.flatMap fun i => match i.op with
-    | .bitcast a => i.ty :: (Sem.valTy tyOf a).toList
+    | .bitcast _ a => i.ty :: (Sem.valTy tyOf a).toList
     | _ => []).filter fun t => (fnPtrTyName? f.types t).isSome && (Sem.ptrAlignOf f t).isNone).eraseDups
 
 /-- The alignment of each type of `fnAlignTys f`. `air`: the AIR of `f` in the certificate. -/
