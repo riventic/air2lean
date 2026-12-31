@@ -2975,13 +2975,6 @@
       },
       "entry_sha256": "ffa01b50cd77f1d8bba0552f979452a1290f8917f82dd36e500ea471cd1f8799"
     },
-    "tests/roadmap/air-semantics/mutations.py#cast-fn-to-fn-stuck": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/mutations.py"
-      },
-      "entry_sha256": "b1f6d5ceb096e6daeef572bbb0ad7d25f17ad8eb0bbe832cf912a863a58fe751"
-    },
     "tests/roadmap/air-semantics/mutations.py#cast-int-to-bool-inverted": {
       "killed_by": {
         "kind": "check",

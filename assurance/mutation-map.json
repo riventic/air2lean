@@ -374,6 +374,14 @@
           "anchor": "def test_packed_padding_rejected"
         },
         {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_padded_union_tag_rejected"
+        },
+        {
+          "path": "tests/roadmap/illegal-behavior/FnAlignCases.lean",
+          "anchor": "check s!\"{name} at {off}\""
+        },
+        {
           "path": "tests/roadmap/build-modes/WideMul0141.lean",
           "anchor": "Row 1: `@mulWithOverflow"
         },
@@ -443,6 +451,8 @@
         {"name": "stage2-shl-sat-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
         {"name": "stage2-padded-atomic-load-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
         {"name": "stage2-padded-union-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
+        {"name": "padded-union-tag-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
+        {"name": "fn-align-unchecked", "path": "tests/roadmap/illegal-behavior/mutations.py", "category": "layout"},
         {
           "name": "narrow-union-field-any-backend",
           "path": "tests/roadmap/build-modes/mutations.py",
@@ -7760,7 +7770,7 @@
         {"name": "addr-value-pointers-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cast-fn-source-aligned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cast-fn-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
-        {"name": "cast-fn-to-fn-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cast-fn-source-align-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cast-any-align-unknown", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "volatile-access-covered", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cast-volatile-nullable-untested", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
