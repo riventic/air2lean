@@ -596,8 +596,9 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   -- (the premise of a checked sum reads the value at the first item left, and so does what an inner loop starts with)
   let due := if (checked || !m.inner.isEmpty) && F.list then #[now.replace "Pending (" "Due ("] else #[]
   let left? ← m.data?.mapM fun _ => leftAt m.s
-  -- (the state that an inner loop leaves is not known here: `% B` says that its rank is below `B`)
-  let rankNow := s!"{name}.rank s.{m.sel.field}{if m.inner.isEmpty then "" else s!" % {B}"}"
+  -- (the state that an inner loop leaves, or a computed one, is not known here: `% B` says that its rank is below `B`)
+  let unknown ← pure !m.inner.isEmpty <||> (m.steps.filterMap (·.next?)).anyM m.sel.computed
+  let rankNow := s!"{name}.rank s.{m.sel.field}{if unknown then s!" % {B}" else ""}"
   let meas ← match left? with
     | none => pure rankNow
     | some n => if m.counts then text n else pure s!"{if B == 1 then "" else s!"{B} * "}({← text n}) + {rankNow}"
