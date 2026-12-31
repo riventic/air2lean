@@ -163,12 +163,13 @@ sum (`credits (k + 3)` pays `credits (k + 1)` and leaves `credits 2`); otherwise
 when the arithmetic solver proves `n ≤ c` from the facts, and none when it proves `c = n`. So a
 step or a call takes its credits from the credits held (`tick_credit`, a contract with a declared
 count), and the receipts of several steps and calls are one sum in the postcondition. The pass runs
-after the range laws; an atom of `Q` with an unknown count is matched by unification as before.
+after the range laws. An unknown in a count (`credits (R - (?n + 1))`) is first the number that a fact of `Q` gives it
+(`⟪?n = e⟫`, the runs left of a counted loop); an atom whose count stays unknown is matched by unification.
 Where the state holds no atom of `X` at all, `X n` with `n = 0` by the facts is nothing, by the head's **zero**
 `X … 0 … = emp` (`credits_zero`, `spent_zero`, `turns_zero`): the receipts that a loop's invariant counts, at the
 loop's entry.
 A head has one sum law and one zero. Regression: `tests/roadmap/sep-auto/SepAuto/Sums.lean` (steps, calls by
-contract, counts by the facts, a count of zero, a user's counted assertion with another argument; rejected: more
+contract, counts by the facts, an unknown that a fact gives, a count of zero, a user's counted assertion with another argument; rejected: more
 credits than held, a count that may not be zero).
 
 ### Providers
