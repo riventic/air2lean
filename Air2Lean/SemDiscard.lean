@@ -65,7 +65,7 @@ theorem CopyGives.discardC {c : Bytes.Copy} (h : CopyGives c) (size al : Nat) (p
   rw [bind_pure_unit, Zig.Auto.liftMem_bind] at h
   rw [← h, bind_assoc]
   refine bind_congr fun _ => ?_
-  exact (pure_bind _ _).symm
+  rw [Zig.CNorm.liftMem_pure, pure_bind]
 
 /-! ## Plain bytes
 
