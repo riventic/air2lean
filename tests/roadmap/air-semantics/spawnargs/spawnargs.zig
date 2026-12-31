@@ -159,12 +159,12 @@ const has_group = @import("builtin").zig_version.minor >= 16;
 
 /// Tasks of a group, which the caller can run itself.
 pub fn task(io: Io, g: *Io.Group, j: Job, p: *u32) void {
-    g.async(io, give, .{j});
-    g.async(io, give, .{Job{ .at = p, .weight = 2 }});
+    g.@"async"(io, give, .{j});
+    g.@"async"(io, give, .{Job{ .at = p, .weight = 2 }});
 }
 
 pub fn taskShape(io: Io, g: *Io.Group, s: Shape, p: *u32) void {
-    g.async(io, draw, .{ s, p });
+    g.@"async"(io, draw, .{ s, p });
 }
 
 fn load(j: Job) u32 {
@@ -180,18 +180,18 @@ fn sizeOf(s: Shape, d: u32) u32 {
 }
 
 pub fn future(io: Io, j: Job) u32 {
-    var f = io.async(load, .{j});
-    return f.await(io);
+    var f = io.@"async"(load, .{j});
+    return f.@"await"(io);
 }
 
 pub fn futureMade(io: Io, p: *u32, v: u32) u32 {
-    var f = io.async(load, .{Job{ .at = p, .weight = v }});
-    return f.await(io);
+    var f = io.@"async"(load, .{Job{ .at = p, .weight = v }});
+    return f.@"await"(io);
 }
 
 pub fn futureShape(io: Io, s: Shape, v: u32) u32 {
-    var f = io.async(sizeOf, .{ s, v });
-    return f.await(io);
+    var f = io.@"async"(sizeOf, .{ s, v });
+    return f.@"await"(io);
 }
 
 comptime {

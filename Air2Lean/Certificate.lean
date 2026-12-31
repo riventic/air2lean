@@ -2764,7 +2764,6 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     -- new row needs a decision.
     match fn with
     | .spawn | .groupAsync | .groupConcurrent | .futureAsync =>
-      if let some why := spawn.outside then throw s!"spawns a thread, and {why}"
       let some (w, _, g, fields) := worker.bind fun w =>
           (match fn with
             | .spawn => spawn.targets
@@ -6217,12 +6216,12 @@ private def certTargets (spawn : CertSpawn) (certified : Array Func) : Array Cer
   let mut others := #[]
   for ((w, ctor, g, fields), kind) in spawn.targets.map (·, TaskKind.thread) ++ spawn.groups.map (·, .group) ++
       spawn.futures.map fun (w, ctor, g, fields, _) => ((w, ctor, g, fields), .future) do
-    match certified.find? (·.name == w), fields.mapM (scalar? g), spawn.outside with
-    | some f, some scalars, none =>
+    match certified.find? (·.name == w), fields.mapM (scalar? g) with
+    | some f, some scalars =>
       let t : CertTarget :=
         { f, ctor, fields := scalars, kind, wrapped := fields.map (isWrapped g), unions := fields.map (hasUnion g) }
       covered := covered.push t
-    | _, _, _ => others := others.push ctor
+    | _, _ => others := others.push ctor
   return (covered, others)
 
 /-- The spawn targets as functions of the program (`Sem.SpawnTargets`), before the steps, and the
@@ -6301,6 +6300,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
   let child (t : String) := if tls then s!"threadStorage (tlsOf program) (runTask genC {t})" else s!"runTask genC {t}"
   let mut out := if tls then #["/-- The `threadlocal` globals of the program, with their initial bytes, are those of the generated dispatcher. -/",
     s!"theorem tls_init : tlsOf program = {ns}.tlsInit := rfl", ""] else #[]
+  -- The thread's instances are the same on both sides of `⊑`.
+  let enter := if tls then "  rw [tls_init]\n  refine threadStorage_mono _ ?_\n" else ""
   for t in covered do
     let d := t.stem declOf
     if t.hasUnion then
@@ -6308,7 +6309,6 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
       let rules := String.join (names.map (s!"↓{·}, "))
       let task := s!"(definedTask_of {if names.length == 1 then names[0]! else s!"⟨{", ".intercalate names}⟩"})"
       let run := match t.kind with | .thread => "runTask_thread" | .group => "runTask_group" | .future => "runTask_future"
-      let enter := if tls then "  rw [tls_init]\n  refine threadStorage_mono _ ?_\n" else ""
       out := out ++ #[
         s!"/-- A child that runs `{t.f.name}`: the generated dispatcher runs the same definition. The semantics has no run of a",
         "captured tagged union whose payload is undefined. -/",
@@ -6327,8 +6327,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
         s!"/-- A task of `Io.async` that runs `{t.f.name}`: the generated dispatcher runs the same definition and writes the",
         "same result, which is stuck in the semantics if it is no value of the type. -/",
         s!"theorem dispatch_{d}{t.binders} :",
-        s!"    Lean.Order.PartialOrder.rel (runTask genC ({t.term t.vars} : {T})) ({ns}.dispatch {t.term t.vars}) := by",
-        s!"  show Lean.Order.PartialOrder.rel (genC {str t.f.name} {t.args} >>= fun r =>",
+        s!"    Lean.Order.PartialOrder.rel ({child s!"({t.term t.vars} : {T})"}) ({ns}.dispatch {t.term t.vars}) := by",
+        s!"{enter}  show Lean.Order.PartialOrder.rel (genC {str t.f.name} {t.args} >>= fun r =>",
         s!"    Zig.ConcM.liftMem (completeTask p (SpawnTargets.worker {T} {str t.f.name}) r)) _",
         s!"  rw [worker_{declOf t.f}]",
         s!"  simp only [{ns}.dispatch, air_sem]",
@@ -6482,7 +6482,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     -- A proof for each item of `genCArms`, in their order.
     s!"    ⟨{",\n      ".intercalate armProofs.toList}⟩",
     s!"    fun _ _ => {if open_ then "rfl" else if registry then "others_of_empty (by decide +kernel)" else "others_of_plain rfl (by decide +kernel)"})", ""]
-  if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf (program.funcs.any (·.globals.any (·.threadlocal)))
+  out := out ++ dispatchCert T ns covered others declOf (program.funcs.any (·.globals.any (·.threadlocal)))
   for f in conc do
     let d := declOf f
     let s := sig f
