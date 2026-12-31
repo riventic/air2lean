@@ -3875,6 +3875,18 @@ theorem sim_onEnv {w : ProgramEnv} {f f' : Func} {E E' : Env} {i i' : Inst} {x y
     cases s <;> exact offFrame_lift _
   · exact h
 
+/-- An assembly block, on the program's device or not. -/
+theorem sim_evalStep_asm (hρ : Inj ρ) {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) (id : InstId)
+    (ty : TyId) {source : String} {vol : Bool} {clobbers : Array String} {outs ins : Array AsmOperand}
+    (hi : InstOk f ⟨id, ty, .asm source vol clobbers outs ins⟩) :
+    Sim (M := M) ρ (renV ρ) (evalStep w f (renEnv ρ env) ⟨ρ id, ty, renFlat ρ (.asm source vol clobbers outs ins)⟩)
+      (evalStep w f env ⟨id, ty, .asm source vol clobbers outs ins⟩) := by
+  have he := envStep?_asm_congr ρ w f (renEnv ρ env) env (ρ id) id ty source vol clobbers outs ins fun o ho v hv =>
+    agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv
+  have hs := sim_renV (sim_asmStep (M := M) hρ (run := w.asm) hinv id ty hi)
+    (ok_mono (ok_asmStep w.asm f env _) fun _ => renV_of_noCell ρ)
+  exact sim_onEnv he hs
+
 theorem sim_env {cG c : Ctx M} {l l' : List Inst} {E env : Env} (h : E = renEnv ρ env)
     (hs : Sim ρ (renExit ρ) (execBody cG l (renEnv ρ env)) (execBody c l' env)) :
     Sim ρ (renExit ρ) (execBody cG l E) (execBody c l' env) := by
@@ -4328,11 +4340,8 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     | true =>
       cases op <;> first
         | (cases hm; done)
-        | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody, evalStep, atomicOp, asmOp,
-             Bool.false_eq_true, reduceIte] at hok ⊢
-           exact sim_default hρ (sim_onEnv (envStep?_asm_congr ρ _ _ _ _ _ _ _ _ _ _ _ _ fun o ho v hv =>
-             agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv) (sim_renV (sim_asmStep hρ hinv id ty hi)
-               (ok_mono (ok_asmStep ..) fun _ => renV_of_noCell ρ))) hok ih')
+        | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
+           exact sim_default hρ (sim_evalStep_asm hρ hinv id ty hi) hok ih')
     | false =>
     have hev : (evalStep c.prog.toProgramEnv c.func (renEnv ρ env) ⟨ρ id, ty, renFlat ρ op⟩ : StateT Frame M Value) =
         evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ :=
