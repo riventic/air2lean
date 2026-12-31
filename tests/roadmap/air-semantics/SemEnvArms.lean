@@ -268,10 +268,18 @@ def osChecks : List Check :=
 
 def checks : List Check := accessChecks ++ addressChecks ++ plainChecks ++ asmChecks ++ osChecks
 
+/-- `execFunc` with its monad as a run-time argument. The compiler keeps copies of `Sem`'s functions for one monad in
+the modules that use them (`evalOs` in `SemView`), and `env_mutations.py` builds only the mutated module again: this
+call runs the code of `Sem` itself. -/
+@[noinline, nospecialize]
+def interpret {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
+    [BodyMonad M Tgt] (p : Program) (call : Oracle M) (f : Func) (args : List Value) : M Value :=
+  execFunc p call f args
+
 /-- The outcome is the wanted one, and the coverage says "outside" of exactly the stuck functions. -/
 def Check.run (c : Check) : Bool × Bool :=
   let p : Program := { c.env with funcs := #[c.f] }
-  let got := outcome (execFunc p (fun _ _ => StateT.lift Sem.stuck) c.f c.args)
+  let got := outcome (interpret p (fun _ _ => StateT.lift Sem.stuck) c.f c.args)
   let outside := !(Census.semReasons p c.f).isEmpty
   (decide (got = c.want), outside == decide (c.want = .stuck))
 
