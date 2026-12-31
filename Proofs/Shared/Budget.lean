@@ -107,6 +107,29 @@ states it). -/
 @[fsym] theorem Post.of_capped (h : Run Wait Read Step ns deadline c s n c₁ s₁) (hn : n = cap) :
     Post Wait Read Step ns deadline c s cap .capped c₁ s₁ := .capped (hn ▸ h)
 
+/-! The verdict `capped` at the cap `n` says that `n` rounds gave no answer. So the statement of a solver at the
+number of rounds done is the state of its loop, and these are its laws: no round, one more, and the verdict that a
+round from there gives. -/
+
+@[fsym] theorem Post.none (hn : n = 0) : Post Wait Read Step ns deadline c s n .capped c s := .capped (.zero hn)
+
+@[fsym] theorem Post.more {a : Bool} (h : Post Wait Read Step ns deadline c s n .capped c₁ s₁)
+    (hr : Read c₁ t c₂) (hs : Step s₁ a s₂) (ha : ¬a = true) (hd : ns t < deadline)
+    (hw : Wait c₂ c₃) (hm : m = n + 1) : Post Wait Read Step ns deadline c s m .capped c₃ s₂ := by
+  cases h with | capped h => exact .capped (h.succ hr hs ha hd hw hm)
+
+@[fsym] theorem Post.then_solved (h : Post Wait Read Step ns deadline c s n .capped c₁ s₁) (hr : Read c₁ t c₂)
+    (hs : Step s₁ true s₂) (hn : n < cap) (hd : ns t < deadline) :
+    Post Wait Read Step ns deadline c s cap .solved c₂ s₂ := by
+  cases h with | capped h => exact .solved h hn hr hd hs
+
+@[fsym] theorem Post.then_expired (h : Post Wait Read Step ns deadline c s n .capped c₁ s₁) (hr : Read c₁ t c₂)
+    (hn : n < cap) (hd : deadline ≤ ns t) : Post Wait Read Step ns deadline c s cap .expired c₂ s₁ := by
+  cases h with | capped h => exact .expired h hn hr hd
+
+@[fsym] theorem Post.at_cap (h : Post Wait Read Step ns deadline c s n .capped c₁ s₁) (hn : n = cap) :
+    Post Wait Read Step ns deadline c s cap .capped c₁ s₁ := hn ▸ h
+
 /-! ### A clock that does not go back -/
 
 /-- No read is below the bound of the state before it, nor above the bound of the state after it. -/

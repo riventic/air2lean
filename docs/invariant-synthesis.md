@@ -1526,6 +1526,60 @@ the eight translations of `tests/roadmap/env-boundaries` (12 loops; statements i
 exchange may fail every time, a request of total correctness, and three loops outside the family: one that counts what
 it did, one that can repeat forever, one that terminates but changes its state; mutants of the invariants and of the program).
 
+### Implemented: the counted statement (a function's promise at the count)
+
+A loop of the family counts a local up to a bound and does one thing per iteration that only a contract describes: a call
+through a pointer, a step on an abstract state. What `i` iterations did is what the function that runs the loop
+promises for the bound `i`, so the invariant is read off **the function's statement** (`--contract`, as for the
+retry loop) and no relation is guessed. The family (`Air2Lean/InvGenCount.lean`):
+
+* finds the local that every repeating path raises by 1 after a test that it is below a bound that no iteration changes,
+  and requires that the function enters the loop with 0 there;
+* runs the function after the loop for each exit, which gives the value that it returns there;
+* takes the statement's postcondition at the value for the exit of the loop's test, with the count in the place of the
+  bound. Where a hypothesis says that the bound is a list's length (`items.len.toNat = ys.length`), the list's first
+  items stand for the list. An assertion that the precondition has word for word is a frame and stays as it is;
+* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure.
+
+Why the postcondition at the count is an invariant is said by laws of the statement's relations (`@[fsym]`), next to their
+definitions: they hold of no iteration and of one more, and an exit gives what the function promises
+(`Budget.Post.none`, `.more`, `.then_solved`, `.then_expired`, `.at_cap`). The check is the walk of the whole
+function against the statement, with the rules of the calls. A call through a pointer has a rule about the module's table
+(`Table.callOr`).
+
+Outside the family, each with its reason in the record: a count that does not start at 0, a function that does more after
+the loop than return, a postcondition that does not depend on the number of iterations, and a statement whose
+postcondition at the count is no invariant.
+
+Clients: `solveUntil` (`tests/roadmap/deadline-budget`, statement `SolveStmt` in `DeadlineBudget/Spec.lean`), whose
+hand-written invariant is deleted: a solver of any kind, called through a pointer until a clock's deadline or a
+cap; and `tests/roadmap/loop-tactics/upto` (`upto.zig`: a number of steps, a search with a cap, items sent while there is room,
+and four loops outside the family; mutants of the invariants and of the program).
+
+### Implemented: the wait (loops that ask until the answer ends them)
+
+A loop of the family asks again until the answer is the one that it waits for: `while (status.* & 1 == 0) {}` on a device's
+register, `while (!move(q)) {}`. An iteration is one call, or one load that a rule describes, and changes no local. The rule
+(`--contract`) says what one question does, by cases on the answer. In the case that asks again, what the rule asks for
+holds of other values of its variables, a count has gone down by one (`k = k' + 1`), and some terms are the
+same as before (`kept' = kept`). The family (`Air2Lean/InvGenWait.lean`) reads off the rule which case that is, which
+variables change, the count and the kept terms:
+
+* the invariant at the count `n` is what the rule asks for, of some values whose count is `n` and at which each kept term
+  has its value from the loop's entry, which is a parameter;
+* the exit post is the rule's other case, with the kept terms by these parameters.
+
+The count is a value of the ghost state and not of a local, so the definitions are those of the credit mode, and the proof counts
+one step for each question. The check is one iteration by the rule.
+
+Outside the family, each with its reason in the record: an iteration that changes a local or does more than ask, and a rule
+that says of no count that it goes down.
+
+Clients: `putc` (`tests/roadmap/volatile-effects`, rule `status_poll` in `DeviceEffects/Spec.lean`), whose hand-written
+invariant is deleted together with the relation behind it (the trace after some of the polls): one read of the status
+register under the polling contract `Answers`, whose premise `Ends` names the state in which the wait ends; and `tests/roadmap/loop-tactics/wait` (`wait.zig`: units moved one at a time, an answer that is
+returned, and three loops outside the family; mutants of the invariants and of the program).
+
 ### Implemented: the credit mode (a second invariant per loop body)
 
 A statement with an exact step count (`sum_exact`, `freeAll_exact`) walks its loop while paying
@@ -1903,6 +1957,8 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 16 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/items` (`ItemsSpec.lean`, `Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/upto` (`UptoSpec.lean`, `Proof.lean`, 12 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/wait` (`WaitSpec.lean`, `Proof.lean`, 8 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
 
@@ -2108,12 +2164,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | Loops | Count | Family | Why |
 |---|---|---|---|
 | `WP.loop` over a protocol: `Proofs/Atomics`, `Shared`, `Threads`, `Threadsync` (2); `tests/roadmap/event-reuse` | 6 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
-| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
+| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call. The statement is for every queue and every logic `L` with `L.Pushes`, and it pays for each step. `fsym` has no loop rule for a variable `FLogic` and a counted rule for total and concurrent triples only, so the walk that would check an invariant stops at the loop |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
-| `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 10 loops keep a hand-written invariant: 6 concurrent and 4 sequential.
+So 8 loops keep a hand-written invariant: 6 concurrent and 2 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2121,7 +2175,8 @@ themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two en
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
 waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
-(4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10.
+(4) make it 15, the receivers whose wait is a parameter (3) make it 12, `countdown` (2) makes it 10, and the
+counted statement (`solveUntil`) and the wait (`putc`) make it 8.
 
 ### Engine ledger rows
 
