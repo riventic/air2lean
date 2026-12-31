@@ -1749,13 +1749,13 @@ def hasPlaces (f : Func) : Bool :=
     | _ => false
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the places that its pointers name, the parts of values behind them, the conversions to its enums, what its
+structs, unions, arrays and vectors, the test of its slice parameters at 32-bit pointers, the places that its pointers name, the parts of values behind them, the conversions to its enums, what its
 floats' operations and a capped target's integers read from its dialect, the functions behind its pointers
 (`indirectFacts`), the conversions of its calls (`abiFacts`), the target and the flags of its calls of OS rows (`osFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f || !(payloadPtrs f).isEmpty ||
   !(pointerFacts f).isEmpty || !(laneCasts f).isEmpty ||
-  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f || !f.abiCalls.isEmpty ||
+  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.params.any (slice32 f) || f.dialect.intAlignCap.isSome || callsIndirect f || !f.abiCalls.isEmpty ||
   !(osCalls f).isEmpty || (allInsts f.body).any (·.op matches .alloc) || AsmCert.hasBlocks f
 
 /-- The type `t` below its optionals and error unions. -/
@@ -5316,8 +5316,7 @@ def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f (hyps.map fun (i, _) => s!"h{i}")
-      ([s!"typed_{d}"] ++ if f.params.any (slice32 f) && !folded f then [air] else []) asEqs}", ""]
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f (hyps.map fun (i, _) => s!"h{i}") [s!"typed_{d}"] asEqs}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func → String)
