@@ -58,7 +58,7 @@ theorem noCell_of_valOk {ty : Ty} {v : Value} (h : valOk ty v = true) : v.noCell
     | rfl
     | exact h
     | exact (Bool.and_eq_true_iff.1 h).2
-    | simpa [Value.noCell] using h
+    | (simp only [Value.noCell, h, Bool.true_and, Bool.and_true]; done)
 
 theorem noCell_of_zip {ι : Type} {p : ι → Value → Bool} (hp : ∀ i x, p i x = true → x.noCell = true) {is : List ι}
     {v : Value} (hn : v.hasCount is.length = true) (h : ((is.zip (v.items?.getD [])).all fun a => p a.1 a.2) = true) :
@@ -564,12 +564,11 @@ theorem completeTask_le {w : ResultTy} {e : Zig.Enc α} (h : Stored w.func.noBod
     rw [hb]
   · exact fun _ => FlatOrder.rel.bot
 
-/-- The child of an `Io.async`. -/
+/-- The child of an `Io.async`: its function, and the write of its result. -/
 theorem futureChild_le {x : ConcM Tgt α} {slot : Zig.Ptr} {w : Option ResultTy} {k : α → MemM Unit}
     (h : ∀ a, completeTask slot w (enc a) ⊑ k a) :
-    ((enc <$> x) >>= fun r => ConcM.liftMem (completeTask slot w r)) ⊑ x >>= fun a => ConcM.liftMem (k a) := by
-  rw [bind_map_left]
-  exact MonoBind.bind_mono_right fun a => ConcM.monotone_liftMem (fun x : MemM Unit => x) monotone_id _ _ (h a)
+    (x >>= fun a => ConcM.liftMem (completeTask slot w (enc a))) ⊑ x >>= fun a => ConcM.liftMem (k a) :=
+  MonoBind.bind_mono_right fun a => ConcM.monotone_liftMem (fun x : MemM Unit => x) monotone_id _ _ (h a)
 
 namespace Cert
 attribute [air_sem] callValue_futureTask asyncC_tree awaitC_tree cancelC_tree toFuture_ofFuture noCell_ofFuture
