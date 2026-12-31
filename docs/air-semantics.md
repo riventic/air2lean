@@ -115,6 +115,10 @@ The file first quotes every original function and validated model input with con
 terms (`Reify`), including bodies outside the proof fragment. The complete `program` owns
 lookup and derived classification. For each selected function `f`, `air_f` names that original
 function; native round-trip checks compare the complete program to the decoded golden AIR.
+A term that occurs more than once in the functions outside their bodies (a type, a layout, the target, the error
+table) is a definition of the certificate, `shared_<k>`, that the functions name (`Reify.quote`,
+`Air2Lean/ReifyShared.lean`): by unfolding, `source_<i>` is still the whole constructor term. Whole type tables are
+seldom equal, as a type names its parts by their places in the table of its function.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
 `tick_f` reads its entry (`Program.tickPolicy_of_tickPolicies`), and `policy_f`/`entry_f`/`frame_f` are
