@@ -522,7 +522,7 @@ theorem encIn_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × 
   · cases he; exact encIn_unionEnc _ _ _ _ (hte _ rfl) (hps _ rfl)
   · split at he
     · cases he
-      exact encIn_unionEnc _ _ _ _ (encIn_via _ _ _ fun _ _ _ _ => BytesIn.of_noFrag rfl) (hps _ rfl)
+      exact encIn_unionEnc _ _ _ _ (encIn_via _ _ _ fun _ _ _ _ => BytesIn.of_noFrag (noFrag_replicate_undef 0)) (hps _ rfl)
     · cases he
   · cases he
 
