@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemStruct
 
 /-!
 # Stores of constants by their bytes, in certificates
@@ -46,6 +46,6 @@ a value `x` with these bytes in a dictionary `E` of the same size. -/
 theorem memset_bytes {β : Type} {E : Zig.Enc β} {x : β} {D : Zig.Enc Value} {bs : Array Zig.Byte} (hs : D.size = E.size)
     (hb : bs = E.encode x) (p : Zig.Ptr) (n : BitVec 64) (al : Nat) :
     @Zig.memset Value { D with encode := fun _ => bs } al p n (some .void) = @Zig.memset β E al p n (some x) :=
-  memset_congr hs hb al p n
+  memset_congr (D := { D with encode := fun _ => bs }) hs hb al p n
 
 end Air2Lean.Sem.Cert
