@@ -296,6 +296,8 @@ def toolchains(unit):
         patched.update(zig_versions())
     if len(re.findall(re.escape(WS) + r'/zig-air-\d+\.\d+\.\d+/', text)) != len(re.findall('zig-air-', text)):
         raise Unsupported('a patched compiler not at github.workspace/zig-air-VERSION')
+    if re.search(r'(?<!%s/)(?<!\$GITHUB_WORKSPACE/)host-zig/' % re.escape(WS), text):
+        raise Unsupported('the stock compiler not at github.workspace/host-zig')
     stock = set(re.findall(r'host-zig-(\d+\.\d+\.\d+)', text))
     if 'host-zig/' in text or any(v.strip() == 'zig' for v in unit['env'].values()):
         stock.add(unit['zig'])

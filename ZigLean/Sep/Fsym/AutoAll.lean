@@ -13,6 +13,7 @@ import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Inv.Prefix
 import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Inv.Sift
+import ZigLean.Sep.Inv.Contents
 import ZigLean.Sep.Inv.Switch
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
@@ -106,7 +107,8 @@ registered ghost updates (`Bump`) and its instance over the nodes of a child all
 lists of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out
 (`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores
 of every width at plain owned bytes and regions (`AtomicBytes`), the items that a counted
-loop has handled (`Swept`), Writer calls through a vtable (`WriterIface`),
+loop has handled (`Swept`), the order of a binary heap (`Sift`) and the contents of a stack or a heap (`Contents`),
+Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the read of a slice's items
