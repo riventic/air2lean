@@ -3,10 +3,11 @@
 
     python3 -B tests/roadmap/air-semantics/spawn_certificates.py BINARY [--jobs N] [--only NAME...]
 
-Two fixtures at every version, each function of them with a certificate that Lean checks, children included
-(`whole_sound`): fixtures/spawnargs (spawnargs/spawnargs.zig), one function per shape of a captured value (structs as a
+Two fixtures, each function of them with a certificate that Lean checks, children included (`whole_sound`), at every
+version: fixtures/spawnargs (spawnargs/spawnargs.zig), one function per shape of a captured value (structs as a
 whole and made at the spawn, nested, with pointers, optionals, error unions, slices, arrays, enums, packed structs and
-tagged unions; threads, tasks of an `Io.Group` and of `Io.async`), and the publisher of tests/roadmap/pointer-atomics.
+tagged unions; threads, tasks of an `Io.Group` and of `Io.async`), and fixtures/spawntls, the same beside a `threadlocal` global (from 0.15.2: the
+translator refuses the constant address that 0.14.1 gives one).
 Each mutant of a certificate or of the generated module must fail first at the theorem named with it. The runner is
 test_lean.py's.
 """
@@ -29,7 +30,7 @@ FALLIBLE = ['--spawn-policy', 'fallible']
 FIXTURES = {
     **{f'spawnargs {v}': (HERE / f'fixtures/spawnargs/{v}/x86_64-linux', 'spawnargs.', [], None) for v in ALL},
     'spawnargs 0.17.1 fallible': (HERE / 'fixtures/spawnargs/0.17.1/x86_64-linux', 'spawnargs.', FALLIBLE, None),
-    **{f'spawntls {v}': (HERE / f'fixtures/spawntls/{v}/x86_64-linux', 'spawntls.', [], None) for v in ALL},
+    **{f'spawntls {v}': (HERE / f'fixtures/spawntls/{v}/x86_64-linux', 'spawntls.', [], None) for v in ALL[1:]},
     'spawnargs 0.17.1 aarch64': (HERE / 'fixtures/spawnargs/0.17.1/aarch64-linux', 'spawnargs.', [], None),
 }
 MUTATED = 'spawnargs 0.17.1'
