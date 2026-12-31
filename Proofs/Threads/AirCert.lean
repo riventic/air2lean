@@ -14,6 +14,8 @@ import Proofs.Threads.Gen
 
 set_option linter.unusedSimpArgs false
 
+noncomputable section
+
 namespace Threads.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -54,7 +56,7 @@ of no illegal behaviour must still treat these rewrites as trusted.
 * `threads.parallelCounter` ub-refined-Canon: itemReads
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -1163,7 +1165,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -2140,7 +2142,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -4690,7 +4692,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -7882,7 +7884,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -14591,7 +14593,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -19419,7 +19421,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 1360 in
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -27972,7 +27974,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -32662,7 +32664,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -34684,7 +34686,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -35967,7 +35969,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_10 : _root_.Air2Lean.Func :=
+noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -43302,7 +43304,7 @@ theorem xchgRace_sound (p0 : BitVec 32) (p1 : BitVec 32) :
 -/
 
 /-- `atomic.Value(threads.Phase).init` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -43313,7 +43315,7 @@ def raw_0 : Func :=
     ⟨6, 5, (.retLoad (.inst 2))⟩] }
 
 /-- `atomic.Value(u32).init` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -43324,7 +43326,7 @@ def raw_1 : Func :=
     ⟨6, 5, (.retLoad (.inst 2))⟩] }
 
 /-- `threads.bump` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -43371,7 +43373,7 @@ def raw_2 : Func :=
     ⟨50, 6, (.ret .void)⟩] }
 
 /-- `threads.claim` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -43421,7 +43423,7 @@ def raw_3 : Func :=
     ⟨50, 11, (.ret .void)⟩] }
 
 /-- `threads.claimOnce` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 1, (.line 2)⟩,
     ⟨1, 2, .alloc⟩,
@@ -43516,7 +43518,7 @@ def raw_4 : Func :=
     ⟨101, 22, (.ret (.inst 100))⟩] }
 
 /-- `threads.disjoint` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -43589,7 +43591,7 @@ def raw_5 : Func :=
     ⟨74, 15, (.ret (.inst 73))⟩] }
 
 /-- `threads.parallelCounter` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -43734,7 +43736,7 @@ def raw_6 : Func :=
     ⟨169, 10, (.ret (.inst 168))⟩] }
 
 /-- `threads.race` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -43801,7 +43803,7 @@ def raw_7 : Func :=
     ⟨68, 15, (.ret (.inst 67))⟩] }
 
 /-- `threads.swapFlag` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -43832,7 +43834,7 @@ def raw_8 : Func :=
     ⟨27, 10, (.ret .void)⟩] }
 
 /-- `threads.writeFlag` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -43850,7 +43852,7 @@ def raw_9 : Func :=
     ⟨13, 7, (.ret .void)⟩] }
 
 /-- `threads.xchgRace` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
+noncomputable def raw_10 : Func :=
   { source_10 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,

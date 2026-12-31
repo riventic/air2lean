@@ -293,9 +293,10 @@ theorem bind_congr_result {α β : Type} {x : Result α} {k₁ k₂ : α → Res
 theorem bind_congr_liftMem {Tgt α β : Type} {x : Result α} {k₁ k₂ : α → Zig.ConcM Tgt β}
     (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
     (Zig.ConcM.liftMem (StateT.lift x) : Zig.ConcM Tgt α) >>= k₁ = Zig.ConcM.liftMem (StateT.lift x) >>= k₂ := by
-  obtain ⟨y, rfl⟩ : ∃ y : Option (Except Zig.Error α), x = y := ⟨_, rfl⟩
-  funext n m
-  rcases y with _ | _ | r
+  suffices ∀ y : Option (Except Zig.Error α), (∀ r, y = some (.ok r) → k₁ r = k₂ r) →
+      (Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) : Zig.ConcM Tgt α) >>= k₁ =
+        Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) >>= k₂ from this x.run h
+  rintro (_ | _ | r) h <;> funext n m
   · rfl
   · rfl
   · exact congrFun (congrFun (h r rfl) n) m
