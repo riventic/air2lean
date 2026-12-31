@@ -33,14 +33,43 @@ def FnTables.cons {p : Program} {tn : String} {table : Option (List (Nat × Opti
     | _, .head _ => h
     | x, .tail _ hx => tables.2 x hx⟩
 
+/-- `fnPtrTyName?` for the kernel, which reads the bytes of a name (`Eval.startsWith`): `String.startsWith` goes through
+its characters and proofs that they are valid, for each name of the type table. -/
+def fnPtrTyBytes? (types : Array Ty) (ty : TyId) : Option String :=
+  match types[ty]? with
+  | some (.ptr _ _ c) => match types[c]? with
+    | some (.other tn) => if Eval.startsWith (Eval.bytes "fn (") (Eval.bytes tn) then some tn else none
+    | _ => none
+  | _ => none
+
+theorem fnPtrTyBytes?_eq (types : Array Ty) : fnPtrTyBytes? types = fnPtrTyName? types := by
+  funext ty
+  unfold fnPtrTyBytes? fnPtrTyName?
+  generalize types[ty]? = t
+  rcases t with _ | t
+  · rfl
+  cases t with
+  | ptr _ _ c =>
+    dsimp only [Option.bind_eq_bind, Option.bind_some]
+    generalize types[c]? = t
+    rcases t with _ | t
+    · rfl
+    cases t with
+    | other tn =>
+      simp only [← Eval.startsWith_eq, isFnTy, Option.bind_some]
+      by_cases h : tn.startsWith "fn (" <;> simp [h]
+    | _ => rfl
+  | _ => rfl
+
 /-- `Program.fnTargets` from the tables; `none` if a type of `f` is not in them. -/
 def targetsBy (tables : List (String × Option (List (Nat × Option String)))) (f : Func) : Option (List String) :=
-  (((List.range f.types.size).filterMap (fnPtrTyName? f.types)).mapM fun tn =>
+  (((List.range f.types.size).filterMap (fnPtrTyBytes? f.types)).mapM fun tn =>
     (tables.find? fun x => Eval.sameText x.1 tn).map fun x =>
       (x.2.getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []).map fun l => l.flatten.eraseDups
 
 theorem Program.fnTargets_of {p : Program} (tables : FnTables p) {f : Func} {names : List String}
     (h : targetsBy tables.1 f = some names) : p.fnTargets f = names := by
+  rw [targetsBy, fnPtrTyBytes?_eq] at h
   obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.mp h
   have flat : ∀ (types : List TyId) {l : List (List String)},
       ((types.filterMap (fnPtrTyName? f.types)).mapM fun tn => (tables.1.find? fun x => Eval.sameText x.1 tn).map fun x =>
