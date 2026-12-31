@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | the closing audit | passed at ceede42c5b (45 of 45 parts and `combine`, 2026-12-30); once more after the decisions of 2026-12-31 |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (12 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | loop families without a generator (7 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 138 functions of the census; steps 8 and 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -83,7 +83,7 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 10 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 7 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
 - **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), also
   with a computed next state; waits on a protocol's shared state (#1672), also where the wait is a parameter of the code
@@ -196,7 +196,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [ptr-from-int-held-block](docs/engine-ledger.md#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | - |
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
-| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 6 |
+| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 3 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
 | [invgen-device-trace](docs/engine-ledger.md#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | 1 |
 | [invgen-sweep-slice-items](docs/engine-ledger.md#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | - |
