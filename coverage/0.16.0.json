@@ -5671,13 +5671,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -6972,13 +6970,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -7574,13 +7570,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -7940,13 +7934,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -8143,13 +8135,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -8278,13 +8268,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -8434,13 +8422,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -8646,13 +8632,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -8789,13 +8773,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -28850,13 +28832,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastUn: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -29540,13 +29520,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -29957,13 +29935,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -30900,13 +30876,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -31171,13 +31145,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -31505,13 +31477,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -31870,13 +31840,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -32009,13 +31977,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastBin: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -70942,13 +70908,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastUn: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -71069,13 +71033,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastUn: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -71284,13 +71246,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "fastUn: flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -76111,7 +76071,7 @@
       "Air2Lean/Air/StrictJson.lean": "07d2196f6e0896e9b21ba7786bcbff3e3d92b393b27546bcc4a4e3c013673616",
       "Air2Lean/AsmAllowlist.lean": "17ee0329d4391057ebcb3720679e4a789985748778e4c88f4ddf843bc6854bf5",
       "Air2Lean/AsmBackends.lean": "bffddc18c822158ec33d4536cb646ca027df7e61c1dc99137c40591488bafe47",
-      "Air2Lean/AsmCert.lean": "77d3eb971e8d5b5e20661b292aa31fc12431a0da4ce36dfb8a9fd4bf910f754e",
+      "Air2Lean/AsmCert.lean": "c66aab102a0a3e2badc665e4a666974bb9858734aad4d1fdb6f510311d68c55c",
       "Air2Lean/AsmContract.lean": "0550e89fbfb6d23a3af1aeaa4cc8f3d42db708104418774cc4903202d3e57b99",
       "Air2Lean/AsmFeatures.lean": "272700ec5906312704058509464ebd310806311c340709c5281d838fe795f52a",
       "Air2Lean/AsmIdentity.lean": "70344ee1223125b1de6c3fc3fe7b57bb324dfdf71caa0eb91b4005e5685c816a",
@@ -76131,7 +76091,7 @@
       "Air2Lean/Census.lean": "95db018bbc11b9c1fa5e6230421271d5f12e28a8db6edb6ca38debf560590cd8",
       "Air2Lean/CertAbi.lean": "a034bdc27e72e9210b9af22983c15304b4c205fc1066f7ced209a8d20504314d",
       "Air2Lean/CertAnswers.lean": "405bd1e02eedf9927eef3f7e1cabcd3d1f24e6c71212acc884d6f58bcba9e540",
-      "Air2Lean/CertAsm.lean": "1b8cab91acbdbe961867833dcd187e4f4a599d5145f2a11fb4a4882799c6adfa",
+      "Air2Lean/CertAsm.lean": "2322fbe7ec0a4f99b3167674ed71ca4cba935d9c3150abecd1324dc2c733c84d",
       "Air2Lean/CertBounds.lean": "b2a5b308db33773a5ccb28785e5cf49c775b4db7fade2874d83894d91cba7614",
       "Air2Lean/CertCallees.lean": "f5072a77d2965ac6536dcdf3c26921436e470fa067997c1fd59d4e91ef7c1254",
       "Air2Lean/CertEquations.lean": "4cd5954f1863e36edbfa942d498325277dcdc73a78b61e3ee0c812935bf55829",
@@ -76141,12 +76101,12 @@
       "Air2Lean/CertPackedCast.lean": "59c4d74ea42dbbaa8d9c2bd7308a3d4d480ac52ab1dc53bca0a719c7c5c98ef2",
       "Air2Lean/CertPackedEq.lean": "0baebf35b3eec445771bcfbaf21f47e34b0b996609def8650d386d56bd455565",
       "Air2Lean/CertPlace.lean": "8f1c2c2c1da6216424cf8e023fd100e529baa066aad7ed2b1c19f5ec9b78b184",
-      "Air2Lean/Certificate.lean": "2151080abfc3eb64eee4d155a86aac15c86c8dc76a4c3ec96052ef4a67186fa3",
+      "Air2Lean/Certificate.lean": "c00a68b0f46cbfe36c23e38fdb69694421ee5659d39def27a015943d1c6ba7a1",
       "Air2Lean/Check.lean": "1e3c24a98a73fc17f4ca4613ed0ea7f0ec9d2304862a5c007d9fd6495e11aba7",
       "Air2Lean/Device.lean": "7e48f76d70f8f4b86b105fafa2fef56f6af37651ece3954c31deb7bb5f870aca",
       "Air2Lean/Diagnose.lean": "8fadcae75fadd9e7c02f963c27a898245db55fde07f6b65d7c2c6472f417af50",
       "Air2Lean/Diagnostic.lean": "3d6dd95b82722bd0a11baa179196eab366897b7fbc79b8019671a5005e77ceaf",
-      "Air2Lean/Emit.lean": "bef0ab7376e01cc3d92f4550a83969ff57777bdbbb02b52fb99c87fd89171c97",
+      "Air2Lean/Emit.lean": "cf179b9be0cb560fd5ad706d7d99013549d5e6efe0f5c2b2b21b16f95c11bc89",
       "Air2Lean/FastMath.lean": "59efe46e59837c42cac438bbc840577c9b669db3cc73fe97095550abfbce3aca",
       "Air2Lean/InvGen.lean": "0da5e36a7c1b5e7e39fd8a725476441d43436ddfb48476d938869726e072887e",
       "Air2Lean/InvGenBranch.lean": "d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f",
@@ -76182,18 +76142,18 @@
       "Air2Lean/PolicyTable.lean": "bfa2b06a874e16e38a82e8e186b1e7ff2daa033857085f705fcf37916e924f85",
       "Air2Lean/Program.lean": "522c6f00137faf9a496ce6041cb203b9890085094b421c376f83c907d1721ca2",
       "Air2Lean/ProofApi.lean": "2931e739cd23e8931bcfe4f7ab5f3c946b5ec3555cf2a7d8777e29f9c1efdb6d",
-      "Air2Lean/RawCertificate.lean": "a000e0e43a5b2665e1a96cef35056fdbac820cacce066499a9950a3c4dbbbe0f",
+      "Air2Lean/RawCertificate.lean": "2ec114c937c933847681f8026e30f77ab44fec8d8540a04df6d160df612d1462",
       "Air2Lean/Reify.lean": "79c3a3bead4c8f2cd9e52e26cef254c7e4fe53b4bc0468afa7d3639396b1816f",
-      "Air2Lean/Renumber.lean": "69c00df95e3e5a7d806a390a9a9c15de9e1f4c6965aaeab147441c6ac63841f2",
+      "Air2Lean/Renumber.lean": "42bd0e93dbf07e34e1e41c7a7a6aa6a4bd9ef26c27aaf5827f6d59ded5accb0e",
       "Air2Lean/RenumberProgram.lean": "81a0f9ea53ed98ebe0782e2c7d5cc67b3a84c8ad17d19cce9f4d90785c49606c",
       "Air2Lean/Revision.lean": "0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c",
       "Air2Lean/RuntimeRevision.lean": "a53af096016ff2db546d1715ff2fcb675aab90eda06362a108321b84534bcdfa",
-      "Air2Lean/Sem.lean": "b390e29819d3016899aacaa7accc585542b3d33dbcec3af73c4cc1c2ecac3402",
+      "Air2Lean/Sem.lean": "0ca8c400293615b630c12b0ce84dfb5d9a74acba593c567ff449895fc3d1e462",
       "Air2Lean/SemArray.lean": "6079251871b5a5e1940b55e3f8de199c8c554f31d031b093008cddfc5b15f3d4",
-      "Air2Lean/SemAsm.lean": "b26c472154ede3b69610854eb7655f8b0fd3e67aacb0299fbd3efc31291897f4",
+      "Air2Lean/SemAsm.lean": "16531c8d6381bd9ba62e2bb26f023b93b01dc8b3041a938c9b45521fabed3a5b",
       "Air2Lean/SemAsmIsa.lean": "6dfcdcc405186f064eac272fa57dd402c39eb11fae729612aa70d1d62fdd5690",
       "Air2Lean/SemAttr.lean": "5f1d6deca7e3e4c90ac401e729ac88f53a46408bc8d1f61cadba213492b372d8",
-      "Air2Lean/SemCallers.lean": "5fe9ac16dc549e9b218f412c6148228e351381f20959c156660b21eca1dbaa54",
+      "Air2Lean/SemCallers.lean": "a9abd62fb69709cb265adcf1081eb6d51ebaf7daf3469693d006be546672bad3",
       "Air2Lean/SemCarried.lean": "15c4a4396db8ef4b7aacfb486dfdb57e55ea2878d51040e7e7b6bfe9dcca0ae1",
       "Air2Lean/SemCarry.lean": "031a07dbb54ca4add480020b8054c24963ee12303a59ce51c6d729087b8a4413",
       "Air2Lean/SemCheck.lean": "96164dfe1f8c9d073c6501949b1cbe86db313f52b71fa4a7fe7a30b6ced86ef2",
@@ -76202,8 +76162,10 @@
       "Air2Lean/SemDispatch.lean": "438be2e1546d046b93363684ff782de10ebfb11bb4de60d9aeb39785d72d27a1",
       "Air2Lean/SemDrop.lean": "1b3064108b14704ed42923977eabe4ceec340bc043f39ab43cc224916778e884",
       "Air2Lean/SemEnc.lean": "8df03de6bb0b8e01371ed836182449ea911b6efb8a91663e95c2863f9929ffdc",
+      "Air2Lean/SemFast.lean": "f99f2cb2b5875cf6c78736a62d661506f4765a2aac0192501c874e252ea6fa2c",
+      "Air2Lean/SemFastReads.lean": "33f807053f808e5dcfe0dacdb7a5fe1e1fdee28e49b8f635af5eb4cd04bc0dd2",
       "Air2Lean/SemFloat.lean": "12ba7a3a7083cace35e0d6ec2299db1d6b43118fbcb46ad88b1b1f16fde02f62",
-      "Air2Lean/SemFree.lean": "bd1a383468f417ccc3f4b67de269ea71752d96a7168022137709bcd49808af3f",
+      "Air2Lean/SemFree.lean": "298ace360a745fdbbc6ed4bec2c1191c58e4a50e0264581857ed47e02438f1c7",
       "Air2Lean/SemGlobals.lean": "efd2901b7b0cf20b5aa502dfea14a37816f138c6ad379db80079356062b53e9f",
       "Air2Lean/SemIndirect.lean": "e4fcc243f96d69f125a4e086611cc63899401cd2321a479bd0717228a72bc3a5",
       "Air2Lean/SemItem.lean": "490b4d7fa0919c59adfe60038d767991d28f81173628ac8d8a72177e371dbe21",
@@ -76217,10 +76179,10 @@
       "Air2Lean/SemPayloadPtr.lean": "cbed9fe9fb09bc8a7f721b2ae991d25a4327aaf5288360748abca64c806aa9bc",
       "Air2Lean/SemPlace.lean": "45a980d64cc222d55a2ba17d0d2548db14abb986789ec7707de1147097c2e4bc",
       "Air2Lean/SemReads.lean": "307e8f1aadaa1ee5d32b06d3f0c9d624514bb894b804d9f1d78a27018ee7c9a3",
-      "Air2Lean/SemRewrite.lean": "bf90c7755b456b2b051f183675d9a0a7724fbacd7005f80bda63320aca855aeb",
+      "Air2Lean/SemRewrite.lean": "d69fa5bd12c410b3bd2b77c3db59cb365bb39f5cc2bb11c9b182551c65ca1791",
       "Air2Lean/SemRoundTrip.lean": "03170ca0242beab244943b1800b2d507bd78c8c8b9c84d7e2bbb08b5b768dd16",
       "Air2Lean/SemSched.lean": "933412fa884e149e4c70a3f667caf4b05480057cdb148d0e7b2197619c2c5cf9",
-      "Air2Lean/SemSelector.lean": "8747bc8d7ab0e561d511f6f6dc363b890ccbe9c897d5612911c95f1a6c65d7aa",
+      "Air2Lean/SemSelector.lean": "0cd2e3e62f2101d7df0ce49e0e69ff27cc9365312cab382c2e2e7c0e11799400",
       "Air2Lean/SemSink.lean": "7d344f27607d756658da897b9a889fcf60991fbd9db4527efd6980b10fe9722f",
       "Air2Lean/SemStored.lean": "8435cea435e226a4eb1840188f8e2933a59e585f6b916a13d783bcee74309b0c",
       "Air2Lean/SemStruct.lean": "98f46826db07480d0acf7f7f81976da653e4fbfe153007d4655b74c086828120",
@@ -76231,7 +76193,7 @@
       "Air2Lean/SemUndefPtr.lean": "fac7a87e69462ed886675ef502d1c970586ff6e3a325a1f5f0b864c1b5fb04b9",
       "Air2Lean/SemUnion.lean": "4facd1ed370e5256fc0c18059245132f4ac3cae83f692445696ce159062782e9",
       "Air2Lean/SemVec.lean": "89d1e0d28ad1d437126e600f81749beac2f1a181e7f88b53d99c49f6bebaebad",
-      "Air2Lean/SemView.lean": "a4d4284f878f25249be9b08057e6a798460df441775370147856f4ba08bab60e",
+      "Air2Lean/SemView.lean": "39c2816605644565789e21f6e6c23e9854a923fdb177cb9662d014cd840ce6d5",
       "Air2Lean/SourceMap.lean": "66fa1ef8ee2598e50edd46ee06889e1a0ed8f13e76a4a41483da41b70da76f91",
       "Air2Lean/StdModels.lean": "ad88579ca491555365307e675e53641b24ebbd06a2a120f1263876db6f8ae234",
       "Air2Lean/TimedCheck.lean": "765901086d9a2e0fe7017f5303bb1dc7125c94fe83253c9ace6b6c1876a9a98e",
@@ -76240,7 +76202,7 @@
       "zig-patch/air-json/identity.zig": "bf781b343e8df56e1fd198df0a2c463513ecec9ec232d157b35d26379449626d",
       "zig-patch/air-json/json.zig": "4eb6bb25336bcf81be3c37474377d92d8331569759176004149f3b9132b1d15e",
       "zig-patch/air-json/pointer-offset.zig": "91dd1425c7539f0f1d16dc989d9616f8930e76eb0ee761c3b666268b67808f84",
-      "coverage/op-table/op-table.json": "fe4de039e09946d5d4cc8a4f3a7e0f079b03aafd043380b783b1a6b8be17cc41"
+      "coverage/op-table/op-table.json": "946c02fdad251a65e14ec189607f45cd564509721d85a2bf570c446324ba1549"
     },
     "runtime-models": {
       "ZigLean/Asm.lean": "ccba293cbdd2c9f6660c361e10ebe488d3c3d22c4d23beca8bcc34aa78501192",
@@ -76675,7 +76637,7 @@
       "ZigLean/Witnesses/Mem.lean": "8d985a3c80b2615e2bd5592e7ac7a7f8f99f3df93a15525cc1a4b7b65c2646b9"
     },
     "proof-sources": {
-      "Proofs/Asm/AirCert.lean": "365d2947abb117864b6ec8d1aba7c7fc8cffc6a05de08e6d084c63a13d8ac3ff",
+      "Proofs/Asm/AirCert.lean": "e6b52642a18bd63e83803cee521a795a7f96a3cb2c8c2a7629674f397d2b6017",
       "Proofs/Asm/Cases.lean": "4fe0e4060b6cda9b54c3dd3e0863bdb7fb0edde71a68648eb15446347278d209",
       "Proofs/Asm/Effects.lean": "908f8474c2d0c302456535a7f5e02da4d44dc9b4ef7f1f8c1395631800ce8e16",
       "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean": "af9b51a86ac26def0bd65b7eddf4d932209e25dfcb91c01a09cdf90e6be63d4d",
@@ -76683,7 +76645,7 @@
       "Proofs/Asm/Gen/V0_17_1/H_6c696e7578/Gen.lean": "1942ca70821804302b47ec5896862679e442d75a70f9a74ee5c452d7abf5bc56",
       "Proofs/Asm/Gen.lean": "3eb0e66aa6360b156429902faf70eff8f76349c2c977bf37e8d735e4202487bf",
       "Proofs/Asm/Proofs.lean": "f1c6d956577c937b179e0b93aa5d547c3c92d8f16d1215b40899d277a0e7ff13",
-      "Proofs/Atomics/AirCert.lean": "eb1f804a2df11aa414dd44ce0cfa480b77531deae6d475b55f080651b1f6d92a",
+      "Proofs/Atomics/AirCert.lean": "e355b704f666da4c29b40f625f2f4edfeac0ae14fb14fe0b9a439eaa7c9ccb87",
       "Proofs/Atomics/Cases.lean": "37632f9c0a508388428ad88c8a1ac1f19842aeaf6a4f47bbac6cb17df996294b",
       "Proofs/Atomics/Gen/V0_15_2/H_6c696e7578/Gen.lean": "ca170d1cd6798373d1a0cf0ecf2b433a594c024167bb11c42c6e71fa9953a65f",
       "Proofs/Atomics/Gen/V0_16_0/H_6c696e7578/Gen.lean": "430929b8f490dbf6cda0bd377310f0d5a10ecd181bf526d32a14f3fc8c89476c",
@@ -76703,7 +76665,7 @@
       "Proofs/Atomics/StackCases.lean": "bf96d0a4fe4389eefbf08adc4e8ad2316b9dd4ac105f41221d8096449fa2e65a",
       "Proofs/Atomics/StackCode.lean": "e6ef9520d52282ac14a6e343fe47077602b6d083d9bcf9396f15cb286b62c322",
       "Proofs/Atomics/StackInv.lean": "d8a32e9175b43090a103f67531662eeb68b1f3b4720bf9690bdc469c41661f37",
-      "Proofs/Basic/AirCert.lean": "6025f27a5a0ebebf81347625ecf634452c7f9e296af52a12c573716184fada6a",
+      "Proofs/Basic/AirCert.lean": "15c5974657ea3dd45ca32a38f28eea3fe12191b7a2c9e4982c9af8ab52df5308",
       "Proofs/Basic/Arith.lean": "f00e1973c38a12cfc5f5a6a2e900ab301a694479d9aa0df3889d0b881c97005e",
       "Proofs/Basic/Cases.lean": "68a9ff238bedbc3c4421b80d79d288a250235f280e9f78eb01d2cfd0effeda27",
       "Proofs/Basic/ClampCases.lean": "4a8a5aed8ea3327e4e12135447983d02a719ea4ca9eba56b84a833ebd95b115f",
@@ -76717,7 +76679,7 @@
       "Proofs/Basic/Proofs.lean": "586dde08fc6b3ef0b32a3c4abeea3625987d2449bd6e28c7d040ea22805f89f0",
       "Proofs/Basic/Twt.lean": "8f1b06fd3936ff58d2c0787aed7baf4349789fa5f5cd84eec6f395ed432d6619",
       "Proofs/Basic/TwtCases.lean": "776cf537711336ae3a278475b4b5fac7d888a3dc1ba28134438348669a966927",
-      "Proofs/Errors/AirCert.lean": "95c8d4aa6e5b57a7aa29ae26969615770b4fb9ea6f3eba757c79c6b5e6d49975",
+      "Proofs/Errors/AirCert.lean": "3d06aa35653583919d3648e757f906640540e3f48b42fdd3ecc94608d5396fd0",
       "Proofs/Errors/Cases.lean": "9723d4441332fcad365bad4e8a2189c71de2d1aba680408c2963859ea36f8874",
       "Proofs/Errors/Gen/V0_14_1/H_6c696e7578/Gen.lean": "13168c3156d1339480f1573767119e10d78f22f6fa904aa1e8271558e31fd7b2",
       "Proofs/Errors/Gen/V0_15_2/H_6c696e7578/Gen.lean": "43836c116705a3162ac3eb632a08e373322953a50d671d6ed0fed692ce36ab0c",
@@ -76726,7 +76688,7 @@
       "Proofs/Errors/Gen.lean": "c8ce485c6cc7da6467835470c0d854b7662ac48c87b0780de4d2990a7d3ff5ae",
       "Proofs/Errors/Inv.lean": "c8e41d9286609741d2abe6a37a042c755af3a95fdd574d5fc2f0329f5e6e3b1f",
       "Proofs/Errors/Proofs.lean": "27fd5031a60428dee5f2fe017b698f2348496f6d4a063053c162439aa537c53a",
-      "Proofs/Floatconv/AirCert.lean": "949a6cf3edd7b0524553189f91bd0a399047ebf0f82845c238115ca6a9d6278b",
+      "Proofs/Floatconv/AirCert.lean": "6324954e445615419a60488a25cb4af56d89ae89e6c393975731e9b96a76d655",
       "Proofs/Floatconv/Cases.lean": "fb38eb1120edbfc6426f9b88e7ffd951eecdb25dd9695d4082d9e987bb2bfa41",
       "Proofs/Floatconv/Conv.lean": "5cb72203ba5dc3e8d4b6975a378234bfa32ce41df6e47a1b077200323ada5188",
       "Proofs/Floatconv/ConvCases.lean": "d09a011a620efa98aa3a60ef40d61678e310b80e4e74555cb531e237985c9982",
@@ -76758,7 +76720,7 @@
       "Proofs/Floatops/Ops.lean": "9f104ba44c031ffe4c0731cb7df91e2754abe0712b964402680d164e94fab53d",
       "Proofs/Floatops/Proofs.lean": "d0f384ce4e58ec5eaee3c820a0fcbb09e26d43db61e01317e5ef7e64263b1813",
       "Proofs/Floatops/ProofsCases.lean": "87c2c8d3d99062058c7340c6758f3a2238d07d8364955c47aca6f8a2e1c72b3e",
-      "Proofs/Floats/AirCert.lean": "4f872030678861dd35e831115fe201a895d0770059c03cd13904c5b80cb75d59",
+      "Proofs/Floats/AirCert.lean": "aad4e61dfe14eb2af7c7e157e9cc272d411907ceb4c089c9e1d44425d423871d",
       "Proofs/Floats/AllowedNeg.lean": "29e4f663d3956815d8060fc34d3b9b7eae97b5352652d42040fd10562e25e231",
       "Proofs/Floats/Cases.lean": "ce976dd82c97af79ae1124131394b6e1393208e8529dbaca81eae34d592b6d25",
       "Proofs/Floats/Dot.lean": "9be5595e3929cbe7b507d0609b8e0808716d700c1373356ba32a520ad0767099",
@@ -76770,7 +76732,7 @@
       "Proofs/Floats/Gen.lean": "576fe0c2111354cf96e08fa6f191a0fc9a6c8568beeacbf09a8ad7cc60117398",
       "Proofs/Floats/Inv.lean": "dd5df633b76f28081a0e85ca0f60ac1f3005f361ca748f12ff8e001110486bfc",
       "Proofs/Floats/Proofs.lean": "2ab219ffb078228f8defb0db7445f48acf502514b3089d0a1beded4ae9ee7619",
-      "Proofs/Iogroup/AirCert.lean": "5f686b6cb930b9dc29e6316c54218772c96f370f67ea8ed595acd42a63340191",
+      "Proofs/Iogroup/AirCert.lean": "f5ed9d0f78ab2985fb8ee6dd57efbf7fcb3fa81d38d42a02a1cc70f4b1f076ad",
       "Proofs/Iogroup/Cases.lean": "1967c68bd873b876b01ecbe4eef63f0aef36c579b00ae237c95d81f09f045124",
       "Proofs/Iogroup/Counter.lean": "f60683a7a2cb3a6608929701810906c411cea9fdf7a1f682686add775235a75d",
       "Proofs/Iogroup/CounterInv.lean": "44eaf704de8459eeb6837be53da8bccb69d2a81c78693b655c404e985fb203ed",
@@ -76837,7 +76799,7 @@
       "Proofs/Models/Cancel/Spurious.lean": "7d58e81cbaa601cb28d9eb821d84a06f7d4d817109854270341080a83d5ea959",
       "Proofs/Models/Detach/Transfer.lean": "1cdebfe4c368c5a6fa4ef918c00b4c62b01931b4608e054afdd9920386d46afb",
       "Proofs/Models/Detach/Worker.lean": "2da8e19efee7ff0ba72627ac3675fb910fd57cca974a72467ac8b88daf76db9c",
-      "Proofs/Options/AirCert.lean": "18daaac7d03ade9d614e48692723072413abc4a7b6eabfe790eef36f8fffcacb",
+      "Proofs/Options/AirCert.lean": "b28ffb59e14fe795f02619b7408f406f7c237be08635dfef91cd9952fb4ecf94",
       "Proofs/Options/Cases.lean": "97f9a33793e2cc2bf1837036cae35ea06d665634851971c25c79ce9de6dfdb12",
       "Proofs/Options/Gen/V0_14_1/H_6c696e7578/Gen.lean": "2cfc0a5df25cce1c6994fdcc8b60df7e76f89541b4569ec01ac295a62061865a",
       "Proofs/Options/Gen/V0_15_2/H_6c696e7578/Gen.lean": "e1508c758086c6cf6bef28b3845b712d8ba34061c35766a75911d299d0de8591",
@@ -76846,7 +76808,7 @@
       "Proofs/Options/Gen.lean": "27768a545feefac1c214e458e850d0b8f595a7b626a07e3293e4bf9cb5caec48",
       "Proofs/Options/Inv.lean": "271cfa3a6fd00436fc22ebc1ce16cfc1793afb406de6d2fa23674be2a1e66de3",
       "Proofs/Options/Proofs.lean": "bd286b16e70593e40746f9719e4b6ed263601228351bb76681ac885ea9e706a2",
-      "Proofs/Pointers/AirCert.lean": "3602db6573bcaa1e2234a19af3b9b6f983445f19489c5ba3caeb8a2ffaa78c1e",
+      "Proofs/Pointers/AirCert.lean": "6fd0c599e664ff9753fd31398441ad66e7443a9ecc39670da88233b4baa2fbbd",
       "Proofs/Pointers/Cases.lean": "6b641e94aeef63b90f2119fe6a14369eb07b3ff21e678937c3afb6ae1928f12b",
       "Proofs/Pointers/Gen/V0_14_1/H_6c696e7578/Gen.lean": "6b53cd8ff587156437d493d193a9d45071b1f884133df2108f9e8d94ef191fa0",
       "Proofs/Pointers/Gen/V0_15_2/H_6c696e7578/Gen.lean": "be912b41d267d863e5623cd6ce319b81a5954a3befa90bc5d731f4e2459a25e1",
@@ -76859,7 +76821,7 @@
       "Proofs/Provenance/Proofs.lean": "d6a38ee33edda4ac56da01990788ef2b6da5d76a2deed2d3dbe2805f08e2aef5",
       "Proofs/ProvenanceGap/Gen.lean": "ebd0389bbf49b3dce66eb42ad34a69f67b477b04ca8844025c5a687ce7c04d6c",
       "Proofs/ProvenanceGap/Proofs.lean": "e477163adc3fdef52699f91047b6c3518ff874edf9edf8cfac6ab2d484161dc3",
-      "Proofs/Recursion/AirCert.lean": "71f9bf9de3830702ba4401c79bcb267e2de854a4448e952b77d45ef33ed3ba9c",
+      "Proofs/Recursion/AirCert.lean": "e7a229d61662bfe2f9105f79c954798c7e07cea6312239b0a9ebe936784379f3",
       "Proofs/Recursion/Cases.lean": "874d7baaf8623b82fa3f20ac93524bb5c7b06ea55b11a961588dbb5c0f65a8cd",
       "Proofs/Recursion/Gen/V0_14_1/H_6c696e7578/Gen.lean": "c1d0d94b0bf7fc51cd42a9ce407b4baae6468d045974e6bde4d1191a8101001c",
       "Proofs/Recursion/Gen/V0_15_2/H_6c696e7578/Gen.lean": "4bf2e6247c87e5e2396665bfa4d59212ec11f7173f193d62baa3cf0bfef09b84",
@@ -76908,7 +76870,7 @@
       "Proofs/Shared/MutexCounter/ThreadForms.lean": "9d409d4b0d876fbbd3ab913487012983ed7b6eea8f5b59251f0cb7fe0155e339",
       "Proofs/Shared/MutexCounter/ThreadInv.lean": "b3f37a36160eb5d776731f9d157007e7592bef824c9f8c54608fd58efb1317cb",
       "Proofs/Slices/Agreement.lean": "3781e80443a4903e98b2f298503e23f4acd1ea81bbfd532739b2919013394ff2",
-      "Proofs/Slices/AirCert.lean": "deac5ee70d91f402036bb0f5c9df7f9e4e659286a0af5ac67624354c9ed6887c",
+      "Proofs/Slices/AirCert.lean": "e23cb6c3ba7980daca6e31d95b10b2e1a2ece28f64117fb84a1ce181552ba624",
       "Proofs/Slices/Cases.lean": "6a6849ae19f778d0d8c00b8bc2d0722af584297e4ae69baea20a69a9bd1eac5e",
       "Proofs/Slices/Counter.lean": "4181c030fac0e3862ed3e66676e49f3ff194dcb15a0b2a7ce23e59a75cf43d02",
       "Proofs/Slices/Gen/V0_15_2/H_6c696e7578/Gen.lean": "bd6844620808e3de31bf6e45d333d11b39d1a68351bbe26cba579fd04fce0bbe",
@@ -76978,7 +76940,7 @@
       "Proofs/Sync/SnapshotCache/Client.lean": "20ef00f28bfc9008986ca71e469544e26a88b2e7f3971d204f410b2d6c0c2247",
       "Proofs/Sync/SnapshotCache.lean": "c88b5aee4f88da4c2cda7b5f55bda45239e96a500c939b33473a67e157627906",
       "Proofs/Sync/SnapshotCacheCases.lean": "484ffc563b09ba878babc8680f20fe37254d022ba3687dfa5471328acb90d265",
-      "Proofs/Threads/AirCert.lean": "27d8383fb2424e67a950f9a37ba39b0be606c38cc2857bf0398f37aee9c0897d",
+      "Proofs/Threads/AirCert.lean": "635ddcfa24e3b0953ff920a10136a5eebecd8bec0b10c64ad2c29dfe531f31af",
       "Proofs/Threads/Cases.lean": "7ec44dec9b2e89f98f57e993bff3144118f49e5ca3ced31c1dff9763a8ec11d6",
       "Proofs/Threads/Counter.lean": "474230b98454349ac586ff7a0cb112a9074c1246130abaffb4d62affe231674d",
       "Proofs/Threads/CounterCases.lean": "6d0b077744e83f682f129739af9ba265e8c122ddcaefc8f0d2c8edbad742e2eb",
@@ -77032,7 +76994,7 @@
       "Proofs/Threadsync/WaitGroup/Wait.lean": "7eb93257dabfc27456c3897c24c59a1064d1058d7eeafcb82ff8dd6a1d39473a",
       "Proofs/Threadsync/WaitGroup.lean": "086f27a9a8412bb46ce2640ee7a028e717c12fd5cb7551c3be203b617d71e47f",
       "Proofs/Threadsync/WaitGroupCases.lean": "769be650cd6b5086fd9eba32e5e632f23e737f9c9a40e2f7c9befa9cf166cc70",
-      "Proofs/Variants/AirCert.lean": "d5075e3d7b2261999c05dfd3e7f7b4b4728a4bb15700ce1bd275bf5cee4dc1f6",
+      "Proofs/Variants/AirCert.lean": "c38984a3eb5ee59ca936639b722ae048d262538df3f656d75393b4e5fa7c4c95",
       "Proofs/Variants/Cases.lean": "28668b6c286122b4d32015098a10600f07c92c8f6349fb0a7427435a8e1ae77e",
       "Proofs/Variants/Gen/V0_14_1/H_6c696e7578/Gen.lean": "5c33834d8329d4e780f1281f8a1127ebc850119bf1ae6cd2ecc0b4b76274aa43",
       "Proofs/Variants/Gen/V0_15_2/H_6c696e7578/Gen.lean": "5fb994a6dec04387b51262f1f3ddcb9b53783e397af52ba6c6467cdd008763b5",
@@ -77043,7 +77005,7 @@
       "Proofs/Variants/Inv.lean": "6bfe290fbfed232f1e2ea41ffed4e092e844ac54a5cbbe582460b966a7c845af",
       "Proofs/Variants/Proofs.lean": "6be32cd3cbe1ecac98c504a9a1201213699a38b0fecf7090cfaff0679db2daeb",
       "Proofs/Variants/ProofsCases.lean": "7548ce0bfabf6288878b7523768bf246bbe441933a72a38f9207c8fd63e06ab5",
-      "Proofs/Vectors/AirCert.lean": "b3a4d0baf295b12da032668a28337cfb26c46cbc6a898ea70e3e1489de3c13f7",
+      "Proofs/Vectors/AirCert.lean": "8e854c7dbeab96f8506570ccfca4ca87604fa756d096294325d30cb8fa0eace7",
       "Proofs/Vectors/Cases.lean": "09f2fdbd83fab1cdb12e7903ff5632062b1932616fb740848750dc095a46f9ad",
       "Proofs/Vectors/CheckedAdd.lean": "803b849c0a331341bf5e1a164fb07858dfdc8baee2c8c32a219645591425a3fa",
       "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean": "22616ebdf3cf700a9ed9a59d47817590db3e25b39400fc2ebdf5a0c7723cb43e",
@@ -93115,8 +93077,8 @@
       "tests/roadmap/loop-tactics/partial/air/partial.product.json": "76ecacf4e08a3c4514911cf2fe4dbf782cbba5be98d9e507927f155ca45d5d6d",
       "tests/roadmap/loop-tactics/partial/air/partial.quotients.json": "c69aefc0eaf50609e5357371f96f84f168904cd0b2357d6a977d4809f51d8829",
       "tests/roadmap/loop-tactics/partial/air/partial.until.json": "609679d5a5bf633b8fbfa065f8fe4713a115e16fe055f0556457bc73e639e161",
-      "tests/roadmap/loop-tactics/partial/variants/0.14.1/Partial/Gen.lean": "6e9d449c714ed678927337a9c9a0e506895794da298e383c0bfb09c7b5ebb87f",
-      "tests/roadmap/loop-tactics/partial/variants/0.14.1/Partial/Inv.lean": "0f7fd6adec14c7744e8af27fa2cb63341bf05c6fed1c904227cd7d8c05f2f48e",
+      "tests/roadmap/loop-tactics/partial/variants/0.14.1/Partial/Gen.lean": "7f2808459791a57b0068071d3e820904dd55dc5e971f5e66470cc48ec0c08c4a",
+      "tests/roadmap/loop-tactics/partial/variants/0.14.1/Partial/Inv.lean": "56338113d68895c7cbd7259f4bf0491f9cf48298caf44bb2648a82bffd5cf40a",
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.crossed.json": "311c7f41b9b3a335fa409b7a34fea48de078a08bcc82c8ba12eff4956c0c0c22",
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.dot.json": "5316fceb8f7c43c192c4341637d64c78637ac81735484cec256afe2a014bceeb",
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.either.json": "0e993c2f360111d9c570ffa962b1d00a23e074df50065b13a778655b00df256b",
@@ -93126,8 +93088,8 @@
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.product.json": "72dfd55297b2eefe4b0c9b20e7c8a49395679c72e0e84917af0a0051b12c8ffa",
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.quotients.json": "80f22fd14965fb5bf47dc9ab939f501388401563f6bf461eb2787d64b64eb513",
       "tests/roadmap/loop-tactics/partial/variants/0.14.1/air/partial.until.json": "38141cc8d4c91cb20a10be85bdd6ff20a0b19100754192f08310357d43de7712",
-      "tests/roadmap/loop-tactics/partial/variants/0.15.2/Partial/Gen.lean": "3c387d4081eee049a36e9254a5d6c98d5bfc12317ae14db804e109f78d052962",
-      "tests/roadmap/loop-tactics/partial/variants/0.15.2/Partial/Inv.lean": "0599d457c65962a1c2a9a9b44556dc857eeab48655c3a65b6a211bfe2dd94df8",
+      "tests/roadmap/loop-tactics/partial/variants/0.15.2/Partial/Gen.lean": "c53b98d223cf383aeebda2d6ff2db40b21981e3dab9325fb0a916f853d9f0132",
+      "tests/roadmap/loop-tactics/partial/variants/0.15.2/Partial/Inv.lean": "0c1345f6564d1be09b6e7ec985c1953aa2a12d80a9df3da052b14a0aff2babb0",
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.crossed.json": "62fe56239a5925e15c2d5ea9efca38759ec21b2993a42be19d61c27cf736d491",
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.dot.json": "672eb3ba041a0c4de336127728205fdae9e5bd7f3b70b10527f7417a8aa0d0b4",
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.either.json": "43e0a27f5db8d37033c23b1de13aaa9151c5d7d7df454e467f7b2f6cb7a9ff5b",
@@ -93137,8 +93099,8 @@
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.product.json": "d6b28dc7a6addf6a18d9082fd114a4453ff4039fe3a0fb9bdde6d2af9d2137a3",
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.quotients.json": "58d98b379a2896991f6dc3f62e83213264faa8058299d696a7dc57c6661eb730",
       "tests/roadmap/loop-tactics/partial/variants/0.15.2/air/partial.until.json": "9811997b335a16189e277f6959f6544394efbd8f520bb44d40d6f0082d632540",
-      "tests/roadmap/loop-tactics/partial/variants/0.16.0/Partial/Gen.lean": "88adc5b8bcb04f5f8854b713e6cd3113ba1490d251adc26c68b746a743c4ce87",
-      "tests/roadmap/loop-tactics/partial/variants/0.16.0/Partial/Inv.lean": "f522535eedff20f404a56545dfe86aaa3ead1928d4eff5da738f5d515a78265a",
+      "tests/roadmap/loop-tactics/partial/variants/0.16.0/Partial/Gen.lean": "83e79678bcf0d9a1b5ae92b08ce75ac67fecc70aa85db204b04feafed9161e39",
+      "tests/roadmap/loop-tactics/partial/variants/0.16.0/Partial/Inv.lean": "6db756a505c3a4b06574da8c6e5e99c9093267dc7902e493edb845405714a792",
       "tests/roadmap/loop-tactics/partial/variants/0.16.0/air/partial.crossed.json": "8f809aa8c1ea5084f66c2dbdba0597e54002afe62dfec40562990d7855f80921",
       "tests/roadmap/loop-tactics/partial/variants/0.16.0/air/partial.dot.json": "6d5ccb704bd48000f23fc9d429bf46984bfd749df1e4ec4352227e08fd23d364",
       "tests/roadmap/loop-tactics/partial/variants/0.16.0/air/partial.either.json": "25125f5fa346af5f48f1e8e448559684efb98d82b10322307f5c43fa6d51b109",

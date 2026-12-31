@@ -946,16 +946,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "3df722dfef0afabdf6db851d5ce3dabefbe68cd8",
+        "head": "f4e8898dfb2854604d8bffb0e4d135de30be238f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-31T04:34:02.930776+00:00",
-      "elapsed_seconds": 0.29,
+      "started_utc": "2026-12-31T05:13:56.199342+00:00",
+      "elapsed_seconds": 0.349,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "f77e3d7ef048d9668f36dfd777353839c1e63c90bfe1b4c81fcb8af1e14d57be",
+      "log_sha256": "bd80d9dd5311ae540277f91cabc73d6a75e649d1fcb6c8466c14341d00b1a0bf",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MPCode",
