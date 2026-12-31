@@ -11,7 +11,7 @@ pub fn text() []const u8 {
     return "slice";
 }
 /// No item, at a comptime address.
-pub fn none(n: u32) E![]u8 {
+pub fn noItems(n: u32) E![]u8 {
     if (n == 0) return no_bytes[0..0];
     return error.Bad;
 }
@@ -56,7 +56,7 @@ pub fn partly(p: *anyerror!Name) void {
 
 comptime {
     _ = &text;
-    _ = &none;
+    _ = &noItems;
     _ = &name;
     _ = &maybe;
     _ = &named;

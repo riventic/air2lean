@@ -1223,7 +1223,7 @@ CONSTANT_MUTANTS = {
     },
     'slices': {
         'constant-empty-length': (
-            'none', '(⟨none, 16⟩ : Zig.Ptr), (0 : BitVec 64)', '(⟨none, 16⟩ : Zig.Ptr), (1 : BitVec 64)'),
+            'noItems', '(⟨none, 16⟩ : Zig.Ptr), (0 : BitVec 64)', '(⟨none, 16⟩ : Zig.Ptr), (1 : BitVec 64)'),
         'constant-slice-length': (
             'name', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (3 '),
         'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 6, 0⟩', '8 p0 (.ok (⟨(⟨some 5, 0⟩'),
