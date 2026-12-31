@@ -1365,9 +1365,10 @@ table (`RunCaches.omegaTerms`), so the run's caches, the goals' assignments and 
 hold each distinct subterm once, and `omega`'s own goals, which hold the certificate unshared,
 are dropped (`omegaRaw'`).
 
-A question without unknowns, in its facts' proofs too, that failed is not searched again in the run (`RunCaches.omegaFail`): the
-paths of a walk, and its attempts at one step, ask the same questions of the same facts. A failure under
-a limit (heartbeats, recursion depth) says nothing of the question and is not recorded. -/
+A question that failed is not searched again in the run (`RunCaches.omegaFail`): the paths of a walk, and
+its attempts at one step, ask the same questions of the same facts. Not recorded, for they say nothing of
+the question: a failure under a limit (heartbeats, recursion depth), and one with unknowns in the statement,
+the facts or their proofs. -/
 def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let h0 ← IO.getNumHeartbeats
   let ty' ← instantiateMVars ty
