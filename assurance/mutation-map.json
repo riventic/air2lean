@@ -6490,6 +6490,10 @@
           "anchor": "theorem promoted_lt"
         },
         {
+          "path": "tests/roadmap/air-semantics/PackedLocalCounterexample.lean",
+          "anchor": "theorem padded_undefined"
+        },
+        {
           "path": "tests/roadmap/air-semantics/SemArms.lean",
           "anchor": "bad \"arith.add.checked.overflow\""
         },
