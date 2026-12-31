@@ -187,21 +187,26 @@ def cancel (split : Bool) : Func :=
     (if split then #[observe 5 tF64 4, leaf 6 e 5] else #[]) ++
     #[op₂ 7 e (.arith .sub) (if split then 6 else 4) 2, observe 8 tF64 7, ret 9 8])
 
-/-- The words of the oracle: a use flips the bits of its word where the float stays permitted. -/
+/-- The words of the oracle: a use flips the bits of its word where the float stays permitted. The envelope of
+`a + b` is `2^-53 (|a| + |b|)`: a whole last place for `3 + -1 = 2`, three quarters of one for `1 + 2 = 3`. -/
 def wordChecks : List Check := [
-  good "pick" (bin (.arith .add)) [d1, d2] (d 0x4008000000000001) #[1],
-  good "pick.not.permitted" (bin (.arith .add)) [d1, d2] d3 #[0x0010000000000000],
-  good "pick.two.uses" twoUses [d1, d2] (.bool false) #[1, 0, 0, 0],
-  good "pick.two.uses.strict" twoUses [d1, d2] (.bool true),
-  -- `(2^53 + 1) - 2^53`: the strict value is 0, the exact one 1, which the region permits.
+  good "pick" (bin (.arith .add)) [d3, dm1] (d 0x4000000000000001) #[1],
+  good "pick.not.permitted" (bin (.arith .add)) [d1, d2] d3 #[1],
+  good "pick.two.uses" twoUses [d3, dm1] (.bool false) #[1, 0, 0, 0],
+  good "pick.two.uses.strict" twoUses [d3, dm1] (.bool true),
+  -- `(2^53 + 1) - 2^53`: the strict value is 0, the exact one 1. The region permits up to 4 more, also 3.
   good "region.exact" (cancel false) [dBig, d1] d1 #[0x3FF0000000000000],
+  good "region.wide" (cancel false) [dBig, d1] d3 #[0x4008000000000000],
   good "region.strict" (cancel false) [dBig, d1] d0,
-  -- Over a float between the operations 1 is no result: the word of the last use is refused.
-  good "region.split" (cancel true) [dBig, d1] d0 #[0, 0, 0x3FF0000000000000],
+  -- With a float between the operations the last one is `2^53 - 2^53` alone, whose envelope is 2.
+  good "region.split" (cancel true) [dBig, d1] d0 #[0, 0, 0x4008000000000000],
   -- The high word is read too: `f80` and `f128` have it.
   good "pick.f128" (bin (.arith .add) tF128)
-    [fv .f128 0x3FFF0000000000000000000000000000, fv .f128 0x40000000000000000000000000000000]
-    (fv .f128 0x40008000000000000000000000000001) #[1, 0],
+    [fv .f128 0x40008000000000000000000000000000, fv .f128 0xBFFF0000000000000000000000000000]
+    (fv .f128 0x40000000000000000000000000000001) #[1, 0],
+  good "pick.f128.high" (bin (.arith .add) tF128)
+    [fv .f128 0x40008000000000000000000000000000, fv .f128 0xBFFF0000000000000000000000000000]
+    (fv .f128 0x40000000000000000000000000000000) #[1, 1],
   -- A rounded quotient uses its operand once: 6 / 3 may be just below 2.
   good "pick.trunc" (bin (.div .divTrunc)) [d6, d3] d1 #[0x7FFFFFFFFFFFFFFF]]
 
@@ -212,8 +217,8 @@ def laneChecks : List Check := [
   good "lanes.rem" (bin (.div .rem) tV2 tV2E) [v₂ d7 dm7, v₂ d3 d3] (v₂ d1 dm1),
   good "lanes.cmp" (cmp .lt tV2 tV2E tV2B) [v₂ d1 d3, v₂ d2 d2] (.ofList [.bool true, .bool false]),
   good "lanes.to.int" (toInt true tV2 tV2I tV2E) [v₂ d3 dm7] (v₂ (i32 3) (i32 (-7))),
-  good "lanes.words" (bin (.arith .add) tV2 tV2E) [v₂ d1 d1, v₂ d2 d2] (v₂ (d 0x4008000000000001) d3) #[1],
-  good "lanes.words.second" (bin (.arith .add) tV2 tV2E) [v₂ d1 d1, v₂ d2 d2] (v₂ d3 (d 0x4008000000000001))
+  good "lanes.words" (bin (.arith .add) tV2 tV2E) [v₂ d3 d3, v₂ dm1 dm1] (v₂ (d 0x4000000000000001) d2) #[1],
+  good "lanes.words.second" (bin (.arith .add) tV2 tV2E) [v₂ d3 d3, v₂ dm1 dm1] (v₂ d2 (d 0x4000000000000001))
     #[0, 0, 1],
   bad "lanes.nan" (bin (.arith .add) tV2 tV2E) [v₂ d1 dNaN, v₂ d2 d2],
   good "reduce.add" (reduce .add) [v₂ d1 d2] d3, good "reduce.mul" (reduce .mul) [v₂ d3 d2] d6,
