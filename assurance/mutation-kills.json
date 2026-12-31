@@ -9702,6 +9702,13 @@
       },
       "entry_sha256": "8b294cdd31733294757f0507bd26fea902a2878900e5183a4c97499f5cc4baf9"
     },
+    "tests/roadmap/build-modes/mutations.py#padded-union-tag-accepted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/build-modes/stage2_rules.py"
+      },
+      "entry_sha256": "8957002e89ba38125d3d855d27d9be96c3431d5b163d74de118b094fcb64dd3c"
+    },
     "tests/roadmap/build-modes/mutations.py#stage2-admitted-any-target": {
       "killed_by": {
         "kind": "check",

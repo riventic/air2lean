@@ -76,7 +76,8 @@ is sound for `unknown`: `intEncOf` is wrong where the backend reads the whole AB
 counterexample above), `intEncExt` is wrong where it writes undefined padding (LLVM ≤ 0.16 then
 reads a value the model calls `.unspecified`, and a store's padding bytes differ). So
 `Check.checkPaddedStorage` rejects, on an `unknown` backend, every pointer to a storage type that
-holds such an integer, the tag of a union included (`Check.storesPaddedInt`; §Union tags) (fail closed; a bit-pointer accesses its whole host integer and is exempt).
+holds such an integer, the tag of a union included (`Check.storesPaddedInt`, §Union tags; fail
+closed; a bit-pointer accesses its whole host integer and is exempt).
 Counterexample of the old behaviour: `enc_exactness.i10ZeroPad` under `--profile legacy-abi64-le`
 was translated with the LLVM ≤ 0.16 encoding; a Debug x86_64 build of the same source returns
 `512`, the model `-512`. Now it is rejected (`check.sh`: the fixture relabelled legacy and as

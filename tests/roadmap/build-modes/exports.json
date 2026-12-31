@@ -165,6 +165,7 @@
                   "union-tag.inArray",
                   "union-tag.inOptional",
                   "union-tag.inErrorUnion",
+                  "union-tag.inLocal",
                   "union-tag.okFull",
                   "union-tag.okValue"]
     }
