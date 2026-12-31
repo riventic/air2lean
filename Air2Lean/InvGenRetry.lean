@@ -105,6 +105,12 @@ def withFresh {α : Type} (vs : Array Expr) (k : MetaM α) : MetaM α := do
     lctx := lctx.setUserName v.fvarId! n
   withLCtx lctx (← getLocalInstances) k
 
+/-- `show'` with the types of the numerals if one is no `Nat`: a value `0` of a cell has no type of its own
+(`up (pts p 4 0)`). -/
+def showTyped (ns : Name) (e : Expr) : MetaM String :=
+  let typed := (e.find? fun x => x.isAppOfArity ``OfNat.ofNat 3 && !(x.getArg! 0).isConstOf ``Nat).isSome
+  withOptions (fun o => if typed then pp.numericTypes.set o true else o) (Offer.show' ns e)
+
 /-- What a local holds when the function reaches the loop. -/
 inductive Start where
   /-- The loop does not assign it; its value at the loop, if the parameters determine it. -/

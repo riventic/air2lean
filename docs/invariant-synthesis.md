@@ -1957,8 +1957,8 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 16 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/items` (`ItemsSpec.lean`, `Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/upto` (`UptoSpec.lean`, `Proof.lean`, NUPTO mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/wait` (`WaitSpec.lean`, `Proof.lean`, NWAIT mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/upto` (`UptoSpec.lean`, `Proof.lean`, 12 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/wait` (`WaitSpec.lean`, `Proof.lean`, 8 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
 

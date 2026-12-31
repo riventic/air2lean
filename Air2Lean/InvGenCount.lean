@@ -27,7 +27,7 @@ namespace Air2Lean.InvGen
 
 namespace Count
 
-open Offer (Run norm show' mentions)
+open Offer (Run norm mentions)
 
 /-- The value of the field `f` of the locals `l`. -/
 def field (structName : Name) (l : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) l)
@@ -84,7 +84,7 @@ about runs, checked; `none`: the loop counts nothing. `rules`: the contracts of 
 def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option LoopOut) := do
   let some bodyCode ← codeOf? body | throwError "a loop body `{body}` without code"
   let some code ← codeOf? F | throwError "a function `{F}` without code"
-  let text := show' ns
+  let text := Retry.showTyped ns
   let name := relName ns body
   Option.join <$> withStatement rule fun ps qs concl => do
   let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"

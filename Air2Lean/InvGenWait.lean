@@ -28,7 +28,7 @@ namespace Air2Lean.InvGen
 
 namespace Wait
 
-open Offer (Run norm show' mentions conjuncts)
+open Offer (Run norm mentions conjuncts)
 
 /-- A case of a rule's postcondition: the answer, if the case is about one, and its operands. -/
 structure Case where
@@ -96,7 +96,7 @@ def again? (vs hyps atoms : Array Expr) (c : Case) : MetaM (Option (Again × Opt
 does not say of an answer that the question can be asked again. -/
 def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let some (.defnInfo d) := (← getEnv).find? body | return none
-  let text := show' ns
+  let text := Retry.showTyped ns
   let name := relName ns body
   lambdaTelescope (nameInsts 0 d.value) fun xs code => do
   let ty ← inferType code
