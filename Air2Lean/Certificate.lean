@@ -4035,7 +4035,8 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
 def laneDecFacts (f : Func) (air : String) : Array String := Id.run do
   let mut out := #[]
   for t in ((packedCasts f ++ reprCasts f).map (·.1)).toList.eraseDups do
-    let (true, some sc) := (f.types[t]? matches some (.vector ..), scalar? f t) | continue
+    unless f.types[t]? matches some (.vector ..) do continue
+    let some sc := scalar? f t | continue
     out := out ++ #[s!"theorem {air}_decLanes{t} (v : {sc.lean}) : {sc.decT (sc.enc "v")} = v :=\n  toVec_ofVec (fun _ => by first | rfl | simp only [air_sem]) v",
       s!"attribute [local air_sem ↓] {air}_decLanes{t}"]
   return out

@@ -64,6 +64,7 @@ theorem foldParts_replicate {N : Nat} (d : PackedDict) (part : (d : PackedDict) 
       List.foldl_cons] at ih ⊢
     rw [ih, BitVec.or_assoc, packNat, ofNat_lane _ _ _ _ _ (part d v).isLt]
     congr 2
+    exact congrArg (· <<< o) (BitVec.ofNat_toNat ..).symm
 
 /-- The bits of a field of `n` equal ones are the lane's. -/
 theorem lane_extract {n w N : Nat} (hN : N = n * w) (b : BitVec N) (i : Nat) (hi : i < n) :
@@ -90,11 +91,11 @@ section
 variable {E : Type} {d : PackedDict} {i : Packed E d.bits} {enc : E → Value} {dec : Value → E} {n : Nat}
 
 /-- The instance of an array, at the interpreter's way to write the number of its bits. -/
-def arrInst (n : Nat) (i : Packed E d.bits) : Packed (Vector E n) (structPacked (List.replicate n d)).bits :=
+@[instance_reducible] def arrInst (n : Nat) (i : Packed E d.bits) : Packed (Vector E n) (structPacked (List.replicate n d)).bits :=
   (bits_replicate d n).symm ▸ (inferInstance : Packed (Vector E n) (n * d.bits))
 
 /-- The same for a vector. -/
-def vecInst (n : Nat) (i : Packed E d.bits) : Packed (Vec E n) (structPacked (List.replicate n d)).bits :=
+@[instance_reducible] def vecInst (n : Nat) (i : Packed E d.bits) : Packed (Vec E n) (structPacked (List.replicate n d)).bits :=
   (bits_replicate d n).symm ▸ (inferInstance : Packed (Vec E n) (n * d.bits))
 
 private theorem inst_cast {A : Type} {N M : Nat} (h : M = N) (j : Packed A M) :
@@ -294,7 +295,7 @@ theorem make_vbools (b : BitVec n) :
 theorem bits_float {fmt : Zig.FloatFmt} (x : Zig.Float fmt) : Packed.toBits? x = Zig.Float.toBits? x := by
   have hne : ¬ (0 : BitVec fmt.width) = BitVec.allOnes fmt.width := by cases fmt <;> decide
   simp only [Packed.toBits?, Packed.defBits?, Packed.mask, Packed.toBits, Zig.Float.detMask, Zig.Float.toBits?]
-  cases x.isNaN <;> simp [hne]
+  by_cases h : x.isNaN = true <;> simp [h, hne]
 
 /-- A cast by the text of its two sides. -/
 theorem cast_both {A B : Type} [Packed A n] [Packed B n] {G : A → Result (BitVec n)} {F : BitVec n → Result B}
