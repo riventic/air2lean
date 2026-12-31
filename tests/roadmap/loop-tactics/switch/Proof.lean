@@ -44,4 +44,26 @@ theorem double_total (n : BitVec 32) :
       (fun r => ⟪r.toNat = 2 * n.toNat % 2 ^ 32⟫) := by
   fsym [double]
 
+/-- `follow` counts the bytes up to the first 0, modulo `2 ^ 32`. -/
+theorem follow_total (p : Ptr) (len : BitVec 64) (xs : List (BitVec 8)) (h : len.toNat = xs.length) :
+    FTotalTriple (up (arr p xs) ⋆ plain) (follow p len)
+      (fun r => ⟪r.toNat = followLeft 1#8 xs % 2 ^ 32⟫ ⋆ up (arr p xs) ⋆ plain) := by
+  fsym [follow]
+
+/-- `thrice` triples: its selector counts down. -/
+theorem thrice_total (n : BitVec 16) :
+    FTotalTriple FAssn.emp (StateT.lift (thrice n) : MemM (BitVec 32)) (fun r => ⟪r.toNat = 3 * n.toNat⟫) := by
+  fsym [thrice, thriceLeft]
+
+/-- `climb` adds 4 for each state up to 100. -/
+theorem climb_total (n : BitVec 32) (h : n.toNat ≤ 100) :
+    FTotalTriple FAssn.emp (StateT.lift (climb n) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = 4 * (100 - n.toNat)⟫) := by
+  fsym [climb, climbLeft]
+
+/-- `laps` doubles, modulo `2 ^ 8`, in two nested machines. -/
+theorem laps_total (n : BitVec 8) :
+    FTotalTriple FAssn.emp (StateT.lift (laps n) : MemM (BitVec 8)) (fun r => ⟪r.toNat = 2 * n.toNat % 2 ^ 8⟫) := by
+  fsym [laps, lapLeft, lapsLeft]
+
 end Switch.Proof

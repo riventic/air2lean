@@ -24,8 +24,6 @@
     "tests/roadmap/vcs",
     "tests/roadmap/interfaces", "tests/roadmap/thread-tuples", "tests/roadmap/spawn-failure"],
   "generated_imports": {
-    "countdown": {"source": "tests/roadmap/dispatch/check.sh compiles the fresh Emitter.lean translation into countdown.olean at gate time.",
-      "no_record": "Emitter.lean emits hand-written AIR through the emitter itself, without the command line that writes the record."},
     "Calls": {"source": "tests/roadmap/indirect-calls/check.sh compiles the fresh Pipeline.lean translation into Calls.olean at gate time.",
       "like": ["tests/roadmap/callbacks/Callbacks/Gen.lean"],
       "no_record": "Pipeline.lean emits hand-written AIR through the emitter itself, without the command line that writes the record."},

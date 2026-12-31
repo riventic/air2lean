@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 97 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,7 +70,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
-| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of the file once the family generates it. |
 | [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Atomics/StackCode.lean`, `Proofs/Shared/Counted/Loop.lean`, `Proofs/Threads/CounterCode.lean`, `Proofs/Threadsync/CondCode.lean`, `Proofs/Threadsync/EventCode.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
 | [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
@@ -382,6 +381,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch |
 | [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed |
 | [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block |
 | [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes |
@@ -3580,15 +3580,11 @@ Request: A plan that splits the state's `if`, or a local, plans each case in the
 <a id="row-invgen-switch-loop"></a>
 ### #invgen-switch-loop No generator family covers a loop of a labelled switch
 
-Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it. Open: `countdown`, whose next state is computed (the inner selector is the counter), so no function of a state says what is left.
+Historical note: DONE (#1662, claude/p09-rest-loops). A next state may be computed since 2026-12-31: by a transition that passes an item, or by a selector that counts (the selector is the data then, and a local that holds it is named in the invariant); `countdown` uses it, and its hand-written invariants are deleted. A state computed otherwise is refused with the reason. #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it.
 
 Request: A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.
-
-Workaround sites: `tests/roadmap/dispatch/CountdownProof.lean`
-
-Deletion plan: Delete the hand-written `inv` of the file once the family generates it.
 
 <a id="row-invgen-fold-by-crc"></a>
 ### #invgen-fold-by-crc No generator family has the value of a fold by a specification function over the bytes passed
