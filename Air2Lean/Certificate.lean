@@ -3320,6 +3320,18 @@ def stepArgs (f : Func) : String :=
   " ".intercalate (s.ps.toList.map (fun (i, sc) => if unions.contains i then s!"p{i}" else sc.decVar i) ++
     s.errNames ++ s.unionNames)
 
+/-- How a step knows that the tagged union in its result is defined: `rule` gives it from the equation of the run
+(`Air2Lean/SemDefined.lean`), for a result with `wraps` (`wrapsOf`) around the union. -/
+inductive DefinedRun where
+  /-- A step without memory, a call in `Zig.MemM`, and one in `Zig.ConcM`, whose rule is of the tree. -/
+  | pure | mem | conc
+  deriving BEq
+
+structure DefinedStep where
+  run : DefinedRun
+  wraps : List Bool
+  rule : String
+
 /-- How the certificate runs a function: in `Zig.MemM` (the generated code runs over the same
 memory) or without memory (`Zig.M`), possibly with views of its slice parameters (`ViewParam`). -/
 structure RunMode where
@@ -3566,18 +3578,6 @@ def discardAlts (f : Func) (conc : Bool) : Array String :=
     let term := if enumSwitch f then s!"({name} fun {vars} => Eq.symm ?_).symm" else s!"{name} fun {vars} => ?_"
     s!"    | (with_reducible refine {term}; try dsimp only)"
   if conc then #[rule "discard_congrC" "_"] else #[rule "discard_congr" "_ _", rule "discard_congr_map" "_ _"]
-
-/-- How a step knows that the tagged union in its result is defined: `rule` gives it from the equation of the run
-(`Air2Lean/SemDefined.lean`), for a result with `wraps` (`wrapsOf`) around the union. -/
-inductive DefinedRun where
-  /-- A step without memory, a call in `Zig.MemM`, and one in `Zig.ConcM`, whose rule is of the tree. -/
-  | pure | mem | conc
-  deriving BEq
-
-structure DefinedStep where
-  run : DefinedRun
-  wraps : List Bool
-  rule : String
 
 /-- The proof that a value is defined, from the hypotheses before it. -/
 def definedHyp : String := "(by first | assumption | simp only [*, air_sem])"
