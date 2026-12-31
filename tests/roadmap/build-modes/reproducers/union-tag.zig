@@ -40,18 +40,23 @@ pub noinline fn inErrorUnion(p: *const (error{Bad}!U)) u32 {
     return if (p.*) |u| @intFromEnum(u) else |_| 9;
 }
 
+/// A local union is in memory too.
+pub noinline fn inLocal(x: u8) u32 {
+    const u: U = if (x < 5) .{ .a = x } else .{ .c = x };
+    return switch (u) {
+        .a, .b => |v| v,
+        .c, .d => 7,
+    };
+}
+
 /// A tag that fills its byte has no padding.
 pub noinline fn okFull(p: *const Full) u32 {
     return @intFromEnum(p.*);
 }
 
 /// A union outside memory has no padding.
-pub noinline fn okValue(x: u8) u32 {
-    const u: U = if (x < 5) .{ .a = x } else .{ .c = x };
-    return switch (u) {
-        .a, .b => |v| v,
-        .c, .d => 7,
-    };
+pub noinline fn okValue(u: U) u32 {
+    return @intFromEnum(u);
 }
 
 /// A union whose bytes, its tag's too, are all `byte`.
@@ -68,7 +73,7 @@ pub fn main() void {
     var o: ?U = .{ .c = 3 };
     var e: error{Bad}!U = .{ .b = 3 };
     var f: Full = .{ .d = 1 };
-    std.debug.print("stored: {d} {d} {d} {d} {d} {d}\n", .{ inStruct(&s), inArray(&a), inOptional(&o), inErrorUnion(&e), okFull(&f), okValue(9) });
+    std.debug.print("stored: {d} {d} {d} {d} {d} {d} {d}\n", .{ inStruct(&s), inArray(&a), inOptional(&o), inErrorUnion(&e), inLocal(9), okFull(&f), okValue(a[1]) });
     for ([_]u8{ 0x00, 0x02, 0xfc, 0x06, 0xff }) |byte|
         std.debug.print("tag byte 0x{x:0>2}: direct 0x{x}\n", .{ byte, direct(ofByte(&bytes, byte)) });
     // Last: a safe build may stop at a tag that no field has.

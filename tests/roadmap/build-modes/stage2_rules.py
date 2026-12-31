@@ -81,9 +81,9 @@ PACKED_REJECTED = {
 
 
 # union-tag.zig's exports of the C backend, whose rule for padding bits the model does not state: the
-# functions with a union of a 2-bit tag in memory, alone and as a part of each kind of aggregate.
+# functions with a union of a 2-bit tag in memory: behind a pointer, as a part of each kind of aggregate, and in a local.
 UNION_TAG = ROOT / 'tests/roadmap/build-modes/union-tag-air'
-UNION_TAG_REJECTED = ('direct', 'switched', 'inStruct', 'inArray', 'inOptional', 'inErrorUnion')
+UNION_TAG_REJECTED = ('direct', 'switched', 'inStruct', 'inArray', 'inOptional', 'inErrorUnion', 'inLocal')
 UNION_TAG_OK = ('okFull', 'okValue')
 PADDED = 'an integer with padding bits in memory'
 
