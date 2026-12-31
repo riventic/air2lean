@@ -292,7 +292,7 @@ def checks : List Check :=
 /-- The outcome is the wanted one, and the coverage says "outside" of exactly the stuck functions. -/
 def Check.run (c : Check) : Bool × Bool :=
   let got := outcome c.words (execFunc { funcs := #[c.f] } (fun _ _ => StateT.lift Sem.stuck) c.f c.args)
-  let outside := !(Census.semReasons { funcs := #[c.f] } none c.f).isEmpty
+  let outside := !(Census.semReasons { funcs := #[c.f] } c.f).isEmpty
   (decide (got = c.want), outside == decide (c.want = .stuck))
 
 end SemFastArms

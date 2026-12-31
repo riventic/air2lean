@@ -1405,7 +1405,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     match Sem.boundFn? f n with
     -- One rule for every row (`Sem.Cert.osRun_pure`). `osConstReason` checks the constants among the flags.
     | some (.os fn) =>
-      if let some r := Sem.osReason fn then throw s!"inst {i.id}: calls `{n}`: {r}"
+      unless Sem.osRule fn do
+        throw s!"inst {i.id}: calls `{n}`: the CPU mask in a sequential function, whose certificate gets no OS environment (not staged)"
       for (v, k) in args.toList.zipIdx do
         if (osFlags fn).contains k then
           unless typed (fun t => packedTy f t && (Sem.packable? f t).any (·.bits == 32)) v do

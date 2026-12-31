@@ -12,7 +12,7 @@ import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Vec
 import ZigLean.Endian
-import Air2Lean.Device
+import Air2Lean.ProgramEnv
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmIsaBlock
 import Air2Lean.AsmBackends
@@ -1936,14 +1936,6 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
           if containsVolatilePtr cx.types cx.layouts aty then
             cx.fail line s!"built-in std model '{name}' has no volatile contract (argument \
               type {aty}): {guidance}"
-
-/-- The device contract declares the asm op: a device event (`Zig.vasm`, L13), also where the
-allowlist has the op as an environment read. -/
-def Op.isDeclaredAsm (device : Option DeviceContract) (op : Op) : Bool :=
-  match op with
-  | .asm source _ clobbers outputs inputs =>
-    (device.bind (·.asm? source (asmConstraints outputs inputs) clobbers.toList)).isSome
-  | _ => false  -- keep: only `asm` can be declared
 
 /-- Inline asm effects (L13, A01). An M21 `opaque` asm op is a repeatable function of its
 inputs, which is sound only for input-determined instructions. So every asm must match the
