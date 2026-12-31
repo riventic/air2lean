@@ -19,7 +19,7 @@ theorem storeAs_const {f : Func} {v : Val} {t : TyId} {bs : Array Zig.Byte}
     storeAs f env p al v = Zig.storeBytes p al bs := by
   have ho : operandTy env v = some t := by cases v <;> first | exact ht | cases ht
   have hs : storeAs f env p al v = storeConst f (operandTy env v) p al v := by
-    cases v <;> first | exact if_pos hi | cases hu
+    cases v <;> first | exact ite_eq_left hi | cases hu
   rw [hs, storeConst, ho, Option.bind_some, hb]
 
 end Air2Lean.Sem.Cert
