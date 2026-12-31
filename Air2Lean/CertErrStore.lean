@@ -18,7 +18,7 @@ encoding need not be a value of the type (`Sem.Typed`): a parameter has a hypoth
 partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
   let isSet (s : TyId) : Bool := f.types[s]? matches some (.errorSet (some _))
   isSet t || match f.types[t]? with
-    | some (.optional c) | some (.array _ c _) | some (.vector _ c) => hasDeclaredErr f c
+    | some (.optional c) | some (.array _ c _) | some (.vector _ c) | some (.future c) => hasDeclaredErr f c
     | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
     | _ => false
@@ -27,7 +27,7 @@ partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
 partial def hasErrTest (f : Func) (t : TyId) : Bool :=
   !hasDeclaredErr f t || match f.types[t]? with
     | some (.errorSet _) => true
-    | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) => hasErrTest f c
+    | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) | some (.future c) => hasErrTest f c
     | some (.struct _ _ fields) => fields.all fun (_, c) => hasErrTest f c
     | _ => false
 
