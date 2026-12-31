@@ -1260,6 +1260,10 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
    that reads an item, stands for all of them. For this step two reads of one collection are connected whatever
    their indices, and literals in an index are added up (`xs[i + 1 + 1]` is `xs[i + 2]`).
+   Where a type depends on the replaced side (the index of an item read, whose bound is a proof about it), `simp`'s
+   congruence rewrites it, and a side in a bound proof alone is no part of the atom (`occurs`). The type check of the
+   rewritten term is the last resort: it compared the types of the two bound proofs by unfolding all of both, 4 of 5
+   heartbeats of a sift down over a list (ledger #sift-down-list-cost);
    A word variable inside an operation that `omega` does not read
    (`x ^^^ w`) is rewritten by what a fact says of it: `w.toNat = r` gives `w = BitVec.ofNat n r`, in a second pass
    beside the one above (the byte that a checksum widens). The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
@@ -1312,7 +1316,10 @@ failure** (`limitedRun`): a probe's failure at the heartbeat limit (its budget s
 instance) that ran out of its nesting budget somewhere inside, say nothing about the input: an
 obligation without a budget, or a query of a type nested inside one past the budget, retries it.
 The caches belong to one run (theorems are elaborated in
-parallel; a run is identified by the option `fsym.run`).
+parallel; a run is identified by the option `fsym.run`). What the arithmetic reads off a proposition (`arithTerms`: its
+powers, masks and remainders) and the rewrites of the context's equations (`localRewrites`) depend on the propositions
+alone and are kept through backtracking: each failed side condition of a rewrite asks for the former of every fact, and
+each fact of a stop is normalized with the latter.
 
 **`omega`'s certificates are shared** (`omegaRaw`). Core `omega` builds a tree: every step
 serializes its coefficient lists again, a constraint used twice is proved twice, and every call

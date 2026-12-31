@@ -236,6 +236,18 @@ class FocusedLibraries(unittest.TestCase):
         self.assertIn("BigEndian", fc.focused_libraries([unit]))
 
 
+class Executables(unittest.TestCase):
+    def test_the_root_of_every_executable_is_a_librarys(self):
+        """The shared build builds libraries: a root in none is built by the units themselves."""
+        package = fc.ROOT / "tests/roadmap"
+        config = fc.tomllib.loads((package / "lakefile.toml").read_text())
+        modules = {(lib.get("srcDir", "."), glob.split(".")[0]) for lib in config["lean_lib"]
+                   for glob in lib.get("globs", [lib["name"]])}
+        self.assertTrue(config["lean_exe"])
+        for exe in config["lean_exe"]:
+            self.assertIn((exe.get("srcDir", "."), exe["root"].split(".")[0]), modules, exe["name"])
+
+
 class RootModules(unittest.TestCase):
     """The shared build makes every root module a unit names, so that no unit's `lake build` adds
     one while another unit's kernel replay reads the package."""
@@ -966,6 +978,16 @@ class Workflow(unittest.TestCase):
                         or re.search(r"wasm-correspondence\.py record[^\n]*--target wasm32", run):
                     self.assertIn("node", str((step.get("env") or {}).get("AIR2LEAN_TOOLS", "")),
                                   "%s: %s: AIR2LEAN_TOOLS" % (job_id, step.get("name")))
+
+    def test_a_compiler_outside_the_workspace_is_refused(self):
+        """A unit's steps run in a tree of their own: there `$PWD` is not `github.workspace`."""
+        def toolchains(run):
+            return fc.toolchains({"run": run, "env": {}, "zig": "0.17.1"})
+        for prefix in (fc.WS, "$GITHUB_WORKSPACE"):
+            self.assertEqual(toolchains('check "%s/host-zig/zig"' % prefix)["stock"], ["0.17.1"])
+        for run in ('check "$PWD/host-zig/zig"', "check host-zig/zig", 'check "$PWD/zig-air-0.17.1/bin/zig"'):
+            with self.assertRaisesRegex(fc.Unsupported, "not at github.workspace"):
+                toolchains(run)
 
     def test_what_ci_gives_a_step_is_derived_for_the_units(self):
         with mock.patch.object(fc, "HOST", "x86_64-linux"):

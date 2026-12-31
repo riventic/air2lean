@@ -448,8 +448,12 @@ than half of their time:
 | `Sync.Handoff` | 17.8 s | 23.1 s | an instance of the shared hand-off proof |
 | `Sync.Gen` | 3.8 s | 4.8 s | the generated module itself changed |
 
-`Threads.Disjoint` is the one to make faster: its old limit was 14.4 s (1.93 units). Where the time goes is not
-measured yet; its largest proof is the walk of a function with two spawns and two joins (`main_spec`).
+`Threads.Disjoint` is the one to make faster: its old limit was 14.4 s (1.93 units). Its largest proof is the walk of a
+function with two spawns and two joins (`main_spec`). By stack samples, a third of its time went into the
+normalization of facts, half of that into collecting the powers and masks of every fact again for each failed side condition,
+and a fifth into the rewrites of the context's equations, built again for each fact. Both are now kept for the run
+([proof automation](proof-automation.md)): 343,000 heartbeats, before 421,000, and 48 s, before 83 s, on `p2` under load.
+The limits stay until `neo` measures again.
 
 ## Measured hotspots and optimizations
 

@@ -195,10 +195,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   for f in program.funcs, g in raw.funcs do
     unless CanonCertificate.sameFunction (Sem.shell f) (Sem.shell g) do
       throw s!"the exported `{g.name}` differs from the canonical one outside its body"
-  if registry && !Sem.sameCalls (Sem.modelKeyK program.modelNames.toList) raw.funcs.toList program.funcs.toList then
+  let sameCalls (key : Func → Val → Option String) : Bool :=
+    raw.funcs.map (Sem.callTys key) == program.funcs.map (Sem.callTys key)
+  if registry && !sameCalls (Sem.modelKey program.modelNames) then
     throw "other calls of the registry's models before the rewrites"
   let opens := Certificate.openTypes program
-  let sameOpens := Sem.sameCalls (Sem.openKeyK (Sem.openTys program)) raw.funcs.toList program.funcs.toList
+  let sameOpens := sameCalls (Sem.openKey (Sem.openTys program))
   let callsIn := Certificate.calleesIn program
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0

@@ -315,10 +315,11 @@ class Classify(TinyRepo):
 
 
 class RuntimeRoot(TinyRepo):
-    """--runtime-root check: the runtime root's closure holds no module above the theory floor."""
+    """--runtime-root check: no root's closure holds a module above its theory floor."""
 
     def violations(self, **declaration):
-        return ld.runtime_root_violations({"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"], **declaration})
+        return ld.runtime_root_violations(
+            {"roots": [{"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"], **declaration}]})
 
     def setUp(self):
         super().setUp()
@@ -332,14 +333,35 @@ class RuntimeRoot(TinyRepo):
     def test_a_proof_only_module_in_the_closure_is_reported_with_its_chain(self):
         self.write("Lib/B.lean", "import Lib.A\nimport Lib.Proofs\n")
         self.assertEqual(self.violations(),
-                         ["proof-only module Lib.Lemmas is reachable from the runtime root: "
+                         ["proof-only module Lib.Lemmas is reachable from the root Lib.Root: "
                           "Lib.Lemmas <- Lib.Proofs <- Lib.B <- Lib.Root"])
 
     def test_a_proof_only_module_outside_the_closure_is_fine(self):
         self.write("Lib/Other.lean", "import Lib.Proofs\nimport Lib.Root\n")  # proofs may import the root
         self.assertEqual(self.violations(), [])
 
+    def test_each_root_is_held_to_its_own_floor(self):
+        self.write("Lib/Tool.lean", "import Lib.Proofs\n")
+        roots = [{"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"]},
+                 {"root": "Lib.Tool", "theory_floor": ["Lib.B"]}]
+        self.assertEqual(ld.runtime_root_violations({"roots": roots}), [])
+        roots[1]["theory_floor"] = ["Lib.Proofs"]
+        self.assertEqual(ld.runtime_root_violations({"roots": roots}),
+                         ["proof-only module Lib.Proofs is reachable from the root Lib.Tool: "
+                          "Lib.Proofs <- Lib.Tool"])
+
+    def test_the_second_root_reaches_its_floor_through_a_chain(self):
+        self.write("Lib/Step.lean", "import Lib.A\nimport Lib.Proofs\n")
+        self.write("Lib/Tool.lean", "import Lib.B\nimport Lib.Step\n")
+        self.assertEqual(
+            ld.runtime_root_violations({"roots": [{"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"]},
+                                                  {"root": "Lib.Tool", "theory_floor": ["Lib.Lemmas"]}]}),
+            ["proof-only module Lib.Lemmas is reachable from the root Lib.Tool: "
+             "Lib.Lemmas <- Lib.Proofs <- Lib.Step <- Lib.Tool"])
+
     def test_malformed_declarations_are_errors(self):
+        for roots in (None, [], ["Lib.Root"]):
+            self.assertEqual(len(ld.runtime_root_violations({"roots": roots})), 1)
         self.assertEqual(len(self.violations(theory_floor=[])), 1)
         self.assertEqual(len(self.violations(theory_floor=["Lib.Gone"])), 1)
         self.assertEqual(len(self.violations(root="Lib.Gone")), 1)

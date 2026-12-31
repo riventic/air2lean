@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -80,7 +80,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [v01-lane-pointers](#row-v01-lane-pointers) | The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-registries](#row-air-certificate-registries) | A translation with a model registry gets no certificate | V02, claude/v02-census (2026-12-26) | - | None: nothing works around it. |
 | [sem-os-rows](#row-sem-os-rows) | The interpreter has no arm for the OS rows | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
-| [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [whole-program-groups](#row-whole-program-groups) | Whole-program equality is not proved for a program with an `Io.Group` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-io-in-memory](#row-sem-io-in-memory) | `std.Io` and `Io.Group` values have no bytes in the interpreter | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-modules-default-build](#row-sem-modules-default-build) | `lake build Air2Lean` does not build every `Air2Lean.Sem*` module | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
@@ -120,7 +119,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-auto-result](#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-model-beside-bytes](#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
-| [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | P09, #1668 (2026-12-30) | - | - |
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 
 ## Closed rows
@@ -391,6 +389,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` |
+| [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
@@ -409,6 +408,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface |
 | [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts |
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model |
+| [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes |
 
 ## Shared mechanisms
 
@@ -3548,7 +3548,7 @@ Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). 
 
 Status: **open**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
 
-Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule.
+Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule. 2026-12-30 (claude/p09-callback-loop): still open. The lane took the dot products of `fast-math` first (4 loops, no statement changes); this loop needs the decision on the statement, and `solveUntil` of `deadline-budget` calls through a pointer too.
 
 Request: An observer family: a counted loop over the items of a slice that calls a function pointer with a contract at each item and leaves at its answer. The invariant is the contract's state after the items so far (a fold over them, or the state unchanged for an observer), with the exit at the first item that is refused. Its `fsym` part is a rule from a callback contract over owned memory to the triple of `Zig.callM`, for every pointer that has the contract. Whether `forEach_spec` may be restated over owned memory is a decision about the public statement.
 
@@ -3785,9 +3785,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-external-ops"></a>
 ### #sem-external-ops The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs
 
-Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667). Open: the flagged fast-math operations (MTH-09), which need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
+Historical note: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667), and the flagged fast-math operations: the interpreter runs the lowered program, and `FastMath.lower` is a part of the trusted semantics (PR #1686, docs/air-semantics.md §Flagged floats).
 
 Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
 
@@ -4279,7 +4279,7 @@ Deletion plan: None: nothing works around it. Such a function keeps its certific
 
 Status: **open**. Requester: V02, coordinator (2026-12-27).
 
-Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) std-sha2 (12 functions) and emit-large (45): no certificate checks, not for memory (at most 9110 MiB): Lean's compiler reaches its recursion depth on the definitions of the long quoted functions (`source_3` and `source_8`; `source_9`, `source_7` and `source_12`), and `program` depends on them. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.
+Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) is gone (PR #1683): certificates do not compile their quoted functions; std-sha2 12 of 12 and emit-large 48 of 48 functions check, at most 9063 MiB and 442 s for one certificate. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
@@ -4425,11 +4425,13 @@ Deletion plan: None: nothing works around it.
 <a id="row-sift-down-list-cost"></a>
 ### #sift-down-list-cost The walk of a sift down over a list takes minutes
 
-Status: **open**. Requester: P09, #1668 (2026-12-30).
+Status: **closed**. Requester: P09, #1668 (2026-12-30).
 
-Progress: Not started.
+Historical note: DONE (claude/fsym-walk-cost): the four walks of `tests/roadmap/loop-tactics/sift` take 217,000 heartbeats, before 1,106,000 (`trace.fsym.total`; 83 s, before 269 s, on p2 under load). The cause was not the premises of the list rules but the congruence of atoms (`atomCongr`): it checked the type of each rewritten term, which compares the bound proofs of two item reads by unfolding both. It now decides from the function's argument types where a side can be replaced (`occurs`), and the type check is the last resort. The list rules are unchanged. Regression: `sifted_down` and `sift_right` in tests/roadmap/sep-auto/SepAuto/AtomCongr.lean, under a heartbeat limit.
 
 Request: In a function that pops a heap in a slice, the goals `SiftDown …` and `SiftedDown …` of the inner loop (`list_*` in `ZigLean/Sep/Inv/Sift.lean`) take 2.5 of the 2.6 million heartbeats that the walk spends in arithmetic (about 7 minutes on neo, under load), one goal up to 510,000 (`trace.fsym.prof`); `omega` has less than 2% of it. With the same loop over a region, all proofs of the fixture take 85 seconds together. The likely cause: the list rules write a child's place as `2 * i + 1` in their premises, so each rule that fails normalizes them against all facts, while the region rules take the place from a `HasItem` hypothesis. Wanted: list rules whose premises fix the places the same way.
+
+Deletion plan: None: nothing works around it.
 
 <a id="row-runtime-root-conc-logic"></a>
 ### #runtime-root-conc-logic The runtime root still reaches the proofs of the schedule logic
