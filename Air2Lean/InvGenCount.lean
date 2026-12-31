@@ -152,17 +152,22 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     text (← norm (e.replaceFVars (mapped.map (·.1)) (mapped.map (·.2))))
   let names ← (xs ++ vars).mapM (·.fvarId!.getUserName)
   let frame ← Retry.openAll names false [P] #[] #[] #[] fun _ as _ _ => pure as
-  let (exVars, facts, atoms, uses) ← Retry.openConn names (← atExit v? l s) #[] #[] #[] fun facts atoms ys => do
-    let atoms' := atoms.map fun a => if frame.contains a then a else sub a
-    let facts' := facts.map sub
-    if atoms' == atoms && facts' == facts then
+  -- the assertion `e` as text, with its connectives written out and the facts `more`, its lines indented by `ind`
+  let assertion (e : Expr) (more : Array String) (ind : String) (f : Expr → Expr := id) : MetaM String :=
+    Retry.openConn names e #[] #[] #[] fun facts atoms ys => do
+      let exs ← ys.mapM fun y => return s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← fact (← inferType y)} =>\n{ind}"
+      let facts := more ++ (← facts.mapM (fact <| f ·))
+      let facts := if facts.isEmpty then #[] else #[s!"⟪{s!" ∧\n{ind}    ".intercalate facts.toList}⟫"]
+      return String.join exs.toList ++ s!" ⋆\n{ind}  ".intercalate (facts ++ (← atoms.mapM (fact <| f ·))).toList
+  let atCount (a : Expr) : Expr := if frame.contains a then a else sub a
+  let Qn ← atExit v? l s
+  let uses ← Retry.openConn names Qn #[] #[] #[] fun facts atoms _ => do
+    if (facts ++ atoms).all fun a => atCount a == a then
       throwError "the postcondition of `{rule}` does not depend on the number of iterations `{← text n}`"
-    let exVars ← ys.mapM fun y => return s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← fact (← inferType y)} =>\n  "
-    return (exVars, ← facts'.mapM fact, ← atoms'.mapM fact, facts' ++ atoms')
+    return (facts ++ atoms).map atCount
   -- The variables that the definitions name are parameters, with what their types name.
   let rest := vars.filter fun v => !mapped.any (·.1 == v)
   let used (e : Expr) (v : Expr) : Bool := e.containsFVar v.fvarId!
-  let known := starts.filterMap fun | (_, .pinned (some v)) => some v | _ => none
   let mut ghosts := rest.filter fun v => (uses ++ given.map (·.2)).push Q |>.any (used · v)
   for v in vars.reverse do
     for g in ghosts do
@@ -179,10 +184,10 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     let ret := ε.getAppFn.constName! ++ `ret
     let some (.ctorInfo c) := (← getEnv).find? ret | throwError "a function without a return exit"
     let mut arms := #[]
-    if c.numFields == 0 then arms := arms.push s!"| .ret => {← fact (← reduceKnown (.app Q unit))}"
+    if c.numFields == 0 then arms := arms.push s!"| .ret =>\n    {← assertion (← reduceKnown (.app Q unit)) #[] "    "}"
     else
       arms := arms.push (← withLocalDeclD `v c.type.bindingDomain! fun v => do
-        return s!"| .ret v => {← fact (← norm (.app Q v))}")
+        return s!"| .ret v =>\n    {← assertion (← norm (.app Q v)) #[] "    "}")
     let mut seen := #[ret]
     for (e, l, v?) in rets do
       let some c ← isConstructorApp? e | throwError "an exit that no test decides"
@@ -190,13 +195,13 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
       if seen.contains c.name then throwError "a function that branches after the loop"
       seen := seen.push c.name
       unless c.numFields == 0 do throwError "an exit `{c.name}` with a value"
-      arms := arms.push s!"| .{c.name.componentsRev.head!} => {← fact (← atExit v? l (← mkAppM ``Prod.snd #[r]))}"
+      arms := arms.push s!"| .{c.name.componentsRev.head!} =>\n    \
+        {← assertion (← atExit v? l (← mkAppM ``Prod.snd #[r])) #[] "    "}"
     return s!"match r.1 with\n  {"\n  ".intercalate arms.toList}\n  | _ => ⟪False⟫"
-  let fs := #[limit] ++ givenFacts ++ pinned ++ facts
+  let inv ← assertion Qn (#[limit] ++ givenFacts ++ pinned) "  " atCount
   let defs := s!"/-- The invariant of `{name}`, a loop that counts `{index}`: the postcondition of `{relName ns rule}`\n\
     for as many iterations as are done. -/\n\
-    @[fsym_inv] def {name}.inv {binders}(s0 s : {loc}) : FAssn :=\n  {String.join exVars.toList}\
-    ⟪{" ∧\n      ".intercalate fs.toList}⟫{String.join (atoms.toList.map (s!" ⋆\n    " ++ ·))}\n\n\
+    @[fsym_inv] def {name}.inv {binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
     /-- The iterations of `{name}` that are left. -/\n\
     @[fsym_inv] def {name}.meas {binders}(s : {loc}) : Nat :=\n  {← fact (← mkAppM ``HSub.hSub #[nN, iN])}\n\n\
     /-- The exits of `{name}`: the postcondition of `{relName ns rule}` at the value that the function returns. -/\n\

@@ -112,6 +112,7 @@ FIRST = [
      'Partial.Gen', 'Partial'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
+    ('tests/roadmap/loop-tactics/upto/Upto/Inv.lean', 'tests/roadmap/loop-tactics/upto', 'Upto.Gen', 'Upto'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
      'Consume.Gen', 'Consume'),
     ('tests/roadmap/loop-tactics/fold/Fold/Inv.lean', 'tests/roadmap/loop-tactics/fold', 'Fold.Gen', 'Fold'),
@@ -237,6 +238,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
+    'tests/roadmap/loop-tactics/upto/Upto/Inv.lean': (
+        'UptoSpec', [f'Upto.{f}' for f in ('PumpStmt', 'SeekStmt', 'SendAllStmt', 'PumpFromStmt', 'PumpThenStmt',
+                                           'PumpAnyStmt', 'PumpMoreStmt', 'tick_spec', 'attempt_spec', 'send_spec')]),
     # (the statement of the function with the loop, and the calls through the two pointers)
     'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
         'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
@@ -306,6 +310,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/partial': ('tests/roadmap/loop-tactics/partial/variants',
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/upto': ('tests/roadmap/loop-tactics/upto/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
           ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout', 'wide']),
