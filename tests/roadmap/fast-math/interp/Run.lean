@@ -76,13 +76,10 @@ def compare (dir : System.FilePath) (mem0 : Array (BitVec 64) → Zig.Mem) {α :
   let mut seen : List String := []
   let mut valued : List String := []
   let mut changed : List String := []
-  let some (.ok (_, _)) := (start.run (mem0 #[])).run | throw (IO.userError "no start memory")
-  let count := match (start.run (mem0 #[])).run with | some (.ok (a, _)) => (rows a).length | _ => 0
-  for k in List.range count do
-    let mut strict : Option Sem.Value := none
-    for words in oracles do
-      let some (.ok (a, m)) := (start.run (mem0 words)).run | throw (IO.userError "no start memory")
-      let some r := (rows a)[k]? | throw (IO.userError "no row")
+  let mut strict : Array (Option Sem.Value) := #[]
+  for words in oracles do
+    let some (.ok (a, m)) := (start.run (mem0 words)).run | throw (IO.userError "no start memory")
+    for (r, k) in (rows a).zipIdx do
       let got := ((Sem.run s.prog r.fn r.args).run m).run
       let ok : Bool := match got, (r.gen.run m).run with
         | some (.ok (v, m₁)), some (.ok (w, m₂)) => v == w && decide (view m₁ = view m₂) && m₁.arbitraryNext ≤ 512
@@ -90,10 +87,12 @@ def compare (dir : System.FilePath) (mem0 : Array (BitVec 64) → Zig.Mem) {α :
         | _, _ => false
       kinds := (match got with | none => "stuck" | some (.ok _) => "value" | some (.error _) => "error") :: kinds
       unless seen.contains r.fn do seen := r.fn :: seen
-      if let some (.ok (v, _)) := got then
-        unless valued.contains r.fn do valued := r.fn :: valued
-        if words.isEmpty then strict := some v
-        else if strict.any (· != v) && !changed.contains r.fn then changed := r.fn :: changed
+      let value := match got with | some (.ok (v, _)) => some v | _ => none
+      if value.isSome && !valued.contains r.fn then valued := r.fn :: valued
+      -- The first sequence has no word.
+      if words.isEmpty then strict := strict.push value
+      else if value.isSome && (strict[k]?.join).any (value != some ·) && !changed.contains r.fn then
+        changed := r.fn :: changed
       unless ok do
         IO.eprintln s!"{r.fn}, row {k}, words {words.toList.take 4}: the interpreter differs from the generated code"
         bad := bad + 1

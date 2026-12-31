@@ -1246,6 +1246,146 @@
       },
       "entry_sha256": "ed73bb84a9fcc9f827a88c559da37251b81db62b6213b6e1016bd09be8d9274c"
     },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-bin-any-lanes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "5a9733bbe6dc1785558dcfd3823c533b44d383c41045af7307d37c448d2015d0"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-bin-any-result": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "3e160896d7990b1194890d0cafcc8c50e5ad2edcacce044b259ad59389ffa243"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-cmp-strict": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "5f53ce212186fbf6e63d1c32e22a78f61a0ab291040c46e55583ff7803b2f1b5"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-cmp-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "f36f19239d1e0ae2594460aa99fc0704c09276c329e75a3c4d51cb4b0f88c699"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-coverage-block-local": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "fe73b3f0dc0e0ef13d0c81740d4825d4bcbca2b9b1154bb372edb5866e808cd4"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-coverage-strict-op": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "9cf69c6d454a37566d38615437c9fd1be257a1ab09a5d882720708384ae5861f"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-coverage-types": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "516cbecba6edb30e69d0dce3d16988e6d694d455ba1b5d0de72b40acc2edcc2e"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-exact-is-quotient": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "8476dd0b125a6f4895aa7d71b170dda0796afb25eae845c533c2c80183ed8a94"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-floor-is-trunc": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "7cac888f7baff39952a20753bf4f8c4afcd22b6c65b9683e043ac7fafdb198d8"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-int-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "3f5ba08f2933a0609057cb07c193320d37166eadcbe3c7316dfee4d8ec0eda70"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-lanes-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "f85169766305062a223d3c3c5ba1c442d5f92a77ee8c42174623d01e343fc474"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-mod-is-rem": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "b022336811b2964db4cea67214a77244c1f30e70eba7877b6325b239ee2700b3"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-neg-any-format": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "1794b2d35845c1865e7515449b5d9e7b1c4213e83fb22178307cca035d2f12e3"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-neg-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "365f54a6b5839e070c24c02cceecbe3189ebf62a891442bc94a5c902a88e7eb3"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-observe-any-format": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "3af5b8ac2a5204f70d651d459d906e2dafbf5907dd869848f665ca9c7671ee16"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-observe-strict": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "6afe69a5949f4ddabb1026d0363d59c47a1538e6c3617e32e3d00ffd167621b7"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-reduce-drops-lanes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "7391f5851881032038ac7e477e0ad1c9ae1158c491feff9bbb6480aef6fe495c"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-reduce-min-is-max": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "538c5334d0497cff394f24eb61c05655b7bcbc8f54737035086c8da4c51174d9"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-sub-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "12dbf2d0cbb0b32231b138647dd29f79893a5a5035b0a852153c1298106ea84b"
+    },
+    "tests/roadmap/air-semantics/fast_mutations.py#fast-undef-no-bits": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/fast_mutations.py"
+      },
+      "entry_sha256": "be0f74418f65ff045221e59bf7d9758d3457226d5f68f58f76a0a250ecf58a8b"
+    },
     "tests/roadmap/air-semantics/future_mutations.py#future-async-eager-result-dropped": {
       "killed_by": {
         "kind": "check",
