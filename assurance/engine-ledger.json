@@ -3190,14 +3190,12 @@
   {
    "id": "invgen-switch-loop",
    "title": "No generator family covers a loop of a labelled switch",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "#1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it. Open: `countdown`, whose next state is computed (the inner selector is the counter), so no function of a state says what is left.",
+   "progress": "DONE (#1662, claude/p09-rest-loops). A next state may be computed since 2026-12-31: by a transition that passes an item, or by a selector that counts (the selector is the data then, and a local that holds it is named in the invariant); `countdown` uses it, and its hand-written invariants are deleted. A state computed otherwise is refused with the reason. #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it.",
    "request": "A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.",
-   "workaround_sites": [
-    "tests/roadmap/dispatch/CountdownProof.lean"
-   ],
-   "deletion_plan": "Delete the hand-written `inv` of the file once the family generates it."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "invgen-fold-by-crc",

@@ -198,14 +198,14 @@ MUTATIONS = {
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
-    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr errStore memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
     'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr '
     # The generated code names the dictionaries of these: of a nullable pointer, and of an optional one (a flag
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
     'boxSet fromOptional nodeRoundTrip optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
-NULL_EXCLUDED = {'errStore': 'an error of a declared set'}
+NULL_EXCLUDED = {'optEq': 'a comparison of values'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -334,6 +334,11 @@ def lake_env(*command):
 BUILT, BUILD_LOCK = set(), threading.Lock()
 
 
+# Seconds for one translation with its certificate. That compiles the generated module (view-calls: minutes), and
+# waits while `build_imports` builds.
+TRANSLATE_TIMEOUT = 1800
+
+
 def build_imports(path):
     """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
     nothing else of a checkout has built (the OS rows, the rules of one kind of value). Not while a translation beside it
@@ -458,7 +463,7 @@ def certify(binary, air, tmp, namespace, prefix, *flags):
     gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
     result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', namespace, '--prefix', prefix,
                              '--air-certificate', str(cert), '--air-certificate-import', gen.stem, *flags],
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     assert result.returncode == 0, result.stdout + result.stderr
     return gen, cert, re.findall(r'`([^`]+)`', re.search(r'^/-! Certified: (.*)$', cert.read_text(), re.M)[1])
 
@@ -553,7 +558,7 @@ def check_caller(binary, tmp):
     result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'),
                              '-o', str(gen), '--namespace', 'Caller', '--prefix', 'basic.',
                              '--air-certificate', str(cert), '--air-certificate-import', 'CallerGen'],
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     assert result.returncode == 0, result.stderr
     text = cert.read_text()
     for name in ('scale_run', 'scaleTwice_sound', 'scaleTwice_complete', 'scaleTwice_eq'):
@@ -574,7 +579,7 @@ def check_runner(binary, tmp):
         result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'), '-o', str(gen),
                                  '--namespace', certificate_check.NAMESPACE, '--air-certificate', str(cert),
                                  '--air-certificate-import', certificate_check.GEN],
-                                capture_output=True, text=True, timeout=300)
+                                capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
         assert result.returncode == 0, result.stderr
         text = change(cert.read_text())
         assert (text == cert.read_text()) == (name == 'good'), name

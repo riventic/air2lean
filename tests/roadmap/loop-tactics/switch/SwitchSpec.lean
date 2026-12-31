@@ -70,6 +70,30 @@ def doubleLeft : Phase → Nat → Nat
   | .take, n => 2 * n
   | .stop, _ => 0
 
+/-- The bytes that `follow` passes from the state `k` on: up to a byte 0, which is the last one. -/
+def followLeft : BitVec 8 → List (BitVec 8) → Nat
+  | _, [] => 0
+  | k, c :: cs => if k = 0#8 then 0 else followLeft c cs + 1
+
+/-- The state 0 passes nothing. -/
+@[fsym_arith] theorem followLeft_dead (cs : List (BitVec 8)) : followLeft 0#8 cs = 0 := by
+  cases cs <;> simp [followLeft]
+
+/-- What `thrice` has still to add in the state `k`. -/
+def thriceLeft (k : BitVec 16) : Nat := 3 * k.toNat
+
+/-- What `climb` has still to add in the state `k`, up to 100. -/
+def climbLeft (k : BitVec 32) : Nat := 4 * (100 - k.toNat)
+
+/-- What the inner machine of `laps` has still to add in the state `k`. -/
+def lapLeft (k : BitVec 8) : Nat := 2 * k.toNat
+
+/-- What `laps` has still to add with `n` laps remaining. -/
+def lapsLeft : Lap → BitVec 8 → Nat
+  | .count, n => 2 * n.toNat
+  | .done, _ => 0
+
+example : followLeft 1 [2, 3, 0, 9] = 3 := by decide
 example : wordsLeft .gap [97, 98, 32, 32, 99] = 2 := by decide
 example : accepted 0 [97, 98, 98, 99] = true := by decide
 example : accepted 0 [97, 99, 99] = false := by decide

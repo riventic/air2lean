@@ -63,6 +63,15 @@ class ValidateAir(unittest.TestCase):
         bad = {str(p): r for p in files if (r := v.validate_text(p.read_text(encoding='utf-8'), cache=cache))}
         self.assertEqual(bad, {})
 
+    def test_which_committed_files_are_air(self):
+        fixture = 'tests/roadmap/air-semantics'
+        for rel in ('tests/golden/strings/air-0.17.1/strings.eql.json', 'tests/roadmap/callbacks/air/0.17.1/callbacks.evaluate.json',
+                    f'{fixture}/fixtures/opencalls/0.17.1/x86_64-linux/opencalls.any.json'):
+            self.assertTrue(v.is_air(rel), rel)
+        for rel in (f'{fixture}/opencalls/registry.json', f'{fixture}/census.json', f'{fixture}/exports.lock.json',
+                    'tests/roadmap/callbacks/registry-0.17.1.json', 'tests/roadmap/spawn-failure/air/provenance.json'):
+            self.assertFalse(v.is_air(rel), rel)
+
     def test_duplicate_instruction_id(self):
         self.assertFinding(self.mutate(lambda d: find(d['body'], 13).update(id=11)), 'duplicate instruction id 11')
 
