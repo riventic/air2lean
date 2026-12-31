@@ -5,9 +5,9 @@
     python3 -B tests/roadmap/air-semantics/cast_certificates.py BINARY
 
 Up to Zig 0.16 such a `@bitCast` reads the value's bytes in memory (`Sem.reprCast`), from Zig 0.17 on its logical bits
-(`Sem.packedBitCast`). `CHECKED` has the functions of the exports of every version, little- and big-endian and 32-bit. Lean checks the
-certificates of the last export of a row, and each mutant of the generated module must fail at its function's step theorem. The runner is
-test_lean.py's.
+(`Sem.packedBitCast`). The functions of a row of `CHECKED` certify in every export of it, little- and big-endian and
+32-bit. Lean checks the certificates of its last export, and each mutant of that generated module must fail at its
+function's step theorem. The runner is test_lean.py's.
 """
 from pathlib import Path
 import sys
@@ -19,6 +19,7 @@ import test_lean  # noqa: E402
 
 MEMORY = ['0.14.1', '0.15.2', '0.16.0']  # `@bitCast` through the bytes in memory
 VERSIONS = [*MEMORY, '0.17.1']
+TARGETS = ['x86_64-linux', 's390x-linux', 'wasm32-freestanding']
 AGGREGATES = ['bytesToPadded', 'bytesToU32', 'paddedToBytes', 'pairToU64', 'u24x2ToU56', 'u32ToBytes', 'u56ToU24x2', 'u64ToPair']
 WORDS = ['bytesToU32', 'f32ToBytes', 'u32ToBytes', 'u64ToHalves']
 # (fixture, exports, name prefix, functions) and name -> (function, text of the generated module, its replacement).
@@ -38,8 +39,8 @@ CHECKED = [
         'logical-cast-reversed': ('bytesToU32', 'Zig.BitCast.ofLanes (p0)', 'Zig.BitCast.ofLanes (p0.reverse)'),
         'logical-cast-nan-bits': (
             'f32ToBytes', '(Zig.Float.toBits? (p0) : Zig.Result (BitVec 32))', '(pure (0 : BitVec 32) : Zig.Result (BitVec 32))')}),
-    (('air-semantics', [f'fixtures/casts/{v}/{t}' for v in VERSIONS for t in ('s390x-linux', 'wasm32-freestanding', 'x86_64-linux')],
-      'casts', ['toBytes']), {}),
+    *((('air-semantics', [f'fixtures/casts/{v}/{t}' for v in versions for t in TARGETS], 'casts', ['toBytes']), {})
+      for versions in (MEMORY, ['0.17.1'])),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {
         'slice-align-unchecked': ('sliceAlign', 'Zig.checkAlign 8', 'Zig.checkAlign 1')}),
 ]
