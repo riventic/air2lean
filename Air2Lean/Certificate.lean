@@ -3372,7 +3372,7 @@ def ViewParam.defined (v : ViewParam) : String :=
   s!"(ho{v.idx} : ∀ x ∈ a{v.idx}, {v.sc.decT (v.sc.enc "x")} = x)"
 
 /-- What a view function assumes of the items of the slice `s` beside their count: their read when it calls
-(`viewCalls`), which has `ViewParam.defined` as a consequence (`ViewParam.toDefined`), and otherwise that. -/
+(`viewCalls`), which has `ViewParam.defined` as a consequence (`definedItems`), and otherwise that. -/
 def ViewParam.known (v : ViewParam) (viewCalls : Bool) (s : String) : String :=
   if viewCalls then " " ++ v.read s else if v.unions then " " ++ v.defined else ""
 
