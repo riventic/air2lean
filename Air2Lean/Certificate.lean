@@ -7,6 +7,7 @@ import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
 import Air2Lean.CertConst
+import Air2Lean.CertErrStore
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
@@ -649,16 +650,6 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
 the interpreter's. -/
 def storable (f : Func) (t : TyId) : Bool := (unstorable? f t).isNone
 
-/-- Holds a value of the type `t` an error of a declared set? The Lean type `Zig.ErrName` has every name, so an
-encoding need not be a value of the type (`Sem.Typed`), and a store of one has no rule. -/
-partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
-  let isSet (s : TyId) : Bool := f.types[s]? matches some (.errorSet (some _))
-  isSet t || match f.types[t]? with
-    | some (.optional c) | some (.array _ c _) | some (.vector _ c) => hasDeclaredErr f c
-    | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
-    | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
-    | _ => false
-
 /-- A struct of the fragment (`scalar?`). -/
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
@@ -1191,10 +1182,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{storeNote f t}"
     match v with
     -- `undefined`: a register's cell then has no value (`localsReason` asks for one before any read).
-    | .undef t => unless cellTy p t && (isReg p || !hasDeclaredErr f t) do throw (outside t)
+    | .undef t => unless cellTy p t do throw (outside t)
     | v => do
       vals [v]
-      unless typed (fun t => cellTy p t && (isReg p || !hasDeclaredErr f t)) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
+      unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       nanFree v
   | .fieldPtr b idx => do
     -- From or to a pointer to bits: the offset that the two types give (`bitPlaceFacts`).
@@ -1914,6 +1905,42 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
       s!"{unionName n}.enc_ofSum {alts (fields.toList.map (·.2))})"
   | _ => "?"
 
+/-- The proof term of `TypedOn air (n + k) t _ _ ok`, as `typedTerm`, and the test `ok`, for a type with one
+(`hasErrTest`). -/
+partial def typedOnTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String × String :=
+  if !hasDeclaredErr f t then (s!"(TypedOn.typed {typedTerm c f air k t})", "(fun _ => true)") else
+  let at_ := s!"(f := {air}) (n := n + {k - 1}) (t := {t})"
+  let sub := typedOnTerm c f air (k - 1)
+  let names (es : Array String) := s!"(fun e => List.contains {list str es} e)"
+  match f.types[t]? with
+  | some (.errorSet (some es)) => (s!"(TypedOn.err {at_} rfl)", names es)
+  | some (.optional p) =>
+    let (h, ok) := sub p
+    (s!"(TypedOn.opt {at_} rfl rfl {h})", s!"(okOpt {ok})")
+  | some (.errorUnion e p) =>
+    let (h, ok) := sub p
+    match f.types[e]? with
+    | some (.errorSet (some es)) => (s!"(TypedOn.errUnion {at_} rfl rfl {h})", s!"(okExcept {names es} {ok})")
+    | _ => (s!"(TypedOn.errUnionAny {at_} rfl rfl {h})", s!"(okExcept (fun _ => true) {ok})")
+  | some (.array _ p _) =>
+    let (h, ok) := sub p
+    (s!"(TypedOn.array {at_.replace "(n := " "(m := "} rfl rfl {h})", s!"(arrAll {ok})")
+  | some ty@(.struct n _ fields) =>
+    let (to, of) := c.maps f n ty fields
+    let parts := fields.toList.map fun (_, p) => sub p
+    let rec go : List (String × String) → String
+      | [] => "?"
+      | [(h, _)] => s!"(TypedFieldsOn.last {h})"
+      | (h, _) :: ps => s!"(TypedFieldsOn.cons {h} {go ps})"
+    let rec test : List (String × String) → String
+      | [] => "true"
+      | [(m, ok)] => s!"{ok} v.{m}"
+      | (m, ok) :: ps => s!"({ok} v.{m} && {test ps})"
+    (s!"(TypedOn.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
+      s!"rfl rfl (fun _ => rfl) {go parts})",
+      s!"(fun v : {structName n} => {test ((c.fields ty fields).zip (parts.map (·.2)))})")
+  | _ => ("?", "?")
+
 /-- The dictionary of the type `t` in the generated code, as a term of the type `Zig.Enc X`. -/
 def StructCtx.dict (c : StructCtx) (f : Func) (t : TyId) (X : String) : String :=
   s!"({(namedDict? c.structNames f t).getD "inferInstance"} : Zig.Enc {X})"
@@ -2326,7 +2353,11 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  toArr_ofArr (fun _ => by first | rfl | simp only [air_sem]) v",
         s!"attribute [local air_sem ↓] {air}_dec{t}"]
-    if isParam || stores then
+    -- A store of a type with an error of a declared set is one of a value that passes the test of the names.
+    let test := if hasDeclaredErr f t then some (typedOnTerm c f air d t) else none
+    if let some (term, ok) := test then
+      if stores then out := out.push s!"theorem {air}_typedOn{t} (n : Nat) : TypedOn {air} (n + {d}) {t} {enc} {dec} {ok} :=\n  ({term} : _)"
+    else if isParam || stores then
       out := out.push s!"theorem {air}_typed{t} (n : Nat) : Typed {air} (n + {d}) {t} {enc} {dec} :=\n  ({typedTerm c f air d t} : _)"
     if isParam then
       out := out.push s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=\n  ({air}_typed{t} {argFuel f t}).ok_of h"
@@ -2340,8 +2371,11 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       if definedLoad f t then
         out := out.push s!"theorem {air}_loaded{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {dec} ({enc} r.1) = r.1 :=\n  load_range (Q := fun u : {x} => {dec} ({enc} u) = u)\n    (fun bs v hv => by obtain ⟨y, rfl⟩ := ((fun n : Nat => {storedTerm c f air d t "unionRange"}) 0 : ∀ (bs : Array Zig.Byte) (v : {x}), (({dict}).decode bs).run = some (.ok v) → ∃ y, {x}.ofSum y = v) bs v hv; exact {x}.dec_ofSum y) h"
     if written.contains t then
+      let (known, rule) := match test with
+        | some (_, ok) => (s!" (hk : {ok} ({dec} w) = true)", s!"Stored.storeEncOn ({air}_stored{t} {fuel}) {encFor} ({air}_typedOn{t} {fuel}) p al h hk")
+        | none => ("", s!"Stored.storeEnc ({air}_stored{t} {fuel}) {encFor} ({air}_typed{t} {fuel}) p al h")
       out := out ++ #[
-        s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    storeEnc {air} (some {t}) p al w = {access "store"} al p ({dec} w) :=\n  Stored.storeEnc ({air}_stored{t} {fuel}) {encFor} ({air}_typed{t} {fuel}) p al h",
+        s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w){known} :\n    storeEnc {air} (some {t}) p al w = {access "store"} al p ({dec} w) :=\n  {rule}",
         s!"theorem {air}_storeUndef{t} (p : Zig.Ptr) (al : Nat) : storeUndefEnc {air} {t} p al = {undefOp} al p :=\n  Stored.storeUndefEnc ({air}_stored{t} {fuel}) {encFor} p al"]
       names := names ++ [s!"{air}_store{t}", s!"{air}_storeUndef{t}"]
       -- The semantics stores an enum as its tag.
@@ -2433,10 +2467,13 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
   let cells := cellPtrs f
+  let errs := errStores f
   for i in insts do
     instReason f tyOfInst cells i
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
+    if errs.contains i.id then if let .store (.inst p) _ := i.op then unless cells.contains p do
+      throw s!"inst {i.id}: a store of a type outside the fragment: an error of a declared set"
   boundsReason f
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
@@ -6319,6 +6356,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
+      (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++

@@ -626,14 +626,20 @@ theorem valOkIn_noBody (f : Func) : ∀ n t v, valOkIn f.noBody n t v = valOkIn 
     rw [ih]
     rfl
 
+/-- A store of a value of the type (`hk`) that is the encoding of its decoding is the generated one. -/
+theorem Stored.storeEnc_ok {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
+    (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
+    (p : Zig.Ptr) (al : Nat) {w : Value} (hw : enc (dec w) = w) (hk : valOkIn f (f.types.size + 1) t w = true) :
+    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) := by
+  obtain ⟨d, hd, he⟩ := h
+  have hb : d.encode w = e.encode (dec w) := by rw [← he.encode _ (by rw [hw, valOkIn_noBody, hk]), hw]
+  simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, hk, ↓reduceIte, Zig.store, hb]
+
 theorem Stored.storeEnc {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
     (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
     (ht : Typed f (f.types.size + 1) t enc dec) (p : Zig.Ptr) (al : Nat) {w : Value} (hw : enc (dec w) = w) :
-    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) := by
-  obtain ⟨d, hd, he⟩ := h
-  have hk := ht.ok_of hw
-  have hb : d.encode w = e.encode (dec w) := by rw [← he.encode _ (by rw [hw, valOkIn_noBody, hk]), hw]
-  simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, hk, ↓reduceIte, Zig.store, hb]
+    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) :=
+  h.storeEnc_ok hf p al hw (ht.ok_of hw)
 
 /-- A store of `undefined` through the dictionary of a type is the generated one. -/
 theorem Stored.storeUndefEnc {α : Type} {enc : α → Value} {e : Zig.Enc α}
