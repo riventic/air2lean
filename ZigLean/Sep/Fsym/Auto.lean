@@ -1098,6 +1098,10 @@ structure RunCaches where
   equations by their locals and types (`localRewrites`): functions of the key alone, so never rolled
   back. Persistent maps, as `omegaTerms`. -/
   arithTerms : IO.Ref (PersistentHashMap Expr ArithTerms)
+  /-- The questions that `omega` did not prove (`omegaRaw`): the transparency, the statement and the
+  propositions of the facts in their order. The answer depends on nothing else, so no restore of the
+  walk drops it (`saveArith`). -/
+  omegaFail : IO.Ref (Std.HashSet (TransparencyMode × Expr × Array Expr))
   rewrites : IO.Ref (PersistentHashMap (Array (FVarId × Expr)) SimpTheorems)
   /-- The joins in progress, the innermost last (`joinWalk`), and the number of the next one. -/
   joins : IO.Ref (Array JoinFrame)
@@ -1122,7 +1126,7 @@ def RunCaches.new : IO RunCaches :=
            forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
-           matcherOf := ← IO.mkRef {}, arithTerms := ← IO.mkRef {},
+           matcherOf := ← IO.mkRef {}, arithTerms := ← IO.mkRef {}, omegaFail := ← IO.mkRef {},
            rewrites := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 1 }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
@@ -1359,16 +1363,28 @@ certificates therefore repeat a few subterms millions of times (ArenaSpec `loop6
 nodes, 0.23M distinct, held until the theorem is checked). They are hash-consed against the run's
 table (`RunCaches.omegaTerms`), so the run's caches, the goals' assignments and the final term
 hold each distinct subterm once, and `omega`'s own goals, which hold the certificate unshared,
-are dropped (`omegaRaw'`). -/
+are dropped (`omegaRaw'`).
+
+A question without unknowns that failed is not searched again in the run (`RunCaches.omegaFail`): the
+paths of a walk, and its attempts at one step, ask the same questions of the same facts. A failure under
+a limit (heartbeats, recursion depth) says nothing of the question and is not recorded. -/
 def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let h0 ← IO.getNumHeartbeats
-  let r ← omegaRaw' facts ty
+  let ty' ← instantiateMVars ty
+  let types ← facts.mapM fun f => do instantiateMVars (← inferType f)
+  let key := (← getTransparency, ty', types)
+  let failed := (← caches).omegaFail
+  if (← failed.get).contains key then return none
+  let limited ← IO.mkRef false
+  let r ← omegaRaw' limited facts ty
+  if r.isNone && !(← limited.get) && !(← heartbeatsOut) && !ty'.hasMVar && !types.any (·.hasMVar) then
+    failed.modify (·.insert key)
   let d := ((← IO.getNumHeartbeats) - h0) / 1000
   trace[fsym.prof] "raw {d} {facts.size} {r.isSome}"
   if d > 1000 then trace[fsym.prof] "slow omega {ty} from {← facts.mapM inferType}"
   return r
 where
-  omegaRaw' (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
+  omegaRaw' (limited : IO.Ref Bool) (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   -- `omega` may exhaust the recursion depth on a false goal with many case splits: a failure
   tryCatchRuntimeEx (do
@@ -1414,7 +1430,7 @@ where
     -- with unknowns, at the context's depth, where `omega` may assign them
     let some pf ← if closed then proveClosed else some <$> prove facts | s.restore; return none
     return some (← internTerms (← caches).omegaTerms pf))
-    fun _ => do s.restore; return none
+    fun ex => do limited.set ex.isRuntime; s.restore; return none
 
 /-- A proposition `omega` reads: relations of natural numbers and integers under `¬ ∧ ∨ → ↔`. -/
 partial def isArithProp (t : Expr) : MetaM Bool := do

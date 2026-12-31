@@ -399,6 +399,44 @@ def budget_within_limit : MetaM Unit := do
 
 run_meta budget_within_limit
 
+/-- **A failed question is searched once per run** (`RunCaches.omegaFail`, ledger
+#refuted-target-case-search): `omega` splits on the ten case facts before it gives up, and the same
+question of the same facts, after a restore of the walk's arithmetic too, costs almost nothing.
+Another fact makes another question, which is searched and proved; another run searches again. -/
+def failed_question_once : MetaM Unit := do
+  let nat := mkConst ``Nat
+  let decls := (Array.range 10).map fun i => (Name.mkSimple s!"x{i}", nat)
+  withLocalDeclsDND decls fun xs => do
+    let case (x : Expr) : MetaM Expr := do
+      return mkOr (← mkEq x (mkNatLit 0)) (← mkEq x (mkNatLit 3))
+    let facts ← xs.mapIdxM fun i x => return (Name.mkSimple s!"h{i}", ← case x)
+    withLocalDeclsDND facts fun hs => do
+    withLocalDeclD `small (← mkAppM ``LT.lt #[xs[0]!, mkNatLit 1]) fun small => do
+      let ty ← mkEq xs[0]! (mkNatLit 0)
+      let ask (hs : Array Expr) : MetaM (Bool × Nat) := do
+        let h0 ← IO.getNumHeartbeats
+        let r ← omegaRaw hs ty
+        return (r.isSome, (← IO.getNumHeartbeats) - h0)
+      let run (x : MetaM Unit) : MetaM Unit := do
+        let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
+        fsymRuns.modify (·.insert id (← RunCaches.new))
+        try withOptions (·.set `fsym.run id) x finally fsymRuns.modify (·.erase id)
+      let first ← IO.mkRef 0
+      run do
+        let restore ← (← caches).saveArith
+        let (ok, cost) ← ask hs
+        first.set cost
+        restore
+        let (ok', cost') ← ask hs
+        if ok || ok' then throwError "failed_question_once: proved without the fact"
+        unless 20 * cost' < cost do throwError "failed_question_once: searched again, {cost'} after {cost}"
+        unless (← ask (hs.push small)).1 do throwError "failed_question_once: not asked again with another fact"
+      run do
+        let (_, cost) ← ask hs
+        unless 2 * cost > (← first.get) do throwError "failed_question_once: a failure outlived its run"
+
+run_meta failed_question_once
+
 /-- **A disequality whose side the facts decide is a strict order** (ledger
 #undecided-eq-branch-cost): `¬x = 24` with `24 ≤ x`, the negative branch of a test on a computed
 size, decides the twelve case facts `x ≤ 24 ∨ y i ≤ 5`. With the disequality before them, the cost
