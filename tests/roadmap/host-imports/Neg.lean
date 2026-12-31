@@ -3,8 +3,8 @@ import HostProofs
 /-!
 # What ENV-04 does not say
 
-Two hosts that both meet ENV-04's sentence on `boxhub_panic`: `recording` returns from every call
-(the browser workers of our production client), `throwing` ends the activation in `boxhub_panic` (its
+Two hosts that both meet ENV-04's sentence on `host_panic`: `recording` returns from every call
+(the browser workers of our production client), `throwing` ends the activation in `host_panic` (its
 test hosts). With them, and with a host that meets no sentence at all, each other wording of the
 premise that a client could want is refuted: the claim is a triple of a translated function, and
 one run from a memory that holds its precondition contradicts it.
@@ -17,10 +17,10 @@ def host (ends : ImportCall → Bool) : Host :=
   { ops := { Ops.closedAll with call := fun hist c => (!ends c, hist ++ [.call c]) } }
 
 def recording : Host := host fun _ => false
-def throwing : Host := host (·.name == "boxhub_panic")
+def throwing : Host := host (·.name == "host_panic")
 
-theorem recording_log : Boxhub.LogResumes recording.ops := fun _ _ _ => rfl
-theorem throwing_log : Boxhub.LogResumes throwing.ops := fun _ _ _ => rfl
+theorem recording_log : HostLog.LogResumes recording.ops := fun _ _ _ => rfl
+theorem throwing_log : HostLog.LogResumes throwing.ops := fun _ _ _ => rfl
 
 /-- The message `no`, at the start of a global. -/
 def msg : List UInt8 := [110, 111]
@@ -57,7 +57,7 @@ theorem errorOf_throw {c : MemM Unit} {m : Mem} {e : Error}
 theorem errorOf_pure {c : MemM Unit} {m : Mem} {x : Unit × Mem} (h : c.run m = pure x) :
     errorOf c m = none := by rw [errorOf, h]; rfl
 
-/-- **"`boxhub_panic` does not return" is no consequence of ENV-04**: the handler without a `@trap()`
+/-- **"`host_panic` does not return" is no consequence of ENV-04**: the handler without a `@trap()`
 does not stop the module for every host. The recording host runs on. -/
 theorem failOpen_returns : ¬ ∀ (H : Host) (A : Nat), FErrTriple (fun _ => True)
     (hostOwn H ⋆ up (bytesAt msgPtr A 2 .global (received msg))) (failOpen msgPtr 2)
@@ -68,7 +68,7 @@ theorem failOpen_returns : ¬ ∀ (H : Host) (A : Nat), FErrTriple (fun _ => Tru
   have hn : errorOf (failOpen msgPtr 2) (mem recording) = none := by decide +kernel
   cases (errorOf_throw he).symm.trans hn
 
-/-- **"`boxhub_panic` returns" is no consequence of ENV-04**: for the throwing host the same handler
+/-- **"`host_panic` returns" is no consequence of ENV-04**: for the throwing host the same handler
 has no result. -/
 theorem failOpen_ends : ¬ ∀ (H : Host) (A : Nat), FTotalTriple
     (hostOwn H ⋆ up (bytesAt msgPtr A 2 .global (received msg))) (failOpen msgPtr 2)
@@ -79,7 +79,7 @@ theorem failOpen_ends : ¬ ∀ (H : Host) (A : Nat), FTotalTriple
   have hn : errorOf (failOpen msgPtr 2) (mem throwing) = some .trap := by decide +kernel
   cases (errorOf_pure hr).symm.trans hn
 
-/-- **Without "`boxhub_log` returns"** a client that logs has no total proof: a host may end the
+/-- **Without "`host_log` returns"** a client that logs has no total proof: a host may end the
 activation in the log call. -/
 theorem logShort_needs_return : ¬ ∀ (H : Host) (A : Nat), FTotalTriple
     (hostOwn H ⋆ up (bytesAt msgPtr A 2 .global (received msg))) (logShort msgPtr 2 8)
@@ -97,7 +97,7 @@ theorem runs :
     errorOf (fail msgPtr 2 >>= nofun) (mem recording) = some .panic ∧
     errorOf (fail msgPtr 2 >>= nofun) (mem throwing) = some .trap ∧
     ((logShort msgPtr 2 8).run (mem throwing)).run.map (·.toOption.map (·.2.host.log)) =
-      some (some [.called ⟨"boxhub_log", [1], msg⟩]) := by
+      some (some [.called ⟨"host_log", [1], msg⟩]) := by
   decide +kernel
 
 end HostImports.Neg

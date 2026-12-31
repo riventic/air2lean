@@ -11,7 +11,7 @@ host (`Ops.call`) whether it returns. If it does not, the host has ended the act
 stops with `Error.trap`, and nothing is said about the memory after it.
 
 The model writes no program memory and does not call back into the program. Whether a given import
-behaves so is a premise of its own, per import (`ZigLean/Env/Boxhub.lean`, ENV-04).
+behaves so is a premise of its own, per import (`ZigLean/Env/HostLog.lean`, ENV-04).
 -/
 namespace Zig.Env
 

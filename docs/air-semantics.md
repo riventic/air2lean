@@ -2419,8 +2419,8 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
-under each of its reasons; in parentheses: by this reason only): a union in memory whose tag has padding bits, at a
-backend whose padding rule is unknown, 6 (6), a union without a stored tag 1 (1) and a spin hint 1 (1).
+under each of its reasons; in parentheses: by this reason only): a union without a stored tag 1 (1) and a spin hint
+1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1264,
 a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that

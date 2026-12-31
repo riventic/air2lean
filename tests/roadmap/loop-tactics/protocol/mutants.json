@@ -25,5 +25,41 @@
   "in": [
    "recv_wp"
   ]
+ },
+ {
+  "name": "protocol-ask-out-of-mutex",
+  "def": "Asks.ask.inv",
+  "old": "gH rM' rL' {",
+  "new": "gO rM' {",
+  "in": [
+   "ask_wp"
+  ]
+ },
+ {
+  "name": "protocol-ask-other-place",
+  "def": "Asks.ask.inv",
+  "old": "Ph.run",
+  "new": "Ph.ev",
+  "in": [
+   "ask_wp"
+  ]
+ },
+ {
+  "name": "protocol-ask-part-dropped",
+  "def": "Asks.ask.inv",
+  "old": "(T rM')",
+  "new": "True",
+  "in": [
+   "ask_wp"
+  ]
+ },
+ {
+  "name": "protocol-ask-any-thread",
+  "def": "Asks.ask.inv",
+  "old": "m.current = 0",
+  "new": "True",
+  "in": [
+   "ask_wp"
+  ]
  }
 ]
