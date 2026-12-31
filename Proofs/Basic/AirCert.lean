@@ -7177,7 +7177,8 @@ theorem weightedTardiness_eq (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.M
   Lean.Order.PartialOrder.rel_antisymm (weightedTardiness_sound p0 p1 m) (weightedTardiness_complete p0 p1 m)
 
 def typed_weightedTardiness (args : List Value) : Bool := argsOk air_weightedTardiness air_weightedTardiness.params.toList args
-theorem typed_weightedTardiness_ok (w0 : Value) (h0 : (struct_basic'Job.enc (struct_basic'Job.dec w0)) = w0) (p1 : BitVec 32) : typed_weightedTardiness [w0, (Value.int false 32 p1)] = true := by
+theorem typed_weightedTardiness_ok (w0 : Value) (h0 : Encodes struct_basic'Job.enc struct_basic'Job.dec w0) (p1 : BitVec 32) : typed_weightedTardiness [w0, (Value.int false 32 p1)] = true := by
+  replace h0 : (struct_basic'Job.enc (struct_basic'Job.dec w0)) = w0 := h0
   simp only [typed_weightedTardiness, ↓h0, air_sem]
 
 def typed_totalWeightedTardiness (args : List Value) : Bool := argsOk air_totalWeightedTardiness air_totalWeightedTardiness.params.toList args
