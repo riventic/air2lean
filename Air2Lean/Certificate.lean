@@ -2555,9 +2555,23 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
   openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
+  -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
+  -- of the steps after its first store through a pointer (ledger `cert-late-register`).
+  let early := match firstLoop with | some l => (top.extract 0 l).map (·.id) | none => top.map (·.id)
+  let parts := insts.foldl (init := regs) fun ps i => match i.op with
+    | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
+    | _ => ps
+  let steps := (loopCtx [] [] f.body).any fun (_, body, _, _) =>
+    -- An inner loop is one step: its lemma.
+    let inner := (allInsts body).flatMap fun i => if isLoop i.op then ((allInsts #[i]).map (·.id)).filter (· != i.id) else #[]
+    let stores := (allInsts body).filterMap fun i => match i.op with
+      | .store p _ => if inner.contains i.id then none else some p
+      | _ => none
+    let later := stores.toList.dropWhile fun p => match p with | .inst b => parts.contains b | _ => false
+    later.length > 2
   for a in regs do
-    -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
-    -- of the steps after its first store through a pointer (ledger `cert-late-register`).
+    let late := s!"inst {a}: a register local set late in a function with a loop"
+    if hasLoop && !conc && steps && !early.contains a then throw late
     if let some j := top.findIdx? (·.id == a) then
       let between := (top.extract (j + 1) top.size).takeWhile fun i => !(allInsts #[i]).any fun k => match k.op with
         | .store _ (.undef _) => false
@@ -2565,7 +2579,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
         | op => (instIdsOf (opVals op)).contains a
       if hasLoop && !conc && !between.all (·.op matches .line _ | .dbg ..) then
         if let some i := top[j + 1 + between.size]? then
-          if i.op matches .store (.inst _) _ then throw s!"inst {a}: a register local set late in a function with a loop"
+          if i.op matches .store (.inst _) _ then throw late
   for (k, t) in sh.blockTys do
     if sh.brT.contains k && !(f.types[t]? matches some .void) && (blockScalar? f t).isNone then
       throw s!"inst {k}: a block value outside the fragment"
@@ -4231,6 +4245,12 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let regs := frameCells f
   let cellScalar := loopCellScalar f tys blank
   let ctxs ← loopCertData f sh regs
+  -- That decoding an array of optionals undoes its encoding (`toArr_ofArr`, `toOpt_ofOpt`) is a hypothesis of a
+  -- hypothesis of the lemma of a loop that captures one: one more than `simp`'s default depth.
+  let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
+    | some (.array _ c _) => f.types[c]? matches some (.optional _) | some (.errorUnion ..)
+    | _ => false
+  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
   -- environment (`localsReason`).
@@ -4281,13 +4301,13 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
          if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨ha, hk⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt rm.simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
+        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
       -- After a loop the sides stay as they are: an enum's `match` is of the right side, and `split` must take it before
       -- the left side's comparisons of tags.
       (if enumSwitch f && !loops.isEmpty then
-        #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt rm.simpOpt} only [*, {set}])"]
+        #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt simpOpt} only [*, {set}])"]
       else #[]) ++
-      closeAlts f set rm.simpOpt air rm.conc.isSome
+      closeAlts f set simpOpt air rm.conc.isSome
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
     let n := info.inst.id
@@ -4329,7 +4349,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by"] ++ info.openState f (!inner.isEmpty) ++ #[
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
-      s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
+      s!"  simp{stepOpt simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
     let stateMap (st : String) := s!"(fun s : {L} => {F st "s"})"
     let commHead := #[
@@ -4432,7 +4452,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
   pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
-    #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
+    #[s!"  simp{stepOpt simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
 private structure CompleteMode where
