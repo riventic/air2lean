@@ -2,11 +2,13 @@
 """Unit tests of certificate_check.py: no translator, no Lean (test_lean.py `check_runner` runs both on a
 good and a broken certificate)."""
 import hashlib
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -71,6 +73,18 @@ class Verdict(unittest.TestCase):
         bad = result()
         bad['axioms']['Census.AirCert.f_other'] = []
         self.assertEqual(check.verdict(cert, bad), {'m.f': ['(no final theorem)'], 'm.f_g': []})
+
+
+class Output(unittest.TestCase):
+    def test_a_character_cut_in_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stand_in = Path(tmp) / 'lean'
+            stand_in.write_text("#!/bin/sh\nprintf 'first\\n\\342\\212'\nprintf '\\342' >&2\nexit 1\n")
+            stand_in.chmod(0o755)
+            with mock.patch.dict(os.environ, AIR2LEAN_LEAN_BIN=str(stand_in)):
+                status, errors, output, stopped, _ = check.lean(Path(tmp), 1000)
+        self.assertEqual((status, errors, stopped), (1, [], None))
+        self.assertIn('first', output)
 
 
 class Pin(unittest.TestCase):
