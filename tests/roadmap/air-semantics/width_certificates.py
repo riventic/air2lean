@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Certificates of pointer arithmetic, item loads and bounds checks at 32-bit pointers (docs/air-semantics.md
-§Pointer width, V02).
+"""Certificates of pointer arithmetic, item loads, bounds checks, slices and `@memcpy` at 32-bit pointers
+(docs/air-semantics.md §Pointer width, V02).
 
     python3 -B tests/roadmap/air-semantics/width_certificates.py BINARY
 
 The functions of `CHECKED` certify in every export of their row, and those of `BOUNDED` in every version; Lean checks
-the certificate of the last one. Each mutant of the generated module must fail it at the step theorem of the mutated
+the certificate of the last one, and of every version those of narrow/narrow.zig (`NARROW`). Each mutant of the generated module must fail it at the step theorem of the mutated
 function. The runner is test_lean.py's.
 """
 from pathlib import Path
@@ -21,7 +21,15 @@ VERSIONS = test_lean.VERSIONS
 CHECKED = [
     ('pointer-width', [f'air/{v}/cptrs/wasm32-wasi' for v in VERSIONS], 'cptrs',
      ['azManyItem', 'cAddDiff', 'cDeref', 'cSubDiff']),
+    ('pointer-width', [f'air/{v}/names/wasm32-wasi' for v in VERSIONS], 'names',
+     ['colorName', 'faultName', 'levelName', 'nameByte']),
 ]
+# Slices as parameters, results and in memory, their parts, `@memset` and `@memcpy` of them, and a function that gets
+# the items: per version, as the check of the counts of a copy is Sema's.
+NARROW_FUNCTIONS = ['clear', 'copy', 'copyArray', 'copyArrays', 'copyPart', 'grow', 'item', 'lastOr', 'maybe', 'middle',
+                    'ofArray', 'orElse', 'put', 'store', 'sum', 'tail']
+NARROW = {v: [('air-semantics', [f'fixtures/narrow/{v}/wasm32-freestanding'], 'narrow', NARROW_FUNCTIONS)] for v in VERSIONS}
+
 # An index without its sign, the other direction, another item size, another item.
 MUTANTS = {
     'width-index-unsigned': ('cAddDiff', '(·.elemSigned 2 p0)', '(·.elemOf 2 p0)'),

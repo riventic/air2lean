@@ -1,6 +1,6 @@
 //! Slice constants as operands, alone and in an error union, an optional or a struct, and arrays of pointers and of
-//! slices (`Air2Lean/CertConst.lean`). `test_lean.py`'s `check_constants` elaborates the certificates at 64-bit
-//! pointers, `width_certificates.py` those at 32-bit ones.
+//! slices (`Air2Lean/CertConst.lean`). `test_lean.py`'s `check_constants` elaborates the certificates at both
+//! pointer widths.
 
 const E = error{ Bad, Other };
 const Name = struct { text: []const u8, id: u32 };
