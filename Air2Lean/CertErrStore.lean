@@ -106,6 +106,8 @@ partial def errKnown (src : ErrSource) (f : Func) (region : Std.HashMap InstId I
     | some (.block _) => (brs.getD x #[]).all fun (i, a) => region.contains i && known t a
     -- The future of a task: `Certificate.fragment` compares the result types.
     | some (.call (.func n _ (some w)) _) => Sem.boundFn? f n matches some (.thread .futureAsync) && src.funcs.any (·.name == w)
+    -- `@errorCast`, and the wider set of a function that passes an error on.
+    | some (.bitcast (.inst y) _) => (region[y]?).any fun i => (f.types[i.ty]? matches some (.errorSet _)) && known t (.inst y)
     | some (.errCode (.inst y)) => ((region[y]?).bind (src.callErrs f ·.op)).any (setHas f t)
     | some op => match f.types[t]? with
       | some (.errorUnion s c) => !hasDeclaredErr f c && (src.callErrs f op).any (setHas f s)

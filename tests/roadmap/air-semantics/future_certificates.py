@@ -37,8 +37,14 @@ FIXTURES = {
     'errors': (lambda v: ROADMAP / f'air-semantics/fixtures/futureerrors/{v}/x86_64-linux', 'futureerrors.', lambda v: []),
     'std': (lambda v: ROADMAP / 'opaque-pointers/air-std' / v, 'std_handles.', lambda v: []),
 }
-REFUSED = {'futureerrors.awaitLooped', 'futureerrors.awaitLoaded', 'futureerrors.awaitSame'}
-REASON = 'a store of a type outside the fragment: an error of a declared set'
+STORED = r'inst \d+: a store of a type outside the fragment: an error of a declared set'
+# The functions of the fixtures without a certificate, each with why.
+REFUSED = {
+    'futureerrors.awaitLooped': STORED,
+    'futureerrors.awaitLoaded': STORED,
+    'futureerrors.awaitSame': 'a parameter that holds an error of a declared set',
+    'futureerrors.same': 'a parameter that holds an error of a declared set',
+}
 # The functions of futureresults, each with why it has no certificate.
 AWAIT = 'calls `{}` on a future whose result has no rule in memory'
 DIFFERENT = 'calls `futureresults.anyOf` by `Io.async`, whose result has no rule or another one at the call'
@@ -105,9 +111,9 @@ def main():
                 names = {json.loads(p.read_text())['name'] for p in air.glob('*.json')}
                 text = cert.read_text()
                 # The translator renames a function of std (`os.linux.errno__func_5`), so the others by their number.
-                assert not set(certified) & REFUSED and len(certified) == len(names - REFUSED), (name, version, certified)
-                for refused in sorted(names & REFUSED):
-                    assert re.search(rf'^\* `{re.escape(refused)}`: inst \d+: {re.escape(REASON)}$', text, re.M), refused
+                assert not set(certified) & set(REFUSED) and len(certified) == len(names - set(REFUSED)), (name, version, certified)
+                for refused in sorted(names & set(REFUSED)):
+                    assert re.search(rf'^\* `{re.escape(refused)}`: {REFUSED[refused]}$', text, re.M), refused
                 # The statement about whole runs, children included.
                 assert text.count('theorem whole_sound ') == 1, (name, version)
                 print(f'futures {name} {version}: {len(certified)} of {len(names)} functions have a certificate')
