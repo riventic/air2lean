@@ -7,7 +7,7 @@ concrete inputs, as SemArms.lean has them for the other arms (V01).
 Each check runs `Sem.execFunc` on a hand-built function of a lowered program (the types that `FastMath.lower` gives)
 from given words of the oracle, and compares the outcome with a literal, written out as the bits of a float. A
 function with a meaning must be inside the interpreter's coverage (`Census.semReasons` gives no reason), and one that
-is stuck must be outside. tests/roadmap/fast-math/Interp.lean compares the same arms with the generated code on
+is stuck must be outside. tests/roadmap/fast-math/interp/ compares the same arms with the generated code on
 exports of the compiler.
 
 `lean --run` prints one line per check and fails when any check failed. `fast_mutations.py` requires each designated
