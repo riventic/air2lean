@@ -5,6 +5,7 @@ import Air2Lean.SemLocals
 import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
+import Air2Lean.SemWidth
 import Air2Lean.CertBounds
 import Air2Lean.CertConst
 import Air2Lean.CertErrStore
@@ -1054,8 +1055,6 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | _ => none
   let sliceVal (v : Val) : Except String Unit := do
     unless (sliceOf v).isSome do throw s!"inst {i.id}: a slice outside the fragment"
-  -- 64-bit pointers: the translator's `Ptr.elem` (other widths use `Ptr.elemOf`).
-  let ptr64 (_ : TyId) : Bool := ptrBytesOf f.layouts == 8
   -- The kind of a field pointer without a rule.
   let fieldPtrWord (t : TyId) : String :=
     if !f.ptrTy i.ty then operandWord f (some i.ty) (.inst i.id)
@@ -1280,7 +1279,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
           (f.types[t]? == some .bool && width i.ty == some 1) || (width t == some 1 && f.types[i.ty]? == some .bool)
       | _ => false
     -- `@ptrFromInt` and `@intFromPtr`.
-    let addrCast := ptr64 i.ty && match a with
+    let addrCast := match a with
       | .inst x => (tyOfInst x).any fun t =>
           ((Sem.usizeOf? f t).isSome && f.ptrTy i.ty) || (f.ptrTy t && (Sem.usizeOf? f i.ty).isSome)
       | _ => false
@@ -1309,12 +1308,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     if (sliceOf p).isNone || i.op matches .ptrAdd .. then
       let _ ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && f.ptrTy i.ty && ptr64 i.ty do
-      throw s!"inst {i.id}: pointer arithmetic outside the fragment{if ptr64 i.ty then "" else " (32-bit pointers)"}"
+    unless typed (isIntTy f) n && f.ptrTy i.ty do
+      throw s!"inst {i.id}: pointer arithmetic outside the fragment"
   | .ptrElemVal p n => do
-    let t ← ptrVal p
+    let _ ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment{memNote f i.ty}"
+    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment{memNote f i.ty}"
   | .sliceElemVal sl n => do
     let _ ← sliceVal sl
     vals [n]
@@ -1347,12 +1346,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .memcpy _ dst src => do
     let (t, c) ← itemsOf dst
     let (u, _) ← itemsOf src
-    unless (Sem.countedTy f t || Sem.countedTy f u) && (Sem.layoutOf f c).isSome && ptr64 t do
+    unless (Sem.countedTy f t || Sem.countedTy f u) && (Sem.layoutOf f c).isSome do
       throw s!"inst {i.id}: a copy outside the fragment"
   -- An item of an array value: both sides check the index (`Zig.vindex`).
   | .arrayElemVal a n => do
     vals [a, n]
-    unless typed (isArray f) a && typed (fun t => (Sem.usizeOf? f t).isSome && ptr64 t) n do
+    unless typed (isArray f) a && typed (fun t => (Sem.usizeOf? f t).isSome) n do
       throw s!"inst {i.id}: an item of a value that is no array of the fragment"
   -- Optionals, nullable pointers and error unions as values
   -- (`Sem.Value.optSome`, `errOk`, …).
@@ -6530,6 +6529,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
+      (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
