@@ -1700,6 +1700,13 @@ def partReads (f : Func) : Array (Inst × TyId) :=
     | some (.inst a) => (tys[a]?.filter (isCarried f)).map (i, ·)
     | _ => none
 
+/-- The two types of each `@bitCast` of `f` through the bits (`packedCast`). -/
+def packedCasts (f : Func) : Array (TyId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
+    | _ => none).toList.eraseDups.toArray
+
 /-- The two types of each `@bitCast` of `f` through the bytes in memory (`reprCastOk`). -/
 def reprCasts (f : Func) : Array (TyId × TyId) :=
   let tys := instTys f
@@ -3631,8 +3638,8 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"      Value.ofVec {(lane c).encF} <$> {map} {lam}{if vs.length == 1 then "" else " " ++ vecs} :=",
       s!"  {law} {(lane c).decF} fun {" ".intercalate names} => by simp only [{k}, air_sem]"]
     post := post ++ [s!"{air}_v{i.id}", s!"{air}_w{i.id}", k]
-    -- The lanes of an operand that is an array's items (`laneCasts`): the same law.
-    unless (laneCasts f).isEmpty do
+    -- The lanes of an operand that is an array's items (`laneCasts`), or made of the bits of a cast: the same law.
+    unless (laneCasts f).isEmpty && !(packedCasts f).any fun (_, t) => (Sem.vecTy? f t).isSome do
       let args := " ".intercalate (names.map fun v => s!"⟨v{v}⟩")
       out := out ++ #[
         s!"theorem {air}_x{i.id} {" ".intercalate ((cs.zip names).map fun (c, v) => s!"(v{v} : Vector ({(lane c).lean}) {n})")} :",
@@ -3863,13 +3870,6 @@ partial def packedIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
       for c in inner.push t do unless out.contains c do out := out.push c
   return out
 
-/-- The two types of each `@bitCast` of `f` through the bits (`packedCast`). -/
-def packedCasts (f : Func) : Array (TyId × TyId) :=
-  let tys := instTys f
-  ((allInsts f.body).filterMap fun i => match i.op with
-    | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
-    | _ => none).toList.eraseDups.toArray
-
 /-- The packed structs that `f` compares: by `==` or `!=`, or as the selector of a `switch`. -/
 def packedEqTys (f : Func) : Array TyId :=
   let tys := instTys f
@@ -3942,11 +3942,11 @@ def castMake (f : Func) (t : TyId) (lean b : String) : String × String :=
   | some .bool => (s!"pure ({b} == 1#1)", "fun _ => rfl")
   | some (.float _) => (s!"pure (Zig.Float.ofBits {b})", "fun _ => rfl")
   | some (.array n c _) => match width c, f.types[c]? with
-    | some w, _ => (s!"pure (Zig.BitCast.toLanes (n := {n}) (w := {w}) {b})", "Cert.make_lanes")
+    | some w, _ => (s!"pure (Zig.BitCast.toLanes (n := {n}) (w := {w}) {b})", s!"Cert.make_lanes (n := {n}) (w := {w})")
     | _, some .bool => (s!"pure (Zig.BitCast.toBools {b})", "Cert.make_bools")
     | _, _ => other
   | some (.vector n c) => match width c, f.types[c]? with
-    | some w, _ => (s!"pure ⟨Zig.BitCast.toLanes (n := {n}) (w := {w}) {b}⟩", "Cert.make_vlanes")
+    | some w, _ => (s!"pure ⟨Zig.BitCast.toLanes (n := {n}) (w := {w}) {b}⟩", s!"Cert.make_vlanes (n := {n}) (w := {w})")
     | _, some .bool => (s!"pure ⟨Zig.BitCast.toBools {b}⟩", "Cert.make_vbools")
     | _, _ => other
   | _ => other
@@ -3975,7 +3975,7 @@ def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
     let (some a, some b) := (scalar? f s, scalar? f t) | continue
     let stored (u : TyId) := s!"((fun n : Nat => {storedTerm c f air (typeDepth f u) u}) {argFuel f u})"
     let named (u : TyId) (e : String) := withStorageEnc c.structNames f.types f.errorSetBits u e f.layouts
-      (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)
+      (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (reprOpt := true) (order := f.dialect.orderTerm)
     let cast := named s (named t s!"Zig.reprCast ({b.lean}) ({a.decF} w : {a.lean})")
     let same (u : TyId) := s!"(Cert.reprEncOf_same _ {u} (by decide +kernel))"
     names := names ++ [s!"{air}_noLaneCast{s}_{t}", s!"{air}_reprCast{s}_{t}"]
