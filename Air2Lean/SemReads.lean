@@ -999,6 +999,95 @@ theorem mremap (os : Os.Target) (old : Option Ptr) (oldLen newLen : BitVec 64) (
     (new : Option Ptr) : ReadCongr (Os.mremap os old oldLen newLen flags new) :=
   (remapPages ..).bind fun _ => errnoReturn _ fun _ _ _ => rfl
 
+theorem sched_getaffinity (os : Os.Env) (pid : BitVec 32) (size : BitVec 64) (set : Ptr) :
+    ReadCongr (Os.Linux.sched_getaffinity os pid size set) := by
+  unfold Os.Linux.sched_getaffinity
+  split
+  · exact throw_bind ..
+  · exact (storeBytes ..).bind fun _ => .pure _
+
+/-! An event of the declared device reads and extends the trace, which is no footprint and no clock. -/
+
+theorem vload (d : Device) (bits al : Nat) (p : Ptr) : ReadCongr (Zig.vload d bits al p) :=
+  of_update (Zig.vload d bits al p) (fun _ => rfl)
+    (fun m fp ck => by
+      unfold Zig.vload
+      split
+      · rfl
+      · dsimp only
+        split
+        · rfl
+        · split
+          · split <;> rfl
+          · rfl)
+    fun m r hr => by
+      unfold Zig.vload at hr
+      split at hr
+      · cases hr
+      · split at hr
+        · cases hr
+        · split at hr
+          · split at hr
+            · cases hr
+            · cases hr; exact ⟨rfl, rfl, rfl⟩
+          · cases hr
+
+theorem vstore (d : Device) (bits al : Nat) (p : Ptr) (v : BitVec bits) : ReadCongr (Zig.vstore d bits al p v) :=
+  of_update (Zig.vstore d bits al p v) (fun _ => rfl)
+    (fun m fp ck => by
+      unfold Zig.vstore
+      split
+      · rfl
+      · split
+        · rfl
+        · split <;> rfl)
+    fun m r hr => by
+      unfold Zig.vstore at hr
+      split at hr
+      · cases hr
+      · split at hr
+        · cases hr
+        · split at hr
+          · cases hr; exact ⟨rfl, rfl, rfl⟩
+          · cases hr
+
+theorem vasm (d : Device) (t : String) (ins : List Nat) (bits : Nat) : ReadCongr (Zig.vasm d t ins bits) :=
+  of_update (Zig.vasm d t ins bits) (fun _ => rfl)
+    (fun m fp ck => by
+      unfold Zig.vasm
+      split
+      · dsimp only
+        split <;> rfl
+      · rfl)
+    fun m r hr => by
+      unfold Zig.vasm at hr
+      split at hr
+      · split at hr
+        · cases hr
+        · cases hr; exact ⟨rfl, rfl, rfl⟩
+      · cases hr
+
+theorem vasmEffect (d : Device) (t : String) (ins : List Nat) : ReadCongr (Zig.vasmEffect d t ins) :=
+  of_update (Zig.vasmEffect d t ins) (fun _ => rfl)
+    (fun m fp ck => by unfold Zig.vasmEffect; split <;> rfl)
+    fun m r hr => by
+      unfold Zig.vasmEffect at hr
+      split at hr
+      · cases hr; exact ⟨rfl, rfl, rfl⟩
+      · cases hr
+
+theorem ptrProjectDevice (d : Device) (p : Ptr) (f : Ptr → Ptr) : ReadCongr (Zig.ptrProjectDevice d p f) := by
+  refine ⟨fun m m' h => ?_⟩
+  have hp := (ptrProject p f).run m m' h
+  show RelR SameUpTo (Zig.ptrProjectDevice d p f m) (Zig.ptrProjectDevice d p f m')
+  unfold Zig.ptrProjectDevice
+  dsimp only
+  split
+  · split
+    · exact relR_pure ⟨rfl, h⟩
+    · exact hp
+  · exact hp
+
 end ReadCongr
 
 /-! ## The reads of a caller

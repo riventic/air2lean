@@ -23,21 +23,16 @@ open Zig (ConcM MemM Result)
 
 variable {M : Type → Type} {Tgt : Type}
 
-/-- The row of a call on the OS model. Any other call has the one that has no meaning (`osReason`). -/
+/-- The row of a call on the OS model. Any other call has the one without a rule here (`osRule`). -/
 def osRow : Option BoundFn → OsFn
   | some (.os fn) => fn
   | _ => .cGetaffinity
 
-/-- Has the row a meaning (`evalOs`)? Reducible, as `callsBack` is. -/
-@[reducible] def osMeaning : OsFn → Bool
-  | .cGetaffinity => false
-  | _ => true
-
 /-- A call of an OS row. `h` names the row for `simp`, as in `callValue_bound`. -/
 theorem callValue_os [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : OsFn}
-    (h : osRow (boundFn? c.func name) = fn) (hf : osMeaning fn = true) (env : Env) (worker : Option String)
+    (h : osRow (boundFn? c.func name) = fn) (hf : osRule fn = true) (env : Env) (worker : Option String)
     (args : Array Val) :
-    (callValue c env name worker args : StateT Frame M Value) = evalOs c.func env fn args.toList := by
+    (callValue c env name worker args : StateT Frame M Value) = evalOs c.prog.toProgramEnv c.func env fn args.toList := by
   unfold callValue
   cases h' : boundFn? c.func name with
   | none => rw [h'] at h; cases h; cases hf
@@ -113,7 +108,7 @@ theorem bits32_of {E : Type} {d : PackedDict} {i : Zig.Packed E d.bits} {enc : E
 
 end Cert
 
-attribute [air_sem] callValue_os osRow osMeaning evalOs shared_memM shared_concM Cert.osRun_pure Cert.bits32_eq
+attribute [air_sem] callValue_os osRow osRule Option.none_or evalOs shared_memM shared_concM Cert.osRun_pure Cert.bits32_eq
   Value.asSlice Value.asPtr
 
 end Air2Lean.Sem

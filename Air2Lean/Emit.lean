@@ -2079,10 +2079,11 @@ def FCtx.opOf? (fc : FCtx) (v : Val) : Option Op :=
   | .inst id => (fc.allInsts.find? (·.id == id)).map (·.op)
   | _ => none
 
-/-- The alignment of the pointer type `tid`, or of an optional pointer's child. -/
+/-- The alignment of the pointer type `tid`, or of an optional pointer's child (`ptrAlign?`; the
+checker rejects a cast to a pointer to a function whose alignment is not known). -/
 def FCtx.ptrAlignOf (fc : FCtx) (tid : TyId) : Nat :=
   let t := match fc.tyOfId tid with | .optional c => c | _ => tid
-  (fc.layouts[t]?.bind (·.ptrAlign)).getD 1
+  (ptrAlign? fc.types fc.layouts fc.dialect.arch t).getD 1
 
 /-- `Zig.checkAddr … >>= fun _ => ` for `@ptrFromInt` of `n` to the pointer type `tid` (empty
 if no address can be illegal): the prefix of the conversion it guards. -/
@@ -6056,8 +6057,8 @@ structure CertSpawn where
   targets : Array (String × String × Func × Array TyId) := #[]
   /-- The same for each function that a task of an `Io.Group` runs. -/
   groups : Array (String × String × Func × Array TyId) := #[]
-  /-- The `Tgt` constructors of the `Io.async` tasks. -/
-  futures : Array String := #[]
+  /-- The same for each function that an `Io.async` runs, with the result type of its future there. -/
+  futures : Array (String × String × Func × Array TyId × TyId) := #[]
   /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
   outside : Option String := none
 
@@ -6332,7 +6333,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
       groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
-      futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
+      futures := futures.map fun (nm, f, fields, r) => (nm, futureCtorName (leanOf nm), f, fields, r)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"

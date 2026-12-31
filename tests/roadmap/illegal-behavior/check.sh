@@ -4,7 +4,7 @@
 #   - translates each probe.zig function alone (probe-air/) and checks expected.json;
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
-# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
+# The AIR (air/, probe-air/, for-air/, align-air/, fnalign-air/<version>/<target>/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
 # parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and slicelen-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
@@ -36,6 +36,45 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix aligncast.
   cat "$here/AlignCases.lean" >> "$work/Align-$version.lean"
   lake env lean --run "$work/Align-$version.lean"
+done
+
+# Casts to a pointer to a function (fnalign.zig, row 20), every supported version, at each target
+# with its function alignment (FnAlignCases.lean): `.illegal` for a misaligned address. The mutant
+# without the check must fail those cases where functions have an alignment. A profile without a
+# known function alignment (a legacy one) rejects every such cast.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  for run in aarch64-linux:4 mips64-linux:8 s390x-linux:2 x86_64-linux:1; do
+    IFS=: read -r target align <<< "$run"
+    name=$version-$target
+    lake exe air2lean "$here/fnalign-air/$version/$target" -o "$work/FnAlign-$name.lean" --namespace FnAlign \
+      --prefix fnalign.
+    cat "$work/FnAlign-$name.lean" "$here/FnAlignCases.lean" > "$work/FnAlignCases-$name.lean"
+    lake env lean --run "$work/FnAlignCases-$name.lean" "$align"
+    [ "$align" != 1 ] || continue
+    mutant=fn-align-unchecked
+    python3 -B "$here/mutations.py" "$work/FnAlign-$name.lean" "$work/m-FnAlign-$name" "$mutant"
+    cat "$work/m-FnAlign-$name/$mutant/Gen.lean" "$here/FnAlignCases.lean" > "$work/m-FnAlignCases.lean"
+    if lake env lean --run "$work/m-FnAlignCases.lean" "$align" > "$work/m.log" 2>&1 ||
+        ! grep -q "^uncaught exception: illegal-behavior case ptrToFn at" "$work/m.log"; then
+      echo "mutant $mutant survived ($name)" >&2; cat "$work/m.log" >&2; exit 1
+    fi
+    echo "mutant $mutant killed ($name)"
+    [ "$name" != 0.17.1-aarch64-linux ] ||
+      python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+  done
+done
+for fn in ptrToFn optToFn optToOptFn intToFn intToOptFn raiseFn; do
+  rm -rf "$work/legacy" && mkdir "$work/legacy"
+  python3 -B -c 'import json, sys
+j = json.load(open(sys.argv[1]))
+del j["profile"]
+j["schema"] = 11
+json.dump(j, open(sys.argv[2], "w"))' "$here/fnalign-air/0.17.1/aarch64-linux/fnalign.$fn.json" "$work/legacy/$fn.json"
+  if lake exe air2lean "$work/legacy" -o "$work/Legacy.lean" --namespace FnAlign --prefix fnalign. \
+      --profile legacy-abi64-le > "$work/legacy.log" 2>&1 ||
+      ! grep -q 'a cast to a pointer to a function is outside the subset' "$work/legacy.log"; then
+    echo "$fn with a legacy profile is not rejected" >&2; cat "$work/legacy.log" >&2; exit 1
+  fi
 done
 
 # Shifts of a 24-bit integer with Sema's shift-amount check on some paths only (shiftguard.zig,

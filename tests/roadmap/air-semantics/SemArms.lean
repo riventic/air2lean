@@ -1,6 +1,7 @@
 import Air2Lean.SemAsmIsa
 import Air2Lean.SemTree
 import Air2Lean.SemUndefPtr
+import ZigLean.Conc.Progress
 import ZigLean.Conc.Sched
 
 /-!
@@ -3897,19 +3898,19 @@ def ad (k : Nat) : TyId := types.size + k
 
 /-- A function type, `*const fn` (no alignment in the export), `*volatile u32`, `[*]volatile u8`; `?noreturn`,
 `*?noreturn`, `??noreturn`, `*??noreturn`; `E!noreturn`, `*E!noreturn`; `{ u8, ?noreturn }` and its pointer; a
-pointer to a lane of a vector (`laneBits 1 9`), and a second `*const fn`. -/
+pointer to a lane of a vector (`laneBits 1 9`), and a second `*const fn`; the optional of each `*const fn`. -/
 def adTypes : Array Ty := #[
   .other "fn (u8) u8", .ptr "one" true (ad 0), .ptr "one" false tU32, .ptr "many" false tU8,
   .optional tNoret, .ptr "one" false (ad 4), .optional (ad 4), .ptr "one" false (ad 6),
   .errorUnion tSet tNoret, .ptr "one" false (ad 8), .struct "W" "auto" #[("a", tU8), ("n", ad 4)],
-  .ptr "one" false (ad 10), .ptr "one" false tU8, .ptr "one" true (ad 0)]
+  .ptr "one" false (ad 10), .ptr "one" false tU8, .ptr "one" true (ad 0), .optional (ad 1), .optional (ad 13)]
 
 def adLayouts : Array Layout := #[
   {}, { size := some 8, align := some 8 }, { ptrLayout 4 with isVolatile := true },
   { ptrLayout 1 with isVolatile := true }, { size := some 0, align := some 1 }, ptrLayout 1,
   { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 2 }, ptrLayout 2,
   { size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1, laneBits 1 9,
-  { size := some 8, align := some 8 }]
+  { size := some 8, align := some 8 }, { size := some 8, align := some 8 }, { size := some 8, align := some 8 }]
 
 def adFn (params : Array TyId) (body : Array Inst) (dl : Dialect := .ofVersion .v0_17_1) : Func :=
   { fn params body with types := types ++ adTypes, layouts := layouts ++ adLayouts, dialect := dl }
@@ -3940,26 +3941,69 @@ def addressChecks : List Check :=
     deviceOutside "address.inside" tU64 (.bitcast false (.inst 0)) false,
     deviceOutside "return.inside" tNoret (.ret (.inst 0)) false] ++
   let same (n : Int) : Value := .ptr ⟨none, n⟩
-  let arm : Dialect := { llvm .v0_17_1 with arch := "aarch64" }
-  let z390 : Dialect := { llvm .v0_17_1 with arch := "s390x" }
+  let at' (arch : String) : Dialect := { llvm .v0_17_1 with arch }
+  let arm := at' "aarch64"
   [ -- `@intFromPtr` of a pointer to a function, to a lane (the vector's address) and of a volatile one.
     good "addr.fn" (adCast (ad 1) tU64) [same 77] (u64 77),
     good "addr.lane" (adCast (ad 12) tU64) [same 77] (u64 77),
     good "addr.volatile" (adCast (ad 2) tU64) [same 76] (u64 76),
     good "addr.volatile.many" (adCast (ad 3) tU64) [same 77] (u64 77),
     bad "addr.fn.undefined" (adCast (ad 1) tU64) [same (-1)] .unspecified,
-    -- To a pointer to a function: nothing to check where functions have no alignment.
-    good "cast.fn" (adCast tPU8 (ad 1)) [same 77] (same 77),
-    good "cast.fn.from.int" (adCast tU64 (ad 1)) [u64 77] (same 77),
-    bad "cast.fn.from.zero" (adCast tU64 (ad 1)) [u64 0] .illegal,
+    -- To a pointer to a function: nothing to check where functions have no alignment, and no meaning where the
+    -- alignment is not known (a profile without an architecture).
+    good "cast.fn" (adCast tPU8 (ad 1) (at' "x86_64")) [same 77] (same 77),
+    good "cast.fn.wasm32" (adCast tPU8 (ad 1) (at' "wasm32")) [same 77] (same 77),
+    good "cast.fn.from.int" (adCast tU64 (ad 1) (at' "x86_64")) [u64 77] (same 77),
+    bad "cast.fn.from.zero" (adCast tU64 (ad 1) (at' "x86_64")) [u64 0] .illegal,
+    stuckOn "cast.fn.unknown" (adCast tPU8 (ad 1)) [same 76],
     -- Of a function's address to an aligned pointer: checked.
     good "cast.fn.to.data" (adCast (ad 1) tPU32) [same 76] (same 76),
     bad "cast.fn.to.data.misaligned" (adCast (ad 1) tPU32) [same 77] .illegal,
-    -- Where functions are aligned the model states no check, so only a cast between two such pointers has a meaning.
-    stuckOn "cast.fn.aligned" (adCast tPU8 (ad 1) arm) [same 76],
-    stuckOn "cast.fn.aligned.s390x" (adCast tPU8 (ad 1) z390) [same 76],
-    stuckOn "cast.fn.aligned.int" (adCast tU64 (ad 1) arm) [u64 76],
-    good "cast.fn.aligned.fn" (adCast (ad 1) (ad 13) arm) [same 76] (same 76),
+    -- Where functions are aligned, a misaligned address is illegal; a pointer to a function already promises it.
+    good "cast.fn.aligned" (adCast tPU8 (ad 1) arm) [same 76] (same 76),
+    bad "cast.fn.aligned.misaligned" (adCast tPU8 (ad 1) arm) [same 78] .illegal,
+    good "cast.fn.aligned.s390x" (adCast tPU8 (ad 1) (at' "s390x")) [same 78] (same 78),
+    bad "cast.fn.aligned.s390x.misaligned" (adCast tPU8 (ad 1) (at' "s390x")) [same 77] .illegal,
+    good "cast.fn.aligned.mips64" (adCast tPU8 (ad 1) (at' "mips64")) [same 80] (same 80),
+    bad "cast.fn.aligned.mips64.misaligned" (adCast tPU8 (ad 1) (at' "mips64")) [same 76] .illegal,
+    good "cast.fn.aligned.int" (adCast tU64 (ad 1) arm) [u64 76] (same 76),
+    bad "cast.fn.aligned.int.misaligned" (adCast tU64 (ad 1) arm) [u64 78] .illegal,
+    good "cast.fn.aligned.fn" (adCast (ad 1) (ad 13) arm) [same 77] (same 77),
+    good "cast.fn.aligned.to.data" (adCast (ad 1) tPU32 arm) [same 77] (same 77),
+    -- An optional pointer to a function has the same alignment, on either side of a cast.
+    good "cast.optfn.unwrap" (adCast tOptP (ad 1) arm) [.optSome (same 76)] (same 76),
+    bad "cast.optfn.unwrap.misaligned" (adCast tOptP (ad 1) arm) [.optSome (same 78)] .illegal,
+    bad "cast.optfn.unwrap.null" (adCast tOptP (ad 1) arm) [.optNone] .illegal,
+    good "cast.optfn" (adCast tOptP (ad 14) arm) [.optSome (same 76)] (.optSome (same 76)),
+    good "cast.optfn.null" (adCast tOptP (ad 14) arm) [.optNone] .optNone,
+    bad "cast.optfn.misaligned" (adCast tOptP (ad 14) arm) [.optSome (same 78)] .illegal,
+    good "cast.optfn.int" (adCast tU64 (ad 14) arm) [u64 76] (.optSome (same 76)),
+    good "cast.optfn.int.null" (adCast tU64 (ad 14) arm) [u64 0] .optNone,
+    bad "cast.optfn.int.misaligned" (adCast tU64 (ad 14) arm) [u64 78] .illegal,
+    good "cast.optfn.wrap" (adCast tPU8 (ad 14) arm) [same 76] (.optSome (same 76)),
+    bad "cast.optfn.wrap.misaligned" (adCast tPU8 (ad 14) arm) [same 78] .illegal,
+    good "cast.optfn.fn" (adCast (ad 14) (ad 15) arm) [.optSome (same 76)] (.optSome (same 76)),
+    good "cast.optfn.addr" (adCast (ad 14) tU64 arm) [.optSome (same 76)] (u64 76),
+    -- The other targets of the export: 8 on mips64, 2 on s390x, none on x86_64 and wasm32.
+    good "cast.optfn.mips64" (adCast tOptP (ad 14) (at' "mips64")) [.optSome (same 80)] (.optSome (same 80)),
+    bad "cast.optfn.mips64.misaligned" (adCast tOptP (ad 14) (at' "mips64")) [.optSome (same 76)] .illegal,
+    bad "cast.optfn.mips64.unwrap" (adCast tOptP (ad 1) (at' "mips64")) [.optSome (same 76)] .illegal,
+    bad "cast.optfn.mips64.int" (adCast tU64 (ad 14) (at' "mips64")) [u64 76] .illegal,
+    good "cast.optfn.s390x" (adCast tOptP (ad 14) (at' "s390x")) [.optSome (same 78)] (.optSome (same 78)),
+    bad "cast.optfn.s390x.misaligned" (adCast tOptP (ad 14) (at' "s390x")) [.optSome (same 77)] .illegal,
+    bad "cast.optfn.s390x.unwrap" (adCast tOptP (ad 1) (at' "s390x")) [.optSome (same 77)] .illegal,
+    bad "cast.optfn.s390x.int" (adCast tU64 (ad 14) (at' "s390x")) [u64 77] .illegal,
+    good "cast.optfn.x86_64" (adCast tOptP (ad 14) (at' "x86_64")) [.optSome (same 77)] (.optSome (same 77)),
+    good "cast.optfn.x86_64.unwrap" (adCast tOptP (ad 1) (at' "x86_64")) [.optSome (same 77)] (same 77),
+    good "cast.optfn.x86_64.int" (adCast tU64 (ad 14) (at' "x86_64")) [u64 77] (.optSome (same 77)),
+    good "cast.optfn.wasm32" (adCast tOptP (ad 14) (at' "wasm32")) [.optSome (same 77)] (.optSome (same 77)),
+    -- Where functions promise nothing, a cast of one to data is checked.
+    bad "cast.optfn.to.data.misaligned" (adCast (ad 14) tOptP32 (at' "x86_64")) [.optSome (same 77)] .illegal,
+    good "cast.optfn.to.data" (adCast (ad 14) tOptP32 (at' "x86_64")) [.optSome (same 76)] (.optSome (same 76)),
+    -- No meaning where the alignment is not known.
+    stuckOn "cast.optfn.unknown" (adCast tOptP (ad 14)) [.optSome (same 80)],
+    stuckOn "cast.optfn.unknown.unwrap" (adCast tOptP (ad 1)) [.optSome (same 80)],
+    stuckOn "cast.optfn.unknown.int" (adCast tU64 (ad 14)) [u64 80],
     -- To and from a `volatile` pointer: the address, with the check of the alignment. No access through one.
     good "cast.volatile" (adCast tPU32 (ad 2)) [same 76] (same 76),
     bad "cast.volatile.misaligned" (adCast tPU8 (ad 2)) [same 77] .illegal,
@@ -5106,19 +5150,30 @@ def fdBpU4Const : TyId := fdTy 13
 def fdThread : TyId := fdTy 10
 def fdPThread : TyId := fdTy 11
 def fdPH : TyId := fdTy 12
+/-- `union(UTag) { a: noreturn, b: u16, c: noreturn }` of 2 bytes, as 0.16.0 lays it out, its pointer and `*u16`; the
+same fields at 6 bytes, no compiler's layout, and its pointer. -/
+def fdOne : TyId := fdTy 14
+def fdPOne : TyId := fdTy 15
+def fdPU16 : TyId := fdTy 16
+def fdTwo : TyId := fdTy 17
+def fdPTwo : TyId := fdTy 18
 
 def fdTypes : Array Ty := #[
   .union "NV" "auto" (some unTag) #[("a", tU32), ("b", tU8), ("c", tNoret)], .ptr "one" false fdNV,
   .struct "X" "packed" #[("lo", pkU4), ("u", unNib), ("r", tU8)], .ptr "one" false fdX,
   .ptr "one" false unNib, .ptr "one" false pkU4, .ptr "one" false pkU4,
   .struct "T3" "packed" #[("a", unU16), ("b", tU8)], .ptr "one" false fdT3, .ptr "one" false unU16,
-  .thread, .ptr "one" false fdThread, .ptr "one" false unH, .ptr "one" true pkU4]
+  .thread, .ptr "one" false fdThread, .ptr "one" false unH, .ptr "one" true pkU4,
+  .union "One" "auto" (some unTag) #[("a", tNoret), ("b", unU16), ("c", tNoret)], .ptr "one" false fdOne,
+  .ptr "one" false unU16, .union "Two" "auto" (some unTag) #[("a", tNoret), ("b", unU16), ("c", tNoret)],
+  .ptr "one" false fdTwo]
 
 def fdLayouts : Array Layout := #[
   { size := some 8, align := some 4 }, ptrLayout 4, { size := some 2, align := some 2 }, ptrLayout 1,
   bitPtrLayout 2 4, bitPtrLayout 2 4, bitPtrLayout 2 0, { size := some 4, align := some 4 }, ptrLayout 1,
   bitPtrLayout 3 0, { size := some 4, align := some 1, offsets := #[0, 2] }, ptrLayout 1, ptrLayout 1,
-  bitPtrLayout 2 4]
+  bitPtrLayout 2 4, { size := some 2, align := some 2 }, ptrLayout 2, ptrLayout 2, { size := some 6, align := some 2 },
+  ptrLayout 2]
 
 def fdfn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
   { ufn params body with dialect := d, types := (ufn #[] #[]).types ++ fdTypes, layouts := (ufn #[] #[]).layouts ++ fdLayouts }
@@ -5154,6 +5209,22 @@ def fieldChecks : List Check := [
     load 5 fdNV 2, ret 6 (.inst 5)]) [uv 0 (u32 5)] (uv 1 (u8 5)),
   bad "union.noreturn.tag" (fdOn fdNV fdPNV #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩, store 5 4 (cU8 2),
     load 6 fdNV 2, ret 7 (.inst 6)]) [uv 1 (u8 9)] .illegal,
+  -- One inhabited field that fills the union: no byte is a tag, and a decode gives that field's.
+  good "union.sole.mem" (fdOn fdOne fdPOne #[load 4 fdOne 2, ret 5 (.inst 4)]) [uv 1 (pkInt 16 0x1234)]
+    (uv 1 (pkInt 16 0x1234)),
+  good "union.sole.payload" (fdOn fdOne fdPOne #[⟨4, unPU8, .bitcast false (.inst 2)⟩, ⟨5, unPU8, .ptrAdd false (.inst 4) (cIdx 1)⟩,
+    load 6 tU8 5, ret 7 (.inst 6)]) [uv 1 (pkInt 16 0x1234)] (u8 0x12),
+  good "union.sole.fieldptr" (fdOn fdOne fdPOne #[⟨4, fdPU16, .fieldPtr (.inst 2) 1⟩, load 5 unU16 4, ret 6 (.inst 5)])
+    [uv 1 (pkInt 16 0x1234)] (pkInt 16 0x1234),
+  good "union.sole.set.tag" (fdOn fdOne fdPOne #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
+    load 5 fdOne 2, ret 6 (.inst 5)]) [uv 1 (pkInt 16 0x1234)] (uv 1 (pkInt 16 0x1234)),
+  stuckOn "union.sole.set.tag.never" (fdOn fdOne fdPOne #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 0)⟩,
+    ret 5 (cU8 0)]) [uv 1 (pkInt 16 0x1234)],
+  -- Of another size than its field's, or with two inhabited fields (`union.mem.layout`), the layout is not known.
+  stuckOn "union.sole.size" (fdOn fdTwo fdPTwo #[load 4 fdTwo 2, ret 5 (.inst 4)]) [uv 1 (pkInt 16 0x1234)],
+  stuckOn "union.sole.size.fieldptr" (fdfn #[fdPTwo] #[⟨1, fdPU16, .fieldPtr (.inst 0) 1⟩, ret 2 (cU8 0)]) [.ptr Zig.Ptr.null],
+  stuckOn "union.sole.size.set.tag" (fdfn #[fdPTwo] #[⟨1, tVoid, .setUnionTag (.inst 0) (.enumTag unTag 1)⟩,
+    ret 2 (cU8 0)]) [.ptr Zig.Ptr.null],
   -- A tuple's field, and a field of a std handle, at the exporter's offset.
   good "fieldptr.tuple" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 1⟩, load 5 tBool 4, ret 6 (.inst 5)])
     [two (u8 7) (.bool true)] (.bool true),
@@ -5858,9 +5929,9 @@ def osBoundChecks : List Whole := [
     want := [.val (.bool false)] },
   { name := "os.unfair.unlock", main := #[lockCall 10 tVoid "lock", lockCall 11 tVoid "unlock", lockCall 12 tBool "trylock",
       ret 13 (.inst 12)], want := [.val (.bool true)] },
-  -- The CPU mask has no meaning here yet (`osReason`).
+  -- The CPU mask of the run's environment, into a set below 1024 bits (SemEnvArms.lean has the sequential calls).
   { name := "os.getaffinity", main := #[bcall 10 (at' 22) "extern:sched_getaffinity" #[.int (at' 22) 0, cIdx 16, .inst 1]] ++
-      ok3, want := [.stuck] }]
+      ok3, want := [.err .unspecified] }]
 
 /-- The two computations are the same in every memory. -/
 def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true
@@ -6489,8 +6560,8 @@ def asmChecks : List Check := [
   ⟨"asm.env.a64", withWords #[6] (runs (withDialect a64 (fn #[] (mrs "ctr_el0"))) []), .val (u64 6)⟩,
   -- macOS stops a program that reads this register.
   ⟨"asm.env.a64.os", withWords #[6] (runs (withDialect aarch64 (fn #[] (mrs "ctr_el0"))) []), .stuck⟩,
-  -- No meaning: a spin hint, a block outside the allowlist, an operand that is no integer, a program
-  -- without functions of its blocks.
+  -- No meaning: a spin hint in a sequential body (`spinChecks` has the others), a block outside the allowlist, an
+  -- operand that is no integer, a program without functions of its blocks.
   asmCheck "asm.spin" x86 #[] #[asmI 0 tVoid "pause" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
   asmCheck "asm.unlisted" x86 #[] #[asmI 0 tVoid "hlt" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
   asmCheck "asm.operand" x86 #[tBool] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [.bool true] .stuck,
@@ -6509,6 +6580,29 @@ def asmChecks : List Check := [
       (.val (u32 0x78563412)),
     asmCheck s!"asm.a64.outputs.high.{n}" { a64 with version := v } #[tU64, tU64]
       (mul128 ++ #[load 5 tU64 3, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6] (.val (u64 3))]
+
+/-- The interpreter's stop at a spin hint is the one that the generated code calls. -/
+theorem spinHint_generated {Tgt σ : Type} : (Zig.spinLoopHintC : Zig.CM Tgt σ Unit) = Zig.yieldC := rfl
+
+/-- `std.atomic.spinLoopHint()` by the instruction `source`. -/
+def spinI (source : String) (id : InstId := 12) : Inst := asmI id tVoid source #[] #[] #[]
+
+/-- A spin hint in a concurrent function, over every schedule. -/
+def spinChecks : List Whole := [
+  { name := "asm.spin.runs", d := x86, main := #[spinI "pause", ret 13 (cU8 3)], want := [.val (u8 3)] },
+  { name := "asm.spin.a64", d := a64, main := #[spinI "isb", ret 13 (cU8 3)], want := [.val (u8 3)] },
+  -- It orders nothing: the child's store comes before or after the load.
+  { name := "asm.spin.order", d := x86, child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
+    main := spawnI ++ #[spinI "pause", ⟨13, tU32, .atomicLoad (.inst 0) .acquire⟩, joinI 14, ret 15 (.inst 13)] },
+  -- The other architecture's instruction is outside the allowlist.
+  { name := "asm.spin.arch", d := x86, main := #[spinI "isb", ret 13 (cU8 3)], want := [.stuck] }]
+
+/-- Another thread can run at a spin hint: the body stops there, before its return. -/
+def spinStops : Bool :=
+  let f := withDialect x86 (fn #[] #[spinI "pause" 0, ret 1 (cU8 0)])
+  match (execFunc (M := Zig.ConcM ST) { funcs := #[] } (fun _ _ => StateT.lift Sem.stuck) f []) {} with
+  | .sync .yield _ _ => true
+  | _ => false
 
 def checks : List Check :=
   modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
@@ -6546,8 +6640,10 @@ def main (args : List String) : IO Unit := do
     return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
-  let results := results ++ (SemArms.boundChecks ++ SemArms.osBoundChecks).map (fun check => (check.name, check.passes)) ++
-    SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
+  let results := results ++
+    (SemArms.boundChecks ++ SemArms.osBoundChecks ++ SemArms.spinChecks).map (fun check => (check.name, check.passes)) ++
+    SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("asm.spin.stop", SemArms.spinStops),
+      ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"

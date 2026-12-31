@@ -119,13 +119,13 @@ def errorTable : Array Zig.ErrName := #["OutOfMemory", "Overflow", "ConcurrencyU
   -- 1: heap.PageAllocator.vtable
   (Zig.Enc.encode (({ alloc := (⟨some 2, 0⟩ : Zig.Ptr), resize := (⟨some 3, 0⟩ : Zig.Ptr), remap := (⟨some 4, 0⟩ : Zig.Ptr), free := (⟨some 5, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
   -- 2: heap.PageAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 3: heap.PageAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 4: heap.PageAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 5: heap.PageAllocator.free
-  (#[.undef], 1, .constGlobal)]
+  (#[.undef], 4, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
 def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }

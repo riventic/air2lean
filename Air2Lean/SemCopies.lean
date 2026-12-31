@@ -590,6 +590,24 @@ theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : T
 
 /-! ## The simulation -/
 
+/-- A field pointer from the address of a copy is `evalMem`'s, or stuck: a device has no step there. -/
+theorem evalStep_field_ref {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] {w : ProgramEnv} {f : Func}
+    {env : Env} {id : InstId} {ty t : TyId} {base : Val} {idx : Nat} {v : Value} (h : operand f env base = pure (.ref t v)) :
+    (evalStep w f env ⟨id, ty, .fieldPtr base idx⟩ : StateT Frame M Value) = liftR stuck ∨
+      (evalStep w f env ⟨id, ty, .fieldPtr base idx⟩ : StateT Frame M Value) =
+        liftMem (evalMem f env ⟨id, ty, .fieldPtr base idx⟩) := by
+  show onEnv w f env _ (liftMem _) = _ ∨ onEnv w f env _ (liftMem _) = _
+  unfold onEnv
+  split
+  · rename_i s hs
+    left
+    simp only [envStep?] at hs
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some hs
+    refine congrArg liftMem ?_
+    simp only [volatileOperand, h]
+    cases ptrAlignOf f _ <;> rfl
+  · exact .inr rfl
+
 section Sim
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
@@ -889,10 +907,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hu := hi.2
       simp only [topVals, List.all_cons, List.all_nil, Bool.and_true] at hu
       have hm := evalMem_congr (ren R) c.func env' env id id ty (.load p) (h.agrees c.func hi.2)
-      simp only [renFlat] at hm
+      have hd := envStep?_congr (ren R) c.prog.toProgramEnv c.func env' env id id ty (.load p) (h.agrees c.func hi.2)
+      simp only [renFlat] at hm hd
       rw [fwdBody_kept hs]
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody,
-        tyOf_withBody, (h.agree c.func hu).1, hm]
+        tyOf_withBody, (h.agree c.func hu).1, hm, onEnv, envStep?_withBody, hd]
       exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
     | some R' =>
       rw [fwdBody_dropped hs]
@@ -922,10 +941,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hp := h.agree c.func hu.1
       have hv := h.agree c.func hu.2
       have hm := evalMem_congr (ren R) c.func env' env id id ty (.store p v) (h.agrees c.func hi.2)
-      simp only [renFlat] at hm
+      have hd := envStep?_congr (ren R) c.prog.toProgramEnv c.func env' env id id ty (.store p v) (h.agrees c.func hi.2)
+      simp only [renFlat] at hm hd
       rw [fwdBody_kept hs]
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody,
-        cellVal_withBody, cellWrite_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
+        onEnv, envStep?_withBody, hd, cellVal_withBody, cellWrite_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
         show cellVal c.func env' (renVal (ren R) v) = cellVal c.func env v by
           cases v <;> simp only [Agree, renVal] at hv <;> simp only [renVal, cellVal, hv.1]]
       rcases result_split (operand c.func env p) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
@@ -1159,9 +1179,16 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
       have hev := evalMem_proj (id := id) hop h1 h2 h3 hct
-      have hst : (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+      have ho : operand c.func env (.inst a) = pure (.ref t v) := by simp only [operand, h1]
+      -- The address of a copy is no address on a device: there the step before is stuck.
+      have hst : (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) = liftR stuck ∨
+          (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
           liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
-        rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+        rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩
+        · exact evalStep_field_ref ho
+        · exact .inr rfl
+      rcases hst with hst | hst
+      · rw [hst]; exact Rl.stuck (by decide) _ _
       rw [hst]
       rcases hev with he | ⟨w, hw, he, he'⟩
       · rw [he]; exact Rl.stuck (by decide) _ _
@@ -1181,7 +1208,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (execBody (Drop.dctx c b) (fwdBody S c.func R rest) (env'.set id ty v)) :=
         fun v => ih v _ _ (h.set hf _ _) hrest
       rw [fwdBody_kept hs hp]
-      have hm := evalStep_congr (M := M) (ren R) c.prog.asm c.func env' env id id ty op
+      have hm := evalStep_congr (M := M) (ren R) c.prog.toProgramEnv c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
       case call cv args => exact (h23 _ _ rfl).elim

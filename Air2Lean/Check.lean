@@ -12,7 +12,7 @@ import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Vec
 import ZigLean.Endian
-import Air2Lean.Device
+import Air2Lean.ProgramEnv
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmIsaBlock
 import Air2Lean.AsmBackends
@@ -1937,14 +1937,6 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
             cx.fail line s!"built-in std model '{name}' has no volatile contract (argument \
               type {aty}): {guidance}"
 
-/-- The device contract declares the asm op: a device event (`Zig.vasm`, L13), also where the
-allowlist has the op as an environment read. -/
-def Op.isDeclaredAsm (device : Option DeviceContract) (op : Op) : Bool :=
-  match op with
-  | .asm source _ clobbers outputs inputs =>
-    (device.bind (·.asm? source (asmConstraints outputs inputs) clobbers.toList)).isSome
-  | _ => false  -- keep: only `asm` can be declared
-
 /-- Inline asm effects (L13, A01). An M21 `opaque` asm op is a repeatable function of its
 inputs, which is sound only for input-determined instructions. So every asm must match the
 reviewed allowlist (`Air2Lean/AsmAllowlist.lean`: template, ordered constraints, clobbers,
@@ -2558,6 +2550,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         unless castCapability target == some false do
           cx.fail line "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
       | _, _ => pure ()
+      -- A pointer to a function without `align` asserts the target's function alignment, which the
+      -- emitted cast checks (`FCtx.ptrAlignOf`).
+      let targetPtr := match cx.types[ty]? with | some (.optional c) => c | _ => ty
+      if (fnPtrTyName? cx.types targetPtr).isSome &&
+          (ptrAlign? cx.types cx.layouts cx.targetArch targetPtr).isNone then
+        cx.fail line "a cast to a pointer to a function is outside the subset for a profile whose \
+          function alignment is not known (`fnAlign?`: no architecture in a legacy profile): a \
+          misaligned address is illegal behaviour; export with a schema-12 profile"
     -- Zig 0.17: an array, vector or enum on either side is a logical-bit-order cast
     -- (`Air2Lean/BitCast.lean`); a shape the model lacks is rejected, never translated with the
     -- ≤0.16 memory rules below.
@@ -4441,10 +4441,7 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
   let some c := f.types[child]? | throw "has an unknown pointee"
   let fnTy := fnPtrTyName? f.types pid
   if isVectorTy f.types child then throw "points to a vector (no defined byte layout)"
-  let align ← match fnTy, l.ptrAlign with
-    | some _, a => pure (Nat.max (a.getD 1) (minFnAlign f.dialect.arch))
-    | none, some a => pure a
-    | none, none => throw "has no exported alignment"
+  let some align := ptrAlign? f.types f.layouts f.dialect.arch pid | throw "has no exported alignment"
   let nullable := nullablePtrTy f.types f.layouts pid
   if optional && nullable then throw "is an optional C/allowzero pointer"
   let sentinel ← if !l.sentinel then pure none else
@@ -4909,9 +4906,10 @@ private partial def sameSpawnTyCached (source target : Func) (a b : TyId)
     | some (.ptr sz c x), some (.ptr tz d y) => do
       let sl := source.layouts[a]?.getD {}
       let tl := target.layouts[b]?.getD {}
+      let sa := ptrAlign? source.types source.layouts source.dialect.arch a
+      let ta := ptrAlign? target.types target.layouts target.dialect.arch b
       if !(sz == tz && (if allowPtrCoercion then !c || d else c == d) &&
-          (if allowPtrCoercion then decide (sl.ptrAlign.getD 1 ≥ tl.ptrAlign.getD 1)
-           else sl.ptrAlign == tl.ptrAlign) &&
+          (if allowPtrCoercion then decide (sa.getD 1 ≥ ta.getD 1) else sa == ta) &&
           sl.sentinel == tl.sentinel && sl.sameKnownSentinel tl &&
           sl.isVolatile == tl.isVolatile &&
           sl.hostSize == tl.hostSize && sl.bitOffset == tl.bitOffset) then return false

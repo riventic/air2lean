@@ -141,6 +141,15 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     | exact StillM.lift (evalLanes f env _)
     | (simp only [evalMem]; exact StillM.lift _)
 
+theorem deviceOp_of_still {op : Op} (h : stillOp op = true) : formation op = true ∨ deviceOp op = false := by
+  cases op <;> first | exact .inl rfl | exact .inr rfl | (simp [stillOp] at h; done)
+
+theorem evalOn_stillOp (w : ProgramEnv) (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : stillOp op = true) : StillM (evalOn w f env ⟨id, ty, op⟩) := by
+  rcases deviceOp_of_still h with hf | hd
+  · exact StillM.of_silent (evalOn_silent w f env id ty hf)
+  · rw [evalOn_plain hd]; exact evalMem_stillOp f env id ty h
+
 section Steps
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
@@ -149,7 +158,8 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lea
 theorem execInst_stillOp (c : Ctx M) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst)
     (env : Env) (h : stillOp op = true) :
     execInst c ⟨id, ty, op⟩ rest env =
-      liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+      liftMem (evalOn c.prog.toProgramEnv c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+  rw [← onEnv_evalOn _ _ _ _ _ (deviceOp_of_still h)]
   cases op <;> first
     | (simp [stillOp] at h; done)
     | (rw [execInst] <;> rfl)
@@ -673,7 +683,7 @@ theorem execBody_dupTail (c : Ctx M) :
             rw [show execBody c (⟨y, ty, .cmp o a b⟩ :: r) env = execBody c (⟨y, ty, .cmp o a b⟩ ::
               (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
             simp only [execBody]
-            rw [execInst_quiet c y ty _ env (op := .cmp o a b) rfl, liftMem_bind_run,
+            rw [execInst_quiet c y ty _ env (op := .cmp o a b) rfl, evalOn_plain rfl, liftMem_bind_run,
               startAt_mem, hk.2 m (.inr rfl) y]
             show startAt m ((execBody c (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)
               (env.set y ty (.bool true))).run fr) = _
@@ -769,7 +779,7 @@ theorem execBody_dupTail (c : Ctx M) :
             | rep _ => rfl
             | ret u => rfl
           · rw [execInst_stillOp c jid jty r env hst, execInst_stillOp c jid jty r₀ env hst]
-            refine step_mem (evalMem_stillOp c.func env jid jty hst) fr m fun w _ => ?_
+            refine step_mem (evalOn_stillOp _ c.func env jid jty hst) fr m fun w _ => ?_
             refine ih r₀ _ (env.set jid jty w) v m hdt (hk.set wide x t o a b hne hfree jty w)
               (hseen _ (hk.set wide x t o a b hne hfree jty w).1 fun h => ?_) fr
             obtain ⟨bd', hbd, _, _⟩ := checkOn_block h
@@ -805,7 +815,7 @@ theorem execBody_dupHeadW (S : InstId → Bool) (W : Val → Bool) (c : Ctx M) (
         apply StateT.ext; intro fr; refine ext_startAt fun m => ?_
         simp only [execBody]
         rw [execInst_quiet c x t r env (op := .cmp o a b) rfl,
-          execInst_quiet c x t r' env (op := .cmp o a b) rfl]
+          execInst_quiet c x t r' env (op := .cmp o a b) rfl, evalOn_plain rfl]
         refine step_mem (evalMem_cmp_still c.func env x t o a b) fr m fun v hv => ?_
         refine execBody_dupTail S (W a || W b) x t o a b c r r' false (env.set x t v) v
           m hdt ⟨.inr ⟨t, by simp only [Env.set, ↓reduceIte]⟩, fun m' hm id => ?_⟩
@@ -1018,7 +1028,7 @@ theorem execBody_addHead (f : Func) (T : InstId → Option TyId) (S : InstId →
             have ht : vecTy? f j.ty = none := Option.isNone_iff_eq_none.mp hvec
             apply StateT.ext; intro fr; refine ext_startAt fun m => ?_
             simp only [execBody]
-            rw [execInst_stillOp c a ta r env rfl, execInst_stillOp c a ta r' env rfl]
+            rw [execInst_stillOp c a ta r env rfl, execInst_stillOp c a ta r' env rfl, evalOn_plain rfl]
             refine step_mem (evalMem_stillOp c.func env a ta rfl) fr m fun v hv => ?_
             refine execBody_dupTail S true a j.ty .le (.inst x) (.inst a) c r r' true
               (env.set a ta v) (.bool true) m hat ⟨.inl rfl, fun m' _ id => ?_⟩ (fun _ => rfl) fr

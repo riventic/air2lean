@@ -495,6 +495,67 @@ theorem asmFinish (f : Func) (outs : List (AsmSlot Value)) (olds : List (Option 
     (x : AsmResult) : ReadCongr (Air2Lean.asmFinish (asmOps f) outs olds writes x) :=
   .ite ((asmWriteRegions _).bind fun _ => (lift _).bind fun _ => (asmStore ..).bind fun _ => .pure _) asmStuck
 
+theorem deviceLoad (d : Device) (f : Func) (rt : TyId) (a : Nat) (q : Ptr) : ReadCongr (Sem.deviceLoad d f rt a q) := by
+  unfold Sem.deviceLoad
+  split
+  · exact (vload ..).map _
+  · exact .stuck
+
+/-- So does a step on the program's device. -/
+theorem envStep? {w : ProgramEnv} {f : Func} {env : Env} {i : Inst} {s : EnvStep} (h : Sem.envStep? w f env i = some s) :
+    ReadCongr s.mem := by
+  have hproj : ∀ d q k, ReadCongr (Sem.deviceProject d q k) := fun d q k => (ptrProjectDevice d q k).map _
+  have hstep : ∀ {p : Val} {mk : MemM Value → EnvStep} {step}, deviceStep? w f env p mk step = some s →
+      (∀ x, (mk x).mem = x) → (∀ d g t q a, ReadCongr (step d g t q a)) → ReadCongr s.mem := by
+    intro p mk step h hmk hs
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some h
+    rw [hmk]
+    exact (lift _).bind fun q => hs _ _ _ _ _
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [Sem.envStep?, reduceCtorEq] at h
+  case load => exact hstep h (fun _ => rfl) fun _ _ _ _ _ => deviceLoad ..
+  case store =>
+    refine hstep h (fun _ => rfl) fun _ _ _ _ _ => ?_
+    split
+    · exact (lift _).bind fun _ => (vstore ..).bind fun _ => .pure _
+    · exact .stuck
+  case ptrElemVal =>
+    refine hstep h (fun _ => rfl) fun _ _ _ _ _ => (lift _).bind fun _ => ?_
+    split
+    · exact (checkCount ..).bind fun _ => deviceLoad ..
+    · exact .stuck
+  case fieldPtr =>
+    refine hstep h (fun _ => rfl) fun _ _ _ _ _ => ?_
+    split
+    · exact hproj _ _ _
+    · exact .stuck
+  case ptrAdd =>
+    refine hstep h (fun _ => rfl) fun _ _ _ _ _ => (lift _).bind fun _ => ?_
+    split
+    · exact hproj _ _ _
+    · exact .stuck
+  case elemPtr =>
+    split at h
+    · cases h
+    refine hstep h (fun _ => rfl) fun _ _ _ _ _ => (lift _).bind fun _ => (checkCount ..).bind fun _ => ?_
+    split
+    · exact hproj _ _ _
+    · exact .stuck
+  case asm =>
+    split at h
+    · split at h
+      · cases h
+        show ReadCongr (deviceAsm _ _ _ _ _ _ _)
+        unfold deviceAsm
+        refine (lift _).bind fun _ => ?_
+        split
+        · exact (vasmEffect ..).bind fun _ => .pure _
+        · split
+          · exact (vasm ..).map _
+          · exact .stuck
+      · cases h
+    · cases h
+
 /-- So does the step of an assembly block. -/
 theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
     ReadCongr (Sem.evalAsm run f env cells i) := by
@@ -643,8 +704,8 @@ theorem agreesS_osRun {X α : Type} (enc : α → Value) (x : Result X) {step : 
 
 /-- A call of the OS model: a mapping and the `errno` cell read no footprint and no clock
 (`ReadCongr.mmap`, …), and a row of the scheduler is stuck here. -/
-theorem agreesS_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
-    AgreesS E l r (evalOs f env fn args) (evalOs f env fn args) := by
+theorem agreesS_evalOs (w : ProgramEnv) (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    AgreesS E l r (evalOs w f env fn args) (evalOs w f env fn args) := by
   unfold evalOs
   dsimp only
   repeat' first
@@ -653,6 +714,7 @@ theorem agreesS_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
     | exact agreesS_osRun _ _ fun _ => ReadCongr.munmap ..
     | exact agreesS_osRun _ _ fun _ => ReadCongr.mremap ..
     | exact agreesS_osRun _ _ fun _ => ReadCongr.errnoPtr
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.sched_getaffinity ..
     | exact agreesS_osRun _ _ fun _ => ReadCongr.stuck
     | split
 
@@ -737,9 +799,22 @@ theorem agreesS_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
           agreesS_bind (agreesS_modify _) fun _ => ih
   unfold asmStep
   split
+  -- A stop has no meaning in a body over memory only.
+  · exact agreesS_liftR (stuck : Result Value)
+  split
   · exact agreesS_bind agreesS_get fun _ => agreesS_bind (agreesS_liftMem (ReadCongr.evalAsm ..).agrees) fun _ =>
       agreesS_bind (hwrites _) fun _ => agreesS_pure _
   · exact agreesS_liftR _
+
+/-- A step on the program's device, or the one in its place. -/
+theorem agreesS_onEnv (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) {x y : SM Value} (h : AgreesS E l r x y) :
+    AgreesS E l r (onEnv w f env i x) (onEnv w f env i y) := by
+  unfold onEnv
+  split
+  · rename_i s hs
+    have := (ReadCongr.envStep? hs).agrees (E := E) (l := l) (r := r)
+    cases s <;> exact agreesS_liftMem this
+  · exact h
 
 /-- Two rounds of a loop agree when their bodies do: the tick does not read the oracle. -/
 theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -833,6 +908,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_asmStep ..
+      | with_reducible refine agreesS_onEnv _ _ _ _ ?_
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)

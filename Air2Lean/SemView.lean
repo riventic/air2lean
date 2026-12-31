@@ -494,30 +494,36 @@ theorem encIn_enum {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     · exact BytesIn.of_noFrag (noFrag_intEnc he _)
     · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
 
+theorem encIn_unionEnc {te : Zig.Enc Value} {ps : List (Value × Zig.Enc Value)} (size align to po : Nat)
+    (hte : EncIn R te) (hps : ∀ p ∈ ps, EncIn R p.2) : EncIn R (unionEnc size align to po te ps) := by
+  intro v hv
+  change BytesIn R (match v.items? with
+    | some [tag, _] => match ps.find? (·.1 == tag) with
+      | some (_, e) => (structEnc size align [(to, te), (po, e)]).encode v
+      | none => Array.replicate size .undef
+    | _ => Array.replicate size .undef)
+  split
+  · split
+    · next hf =>
+      refine encIn_struct _ _ _ (fun p hp => ?_) v hv
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact hte
+      · exact hps _ (List.mem_of_find?_eq_some hf)
+    · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+  · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+
 theorem encIn_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
     {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
     (he : unionEncOf te offs l parts = some e) (hte : ∀ e', te = some e' → EncIn R e')
     (hps : ∀ ps, parts = some ps → ∀ p ∈ ps, EncIn R p.2) : EncIn R e := by
   unfold unionEncOf at he
   split at he
-  · next te' to po size align ps =>
-    cases he
-    intro v hv
-    change BytesIn R (match v.items? with
-      | some [tag, _] => match ps.find? (·.1 == tag) with
-        | some (_, e) => (structEnc size align [(to, te'), (po, e)]).encode v
-        | none => Array.replicate size .undef
-      | _ => Array.replicate size .undef)
-    split
-    · split
-      · next hf =>
-        refine encIn_struct _ _ _ (fun p hp => ?_) v hv
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl
-        · exact hte _ rfl
-        · exact hps _ rfl _ (List.mem_of_find?_eq_some hf)
-      · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
-    · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+  · cases he; exact encIn_unionEnc _ _ _ _ (hte _ rfl) (hps _ rfl)
+  · split at he
+    · cases he
+      exact encIn_unionEnc _ _ _ _ (encIn_via _ _ _ fun _ _ _ _ => BytesIn.of_noFrag (noFrag_replicate_undef 0)) (hps _ rfl)
+    · cases he
   · cases he
 
 theorem encIn_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
@@ -1024,7 +1030,13 @@ theorem copyIn_copyOf {f : Func} (hd : ∀ t e, itemEnc? f.noBody t = some e →
             simp only [Array.getElem?_eq_getElem hk, Option.map_some, Option.getD_some]
             exact ih _ (hsf.2 _ (Array.getElem_mem hk))
           · exact copyIn_fields 0 (by simp)
-        · exact copyIn_stuck
+        · split
+          · next hs =>
+            refine copyIn_fields _ fun p hp => ?_
+            cases List.mem_singleton.1 hp
+            obtain ⟨ft, hft, rfl⟩ := soleUnion?_field hs ht
+            exact ih _ (hsf.2 ft hft)
+          · exact copyIn_stuck
       · exact copyIn_leaf hl.1 hl.2
 
 /-- A raw union stores fragments only from pointers allowed in the field value. -/
@@ -2759,7 +2771,7 @@ theorem optPtrOperand_in {f : Func} {V : InstId → Option (Array Value)} {args 
   unfold optPtrOperand
   split
   · split
-    · refine okR_bind' (ptrOperand_in h v) fun qa hqa => okR_pure ?_
+    · refine okR_bind' (castOperand_in h v) fun qa hqa => okR_pure ?_
       intro p hp; cases hp; exact hqa
     · split
       · intro r hr
@@ -3352,7 +3364,8 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     (hpure : prog.ticked f.name = false) (hg : GlobalsRo m₀ f)
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
-        ((call c.name vs).run m) ((callV c.name vs).run m₀)) :
+        ((call c.name vs).run m) ((callV c.name vs).run m₀))
+    (hdev : prog.device = none) :
     ∀ l env, roBody f V VT S l = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f)) (execBody ⟨prog, f, args, call, fun _ => none, []⟩ l env)
         (execBody ⟨prog, f, args, callV, V, []⟩ l env) := by
@@ -3538,7 +3551,9 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       split at hu
       · cases hu; exact hw
       · cases hu
-    | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
+    | _ =>
+      simp only [onEnv_closed hdev]
+      exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case18 =>
     intro i rest env p v hop ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3558,7 +3573,9 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       rw [← bind_pure_comp]
       exact sim_bind (sim_liftR _ (refStore_ok henv p v)) fun r hr =>
         sim_pure (henv.hold hargs hw hr)
-    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
+    | _ =>
+      simp only [onEnv_closed hdev]
+      exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
   case case19 =>
     intro i rest env name nr sp as hop e he hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3707,7 +3724,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h21; rfl)
       | (exfalso; apply h22; rfl)
       | (exfalso; apply h23; rfl)
-      | (simp only [execInst, evalStep_memM, asmOp, Bool.false_eq_true, ↓reduceIte]
+      | (simp only [execInst, evalStep_memM, onEnv_closed hdev, asmOp, Bool.false_eq_true, ↓reduceIte]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 
@@ -3738,7 +3755,7 @@ leaves every other field, including ticks, exactly as in `m₀`. The conclusion 
 function, may have no behaviour where the view has one (a step of a fixpoint induction, for
 recursion). The memory holds
 the blocks of the function's globals read-only (`GlobalsRo`; every memory does for a function
-without global blocks, `GlobalsRo.of_noBlocks`). -/
+without global blocks, `GlobalsRo.of_noBlocks`). The program has no device: an event of one is no read. -/
 theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (args : List Value)
     (call callV : Oracle) (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (S : List ViewCall)
@@ -3747,7 +3764,7 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((call c.name vs).run m) ((callV c.name vs).run m₀))
-    (hm : UpToReads m₀ m) :
+    (hm : UpToReads m₀ m) (hdev : prog.device = none := by rfl) :
     RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m) ((execFuncV prog callV V f args).run m₀) := by
   unfold execFunc execFuncV
@@ -3755,7 +3772,7 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     Bool.false_eq_true, ite_false, pure_bind]
   split
   · simp only [StateT.run_bind]
-    have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall f.body.toList
+    have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall hdev f.body.toList
       (fun _ => none) hro ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h)⟩ {} m
       (fun _ _ h => (by cases h)) hm
     refine relLe_bind hsim ?_
@@ -3773,11 +3790,11 @@ any oracle. -/
 theorem execFunc_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) (call : Oracle)
     (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (hro : roBody f V VT [] f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
-    (hpure : prog.ticked f.name = false) (hglob : GlobalsRo m₀ f) :
+    (hpure : prog.ticked f.name = false) (hglob : GlobalsRo m₀ f) (hdev : prog.device = none := by rfl) :
     RelR (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m₀) ((execFuncV prog call V f args).run m₀) :=
   relLe_false.1 (execFunc_viewCalls false prog f args call call V VT [] hro hargs hpure hglob
-    (fun _ h => by cases h) (UpToReads.refl m₀))
+    (fun _ h => by cases h) (UpToReads.refl m₀) hdev)
 
 /-! ## The program's own answers
 
@@ -4329,7 +4346,7 @@ theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : Li
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((callV c.name vs).run m₀) ((call c.name vs).run m))
-    (hm : UpToReads m₀ m) :
+    (hm : UpToReads m₀ m) (hdev : prog.device = none := by rfl) :
     RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFuncV prog callV V f args).run m₀) ((execFunc prog call f args).run m) := by
   -- `call`, without a behaviour where `callV` has none.
@@ -4339,7 +4356,7 @@ theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : Li
     split
     · exact FlatOrder.rel.bot
     · exact FlatOrder.rel.refl
-  have h := execFunc_viewCalls false prog f args cut callV V VT S hro hargs hpure hglob (fun c hc vs m hs hm => ?_) hm
+  have h := execFunc_viewCalls false prog f args cut callV V VT S hro hargs hpure hglob (fun c hc vs m hs hm => ?_) hm hdev
   · have hx : (execFunc prog cut f args).run m ⊑ (execFunc prog call f args).run m := execFunc_le hle prog f args m
     have h := relLe_false.1 h
     generalize (execFuncV prog callV V f args).run m₀ = y at h
@@ -4438,7 +4455,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
     (henc : ∀ v, (enc v).noPtr = true)
     (houter : ∀ c ∈ S, c.name ∉ ns → ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
-        ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
+        ((run p c.name vs).run m) ((G c.name vs).run m₀)) (hdev : p.device = none := by rfl) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
   have hle : viewAgreeing p ns G m₀ ⊑ G := viewAgreeing_le
   rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
@@ -4448,7 +4465,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
     rw [h]
     refine rel_of_eq ((hview.trans hG.symm).trans (ite_eq_left fun _ m hm => ?_).symm)
     have := execFunc_viewCalls_ge p f args (run p) (viewAgreeing p ns G m₀) V VT S hro hargs hpure hglob
-      (fun c hc vs m hs hm => ?_) hm
+      (fun c hc vs m hs hm => ?_) hm hdev
     · rw [h, hview, ← run_of_lookup hf] at this
       rw [hG]
       exact this.view_step rfl henc
