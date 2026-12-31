@@ -165,6 +165,10 @@ These runners also report kills of mutants that are not edits of a retained tran
   in `takencalls`: the argument of a model without a result); each must fail the step theorem
   of the changed function. A certificate whose models have no answer, or whose model has another function type than
   the program's, must fail at the theorem that states it.
+- `tests/roadmap/air-semantics/future_certificates.py` (V02): changes of the generated futures
+  (`tests/roadmap/futures`): another argument of the task or of the caller's own run, `cancel` for `await`, the await
+  of another future (step theorem), another worker or a dropped result in the dispatcher (`dispatch_<fn>_future`). A
+  certificate with another result type for a worker, or a target without its record, must fail at its own theorem.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
   `CanonChain.lean` must fail.
