@@ -408,7 +408,8 @@ def namesIn (e : Expr) : MetaM (Array (Name × Expr)) := do
   let ms := (← getMVars e).map mkMVar
   let xs := (collectFVars {} e).fvarIds.map mkFVar
   (ms ++ xs).mapM fun x => do
-    return ((← if x.isMVar then return (← x.mvarId!.getDecl).userName else x.fvarId!.getUserName).eraseMacroScopes, x)
+    let n ← if x.isMVar then pure (← x.mvarId!.getDecl).userName else x.fvarId!.getUserName
+    return (n.eraseMacroScopes, x)
 
 /-- The open variables of `new` that have the name and the type of a variable of `old` are this one: the steps of a protocol
 name its parts alike, and a step says of some of them in its other premises only. -/
