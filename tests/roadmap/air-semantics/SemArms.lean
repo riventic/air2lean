@@ -3902,7 +3902,20 @@ def adLocal (t pt : TyId) (rest : Array Inst) (dl : Dialect := .ofVersion .v0_17
 
 def adRound (t pt : TyId) : Func := adLocal t pt #[load 4 t 2, ret 5 (.inst 4)]
 
+/-- Is the instruction `op` of the type `ty` on a `*volatile u32` outside the coverage? -/
+def deviceOutside (name : String) (ty : TyId) (op : Op) (want : Bool) : Check :=
+  let i : Inst := ⟨1, ty, op⟩
+  ⟨s!"volatile.{name}", pure (.bool (!(shapeReasons (adFn #[ad 2] #[i]) (fun _ => false)
+    (fun k => some (if k == 0 then ad 2 else ty)) i).isEmpty)), .val (.bool want)⟩
+
 def addressChecks : List Check :=
+  -- The coverage: an access through a `volatile` pointer is a device's, a use of its address is not.
+  [deviceOutside "load.outside" tU32 (.load (.inst 0)) true,
+    deviceOutside "store.outside" tVoid (.store (.inst 0) (.int tU32 1)) true,
+    deviceOutside "item.outside" tU32 (.ptrElemVal (.inst 0) (cIdx 0)) true,
+    deviceOutside "add.outside" (ad 2) (.ptrAdd false (.inst 0) (cIdx 1)) true,
+    deviceOutside "address.inside" tU64 (.bitcast false (.inst 0)) false,
+    deviceOutside "return.inside" tNoret (.ret (.inst 0)) false] ++
   let same (n : Int) : Value := .ptr ⟨none, n⟩
   let arm : Dialect := { llvm .v0_17_1 with arch := "aarch64" }
   let z390 : Dialect := { llvm .v0_17_1 with arch := "s390x" }

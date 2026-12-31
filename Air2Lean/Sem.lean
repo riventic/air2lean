@@ -4876,13 +4876,15 @@ def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
 /-- The alignment that a cast from the type `src` to the pointer type `t` must check. A pointer to a function has
 none in the export: its type promises the target's function alignment (`minFnAlign`), which the generated code does
 not check (it takes 1), so there is a meaning only where nothing is left to check: at a target without one, or from
-another pointer to a function. A nullable pointer to a `volatile` one has none: no rule tests it for null. -/
+another pointer to a function. Any other pointer type without an alignment in the export has none, nor has a cast of a
+nullable pointer to a `volatile` one, which no rule tests for null. -/
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
   if f.volatileTy t && src.any f.nullable then none
   else match ptrAlignOf f t with
     | some b => some b
-    | none => if minFnAlign f.dialect.arch == 1 || src.any fun s => f.ptrTy s && (ptrAlignOf f s).isNone
-      then some 1 else none
+    | none =>
+      let toFn (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome
+      if toFn t && (minFnAlign f.dialect.arch == 1 || src.any toFn) then some 1 else none
 
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
 stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
@@ -7024,7 +7026,11 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
     else ["names at a target whose pointer width has no model (not staged)"]
   let byteLane (p : Val) : List String :=
     operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
-  match i.op with
+  -- Only a cast, `@intFromPtr` and a use as a value take a `volatile` pointer.
+  let device (v : Val) : Bool := !(i.op matches .bitcast ..) && (valTy tyOf v).any f.volatileTy
+  if i.op.effects.places.any device || i.op.effects.derives.any device || i.op.effects.access.any (device ·.1) then
+    ["an access or a projection through a `volatile` pointer: a device's (`Zig.vload`, `Zig.vstore`; not staged)"]
+  else match i.op with
   | .load p => if cell p || bitsVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
   | .retLoad p =>
@@ -7088,7 +7094,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       (if !target then []
         else if (castAlign? f (valTy tyOf a) i.ty).isNone then
           ["a cast to a pointer to a function at a target that aligns functions, whose alignment the generated code " ++
-            "does not check, or of a nullable pointer to a `volatile` one (not staged)"]
+            "does not check, to another pointer without an alignment in the export, or of a nullable pointer to a " ++
+            "`volatile` one (not staged)"]
         else match a with
           | .inst _ => []
           | _ => if (valTy tyOf a).any usize
