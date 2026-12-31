@@ -6448,7 +6448,9 @@ as stated, the state's atoms of `X` (with the same other arguments) are joined i
 law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X r`. The rest `r` is
 `c` without the addends of `n` when they are among `c`'s (numerals as one sum), else `c - n` when
 the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
-receipts of several calls are one sum. -/
+receipts of several calls are one sum. Where the state holds no atom of `X`, an atom `X n` with `n = 0`
+is nothing by the head's zero (`X 0 = emp`, `spent_zero`): the receipts at the entry of a loop, whose
+invariant counts them. -/
 
 /-- `x` with its count replaced by `n`. -/
 def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
@@ -6523,6 +6525,19 @@ def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option S
     let some _ ← proveArith (mkNatLE n c) (quick := true) | return none
     split (mkNatSub c n)
 
+/-- The state with the atom `a`, `X n`, where the head has a zero and the solver proves `n = 0`. -/
+def zeroCount (law : SumLaw) (st : St) (a n : Expr) : TacticM St := do
+  let some zero := zeroLaw? (← getEnv) law.head | throwError "the state holds none"
+  let some e ← proveArith (← mkEq n (mkNatLit 0)) (quick := true) | throwError "the state holds none"
+  let some h ← instLaw zero fun l _ => withReducible (isDefEq l (law.withCount a (mkNatLit 0)))
+    | throwError "{zero} is not about {a}"
+  let motive ← withLocalDeclD `z (mkConst ``Nat) fun z => mkLambdaFVars #[z] (law.withCount a z)
+  let e ← mkEqTrans (← mkCongrArg motive e) h
+  let cur := sepOf st.ats
+  let ats := #[a] ++ st.ats
+  let loc ← mkAppM ``eupd_ac #[← mkAppOptM ``zero_intro #[none, cur, e], ← mkEqRefl cur, ← acEq (mkSep a cur) (sepOf ats)]
+  return { ats, pf := ← mkAppM ``EUpd.trans #[st.pf, loc] }
+
 /-- The state's atoms of the law's head with the other arguments of `a` that no atom of `taken`
 takes (one each). -/
 def freeCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : Array Nat := Id.run do
@@ -6570,9 +6585,11 @@ def planSums (st : St) (qats : Array Expr) : TacticM St := do
       let s0 ← saveState
       try
         st ← joinCounts law st taken a
-        let some i := (freeCounts law st taken a)[0]? | throwError "the state holds none"
-        let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
-        st := st'
+        match (freeCounts law st taken a)[0]? with
+        | some i =>
+          let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
+          st := st'
+        | none => st ← zeroCount law st a n
         taken := taken.push a
       catch ex =>
         trace[fsym] "sums ({law.decl}): {a}: {ex.toMessageData}"
