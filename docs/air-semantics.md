@@ -2137,7 +2137,7 @@ with these rules, 657 of those functions, and Lean accepts 402 of them ([below](
 13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
-Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
+All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
 
