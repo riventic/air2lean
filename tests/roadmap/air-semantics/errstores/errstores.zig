@@ -115,6 +115,16 @@ noinline fn source(n: u32) E!u32 {
     return n;
 }
 
+/// A global: its address is a constant.
+var slot: E!u32 = 0;
+pub fn setGlobal(e: E) void {
+    slot = e;
+}
+/// Not certified, as `called`.
+pub fn calledGlobal(n: u32) void {
+    slot = source(n);
+}
+
 /// Not certified: nor which error a load gives.
 pub fn copied(p: *E, q: *const E) void {
     p.* = q.*;
@@ -142,5 +152,7 @@ comptime {
     _ = &publish;
     _ = &inLoop;
     _ = &called;
+    _ = &setGlobal;
+    _ = &calledGlobal;
     _ = &copied;
 }

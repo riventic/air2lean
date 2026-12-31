@@ -1265,7 +1265,7 @@ def check_constants(binary, tmp):
 
 
 # The functions of errstores/ without a certificate, and why: a word of the reason.
-ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(('inLoop', 'called', 'copied'), 'an error of a declared set')}
+ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(('inLoop', 'called', 'calledGlobal', 'copied'), 'an error of a declared set')}
 # Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
 ERR_STORE_MUTANTS = {
     'errstores': {
