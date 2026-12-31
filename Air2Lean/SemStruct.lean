@@ -738,13 +738,18 @@ theorem nanIn_agg (f : Func) (t : TyId) (elems : List Val) : nanIn f (.agg t ele
     | .tuple _ | .array .. => nanInAny f elems
     | _ => false := rfl
 
-/-! `ptrInit` with the offset as the generated code writes it: an integer literal (`natCast_ofNat`). -/
+/-! `ptrInit` and `sliceInit` with the offset and the length as the generated code writes them: integer literals
+(`natCast_ofNat`, `litBV`). -/
 theorem ptrInit_ptrConst (f : Func) (b : Nat → Option Nat) (t : TyId) (g off : Nat) : ptrInit f b (.ptrConst t g off) =
     if f.ptrTy t || f.placeTy t then (b g).map fun b => ⟨some b, (off : Int)⟩ else none := rfl
 theorem ptrInit_ptrNull (f : Func) (b : Nat → Option Nat) (t : TyId) : ptrInit f b (.ptrNull t) =
     if f.nullPtr t then some Zig.Ptr.null else none := rfl
 theorem ptrInit_ptrInt (f : Func) (b : Nat → Option Nat) (t : TyId) (addr : Nat) : ptrInit f b (.ptrInt t addr) =
     if f.ptrTy t then some ⟨none, (addr : Int)⟩ else none := rfl
+theorem sliceInit_int (f : Func) (b : Nat → Option Nat) (t : TyId) (p : Val) (u : TyId) (n : Int) :
+    sliceInit f b t p (.int u n) =
+      if f.sliceTy t then (ptrInit f b p).map fun q => ⟨q, litBV 64 n⟩ else none := by
+  rw [litBV_eq_ofInt]; rfl
 
 theorem noBody_types (f : Func) : f.noBody.types = f.types := rfl
 theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
@@ -760,7 +765,7 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
 -- `↓`: before `enc` and `dec` are unfolded in it.
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
-attribute [air_sem] undefIn_agg nanIn_agg ptrInit_ptrConst ptrInit_ptrNull ptrInit_ptrInt sliceInit globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+attribute [air_sem] undefIn_agg nanIn_agg ptrInit_ptrConst ptrInit_ptrNull ptrInit_ptrInt sliceInit_int globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
