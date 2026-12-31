@@ -4,7 +4,7 @@
     python3 -B tests/roadmap/air-semantics/const_certificates.py BINARY
 
 Each row of `PROGRAMS` has the words of `undefined` pointers in operands (undef-operands/words.zig) or the stores of
-constants by their bytes, with undefined parts (global-init/parts.zig) and with NaNs (nan-bits). In every export of a
+constants by their bytes, with undefined parts (global-init/parts.zig) and with NaNs (nan-bits, big-endian/f80.zig). In every export of a
 row its functions certify, and those of `excluded` do not. Lean checks the certificate of the row's last export, and
 each mutant of that export's generated module fails it at the step theorem of its function. The runner is test_lean.py's.
 """
@@ -48,6 +48,10 @@ PROGRAMS = [
      }),
     ([f'nan-bits/air/{v}/nan_bits' for v in VERSIONS], 'nan_bits.', ['constStore'], [], {
         'const-store-canonical-nan': ('constStore', '(2141192194 : BitVec 32)', '(2143289344 : BitVec 32)'),
+    }),
+    ([f'big-endian/air/{v}/f80/s390x-linux' for v in VERSIONS], 'f80.', ['nanMemset', 'nanStore'], [], {
+        'const-memset-canonical-nan': (
+            'nanMemset', '(some (604458298121296160031235 : BitVec 80))', '(some (604458298121296159965184 : BitVec 80))'),
     }),
 ]
 

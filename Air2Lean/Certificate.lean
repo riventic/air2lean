@@ -804,6 +804,9 @@ def atomicOpt (f : Func) (t : TyId) : Bool :=
     | some (.optional c) => f.plainPtr c && (scalar? f t).isSome
     | _ => false
 
+/-- Is `v` a NaN constant, whose exact bytes a `@memset` writes (`Sem.nanItem?`)? -/
+def nanItem (f : Func) (v : Val) : Bool := v matches .float .. && Sem.nanIn f.noBody v
+
 /-- Is `n` a value of the enum `t` of the fragment: a named tag, or any if the enum is not exhaustive? -/
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
   isEnumTy f t && match f.types[t]? with
@@ -1338,7 +1341,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a `@memset` to a constant that is no number or `bool`"
     unless v matches .undef _ do
       vals [v]
-      nanFree v
+      unless nanItem f v && f.dialect.ptrBytes == 8 do nanFree v
   | .memcpy _ dst src => do
     let (t, c) ← itemsOf dst
     let (u, _) ← itemsOf src
@@ -1657,8 +1660,9 @@ def floatFmts (f : Func) : Array Zig.FloatFmt :=
     | some fmt => if out.contains fmt then out else out.push fmt
     | none => out
 
-/-- Is `i` a store to memory of a constant by its bytes (`Air2Lean/CertConstStore.lean`)? -/
+/-- Is `i` a store to memory of a constant by its bytes, or a `@memset` to a NaN (`Air2Lean/CertConstStore.lean`)? -/
 def storesConst (f : Func) (i : Inst) : Bool := match i.op with
+  | .memset _ v => nanItem f v
   | .store p v => constStored f v && inMemory f p && !toBits f (instTys f) p
   | _ => false
 
@@ -2911,16 +2915,20 @@ def constStoreReason (f : Func) (sh : CertShape) : Except String Unit := do
 writes it. -/
 def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let stores := ((c.constStores.find? (·.1 == f.name)).map (·.2)).getD #[]
+  let tys := instTys f
   let mut names := []
   let mut out := #[]
   for i in allInsts f.body do
-    let .store _ v := i.op | continue
-    let some t := v.constTy? | continue
     let some (_, text) := stores.find? (·.1 == i.id) | continue
+    let some (args, term, proof) := (match i.op with
+      | .store _ v => v.constTy?.map fun t =>
+        ("(p : Zig.Ptr) (al : Nat)", s!"storeConst {air} (some {t}) p al {printVal v}", "Cert.storeConst_bytes (by decide +kernel) p al")
+      | .memset dst v => (((valTy? tys dst).bind (Sem.itemsTy? f))).map fun t =>
+        ("(env : Env) (p : Zig.Ptr) (n : BitVec 64) (al : Nat)", s!"memsetOp {air} env {t} p n al {printVal v}",
+          "Cert.memsetOp_bytes (by decide +kernel) (by decide +kernel) (by decide +kernel) env p n al")
+      | _ => none) | continue
     names := names ++ [s!"{air}_constStore{i.id}"]
-    out := out.push <| s!"theorem {air}_constStore{i.id} (p : Zig.Ptr) (al : Nat) :\n" ++
-      s!"    storeConst {air} (some {t}) p al {printVal v} = ({text} : Zig.MemM Unit) :=\n" ++
-      "  Cert.storeConst_bytes (by decide +kernel) p al"
+    out := out.push s!"theorem {air}_constStore{i.id} {args} :\n    {term} = ({text} : Zig.MemM Unit) :=\n  {proof}"
   if names.isEmpty then return #[]
   let all := " ".intercalate names
   return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]

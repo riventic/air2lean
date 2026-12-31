@@ -2301,6 +2301,19 @@ def FCtx.itemsOf (fc : FCtx) (v : Val) (rv : String) : String × String :=
   (if fc.isSlice v then s!"{rv}.ptr" else rv,
    ((fc.itemCount? v rv).map (·.1)).getD (placeholder "items of a pointer without a length"))
 
+/-- The `@memset` of the `n` items at `ptr`, which `dst` points to, to `v` of the Lean type `item`; `enc`: a dictionary
+for it. -/
+def FCtx.memsetTerm (fc : FCtx) (dst : Val) (item ptr n align v : String) (enc : String := "") : String :=
+  fc.storageExpr (fc.itemTyId dst) s!"{enc}{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {align} {ptr} {n} {v}"
+
+/-- The `@memset` to a NaN constant: to its exact bits, an integer of its width (of the same size and alignment). -/
+def FCtx.nanMemset? (fc : FCtx) (dst v : Val) (ptr n align : String) : Option String :=
+  match v, nanConstParts fc.types fc.layouts v with
+  | .float .., #[(_, ty, w, bits)] =>
+    let enc := ((fc.floatBitsEnc? ty w).map fun enc => s!"letI : Zig.Enc (BitVec {w}) := {enc}; ").getD ""
+    some (fc.memsetTerm dst s!"BitVec {w}" ptr n align s!"(some ({bits} : BitVec {w}))" enc)
+  | _, _ => none
+
 /-- The bounds check of item `i` of `v` (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,
 `ptr_elem_ptr`): `Zig.checkIndex` of `v`'s item count, `Zig.checkSentinelIndex` if a sentinel
 follows the items (Sema's check is then `i ≤ len`). `none` for a many-item or C pointer, which
@@ -4169,14 +4182,11 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else (env, none)
   | .memset dst v =>
     let (ptr, n) := fc.itemsOf dst (rv dst)
-    -- A NaN constant item: its exact bits, as the integer of its width (same size and alignment).
     let itemTy := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId dst))
-    let (item, v', bitsEnc) := match v, nanConstParts fc.types fc.layouts v with
-      | .float .., #[(_, ty, w, bits)] => (s!"BitVec {w}", s!"(some ({bits} : BitVec {w}))",
-          ((fc.floatBitsEnc? ty w).map fun enc => s!"letI : Zig.Enc (BitVec {w}) := {enc}; ").getD "")
-      | .undef _, _ => (itemTy, "none", "")
-      | _, _ => (itemTy, s!"(some {rv v})", "")
-    (env, some <| .unit inst.id s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{bitsEnc}{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
+    let align := toString (fc.ptrAlign dst)
+    let set := (fc.nanMemset? dst v ptr n align).getD <|
+      fc.memsetTerm dst itemTy ptr n align (if v matches .undef _ then "none" else s!"(some {rv v})")
+    (env, some <| .unit inst.id s!"{fc.callMName} ({set})")
   | .memcpy move dst src =>
     -- The item count of the operand that has one. The source's count must agree: `Zig.memcpy`
     -- checks it (and the overlap) itself, `memmove` checks it first (`Zig.checkCopyLen`); with
@@ -6038,7 +6048,8 @@ structure CertShape where
   marked : Bool := false
   /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
   discarded : Array InstId := #[]
-  /-- The stores to memory of a constant by its bytes (`FCtx.constStore?`), at a pointer `p` of alignment `al`. -/
+  /-- The stores to memory of a constant by its bytes (`FCtx.constStore?`) and the `@memset`s to a NaN
+  (`FCtx.nanMemset?`), at a pointer `p` of alignment `al`; `n`: the number of items. -/
   constStores : Array (InstId × String) := #[]
   deriving Inhabited
 
@@ -6062,6 +6073,7 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
         if fc.isMemPtr p && !fc.isVolatileVal p && !bits && (fc.bytePlace? p).isNone && !fc.isRaw v then
           (fc.constStore? #[] p v "p" "al").map (i.id, ·)
         else none
+      | .memset dst v => (fc.nanMemset? dst v "p" "n" "al").map (i.id, ·)
       | _ => none }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/

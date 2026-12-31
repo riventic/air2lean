@@ -460,7 +460,8 @@ interpreter those of `Sem.constBytes` (`storeConst`), the generated code an enco
 and the NaNs' bits written over it (`FCtx.constStore?`). Both are closed terms, so one rule holds for every type,
 nesting and target (`Certificate.constStored`, `Sem.Cert.storeConst_bytes` in `Air2Lean/CertConstStore.lean`): the kernel
 evaluates the interpreter's bytes to the array that the generated code writes. A function has no certificate if the
-emitter and the semantics disagree on which of its stores these are (`constStoreReason`). A constant that is
+emitter and the semantics disagree on which of its stores these are (`constStoreReason`). A `@memset` to a NaN constant has the
+same rule for its item (`memsetOp_bytes`) at 64-bit pointers. A constant that is
 `undefined` as a whole, and a store to a place that is carried as bytes, have their own rules
 ([§Values with undefined parts](#values-with-undefined-parts)).
 
