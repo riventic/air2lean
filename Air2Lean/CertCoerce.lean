@@ -64,7 +64,9 @@ private theorem names_loop : ∀ (ns seen : List String) (S : Std.HashSet String
 theorem validNames_of {names : Array String} (h : names.size ≤ 65535) (hn : namesIn [] names.toList = true) :
     validErrorDomainNames names = true := by
   simp only [validErrorDomainNames, ← Array.forIn_toList, show ¬ names.size > 65535 by omega, ↓reduceIte]
-  exact names_loop names.toList [] ∅ same_empty hn
+  refine Eq.trans (congrArg Id.run (bind_congr fun s => ?_))
+    (congrArg Id.run (names_loop names.toList [] ∅ same_empty hn))
+  cases s.1 <;> rfl
 
 private theorem decided_loop {types : Array Ty} {layouts : Array Layout} :
     ∀ (is : List Nat) (seen todo : List TyId) (S : Std.HashSet TyId), Same S seen →
@@ -118,7 +120,9 @@ private theorem decided_loop {types : Array Ty} {layouts : Array Layout} :
 theorem decided_of {types : Array Ty} {layouts : Array Layout} {t : TyId} {k : Nat}
     (h : decidedIn types layouts k [] [t] = true) : decidedValueTy types layouts t k = true := by
   simp only [decidedValueTy, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size]
-  exact decided_loop (List.range' 0 ((k - 0 + 1 - 1) / 1)) [] [t] ∅ same_empty (by simpa using h)
+  refine Eq.trans (congrArg Id.run (bind_congr fun s => ?_))
+    (congrArg Id.run (decided_loop (List.range' 0 ((k - 0 + 1 - 1) / 1)) [] [t] ∅ same_empty (by simpa using h)))
+  cases s.1 <;> rfl
 
 /-- `Sem.coerces` with `decidedIn` for its test of the two types. -/
 def coercesBy (f : Func) (s t : TyId) : Bool :=
