@@ -16,18 +16,20 @@ open Zig Zig.FAssn
 /-! ## The calls -/
 
 /-- A step of the state from `c` to `c'` with the item `x`. (A walk does not see its equation.) -/
-def Next (c x c' : BitVec 32) : Prop := c' = c * 5 + x
+@[irreducible] def Next (c x c' : BitVec 32) : Prop := c' = c * 5 + x
 
-@[fsym] theorem Next.mk {c x c' : BitVec 32} (h : c' = c * 5 + x) : Next c x c' := h
+@[fsym] theorem Next.mk {c x c' : BitVec 32} (h : c' = c * 5 + x) : Next c x c' := by
+  unfold Next; exact h
 
 theorem tick_spec (p : Ptr) (c : BitVec 32) :
     FTotalTriple (up (pts p 4 c)) (tick p) (fun _ => FAssn.ex fun c' => ⟪Next c 1 c'⟫ ⋆ up (pts p 4 c')) := by
   fsym [tick]
 
 /-- A step from `c` to `c'` that hits 0 if `b`. -/
-def Try (c : BitVec 32) (b : Bool) (c' : BitVec 32) : Prop := Next c 1 c' ∧ b = (c' == 0)
+@[irreducible] def Try (c : BitVec 32) (b : Bool) (c' : BitVec 32) : Prop := Next c 1 c' ∧ b = (c' == 0)
 
-@[fsym] theorem Try.mk {c c' : BitVec 32} {b : Bool} (h : Next c 1 c') (hb : b = (c' == 0)) : Try c b c' := ⟨h, hb⟩
+@[fsym] theorem Try.mk {c c' : BitVec 32} {b : Bool} (h : Next c 1 c') (hb : b = (c' == 0)) : Try c b c' := by
+  unfold Try; exact ⟨h, hb⟩
 
 theorem attempt_spec (p : Ptr) (c : BitVec 32) :
     FTotalTriple (up (pts p 4 c)) (attempt p) (fun b => FAssn.ex fun c' => ⟪Try c b c'⟫ ⋆ up (pts p 4 c')) := by

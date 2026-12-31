@@ -142,7 +142,11 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     for (a, b) in [(a, b), (b, a)] do
       if a == nN && b.isAppOfArity ``List.length 2 && b.appArg!.isFVar then
         prefixes := prefixes.push (b.appArg!, ← mkAppM ``List.take #[iN, b.appArg!])
-  let sub (e : Expr) : Expr := e.replace fun x => (prefixes.find? (·.1 == x)).map (·.2)
+  -- (the first `i` items of the first `i` items are these)
+  let sub (e : Expr) : Expr := e.replace fun x => do
+    if x.isAppOfArity ``List.take 3 && x.getArg! 1 == iN then
+      if let some (_, ys) := prefixes.find? (·.1 == x.appArg!) then return ys
+    (prefixes.find? (·.1 == x)).map (·.2)
   -- the statement's variables over the loop's parameters
   let mut mapped : Array (Expr × Expr) := #[]
   let mut given : Array (Expr × Expr) := #[]
