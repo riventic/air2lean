@@ -853,10 +853,13 @@
         "Proofs.Shared.MutexCounter.ThreadInv",
         "Proofs.Threadsync.Cond",
         "Proofs.Threadsync.CondCode",
+        "Proofs.Threadsync.CondInv",
         "Proofs.Threadsync.Deadline",
         "Proofs.Threadsync.DeadlineInit",
         "Proofs.Threadsync.Event",
         "Proofs.Threadsync.EventCode",
+        "Proofs.Threadsync.EventInv",
+        "Proofs.Threadsync.EventSteps",
         "Proofs.Threadsync.Futex",
         "Proofs.Threadsync.Gen",
         "Proofs.Threadsync.Handoff",
@@ -1186,7 +1189,9 @@
         "Proofs.Atomics.Run",
         "Proofs.Atomics.Stack",
         "Proofs.Atomics.StackCode",
-        "Proofs.Atomics.StackInv"
+        "Proofs.Atomics.StackForms",
+        "Proofs.Atomics.StackInv",
+        "Proofs.Atomics.StackLoopInv"
       ],
       "budget": {
         "recorded": {
