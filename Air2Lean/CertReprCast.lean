@@ -59,15 +59,15 @@ theorem reprEncOf_same {f : Func} : ∀ (n : Nat) (t : TyId), reprSame f n t = t
       rw [mapM_congr fun a ha => ih a (List.all_eq_true.1 h a ha)]
     · next h1 h2 h3 h4 h5 h6 h7 h8 =>
       split
-      · next hT => exact absurd hT (h1 ..)
-      · next hT => exact absurd hT (h2 _)
-      · next hT => exact absurd hT (h3 _)
-      · next hT => exact absurd hT (h4 ..)
-      · next hT => exact absurd hT (h6 ..)
-      · next hT => exact absurd hT (h7 ..)
-      · next hT => exact absurd hT (h8 _)
-      · next hT => exact absurd hT (h5 ..)
-      · rw [if_pos h]
+      · next hT => exact (h1 _ _ _ hT).elim
+      · next hT => exact (h2 _ hT).elim
+      · next hT => exact (h3 _ hT).elim
+      · next hT => exact (h4 _ _ hT).elim
+      · next hT => exact (h6 _ _ _ hT).elim
+      · next hT => exact (h7 _ _ _ hT).elim
+      · next hT => exact (h8 _ hT).elim
+      · next hT => exact (h5 _ _ _ _ hT).elim
+      · rw [ite_eq_left h]
 
 /-- `hs`, `ht`: the dictionaries of the two types in a cast are those in memory (a type without an optional or an error
 in it, `Sem.reprEncOf`). -/
