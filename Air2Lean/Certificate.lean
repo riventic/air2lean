@@ -334,9 +334,12 @@ structure Scalar where
 /-- The binder of a lambda over a value of this type. -/
 def Scalar.binder (sc : Scalar) : String := if sc.ignoresValue then "_" else "v"
 
-/-- A plain slice of a 64-bit target: `Zig.Slice` (a 32-bit target's is `Zig.Slice32`, and
-`Sem` reads a slice's length and indices as 64-bit). -/
-def slice64 (f : Func) (t : TyId) : Bool := f.sliceTy t && ptrBytesOf f.layouts == 8
+/-- Has the target of `f` 32-bit pointers? Its slices are `Zig.Slice32` in the generated code, and a slice of the
+interpreter has a 64-bit length on every target: `Sem.wideSlice` (`Air2Lean/SemWidth.lean`). -/
+def narrowPtr (f : Func) : Bool := Sem.ptrWidth? f == some .w32
+
+/-- A slice of a target whose pointer width the model has. -/
+def sliceVal (f : Func) (t : TyId) : Bool := f.sliceTy t && (Sem.ptrWidth? f).isSome
 
 /-- A Lean identifier for the Zig name `n`, distinct for each name (a `'` for a dot, any other character of
 no identifier by its code between two `!`). -/
@@ -438,7 +441,14 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decT := fun t => s!"(Value.toPtr {t})", encF := "Value.ptr", decF := "Value.toPtr" }
     -- A slice of a function in `Zig.MemM` (a pure function's `[]const T` is an `Array`;
     -- `localReason` excludes it).
-    else if slice64 f t then some <| valOk "valOk_slice" {
+    else if sliceVal f t && narrowPtr f then some {
+      lean := "Zig.Slice32", enc := fun v => s!"(Value.slice (wideSlice {v}))",
+      dec := fun i => s!"((args.getD {i} .void).toSlice32)",
+      decVar := fun i => s!"v{i}.toSlice32",
+      decT := fun t => s!"(Value.toSlice32 {t})", encF := "(fun s => Value.slice (wideSlice s))", decF := "Value.toSlice32",
+      -- The length is a `usize` of the target (`Sem.sliceFits`), which `valOk` does not say.
+      ok := fun air v => argTest air t v, inv := fun _ h => s!"valOk_slice32 {h} rfl rfl" }
+    else if sliceVal f t then some <| valOk "valOk_slice" {
       lean := "Zig.Slice", enc := fun v => s!"(Value.slice {v})",
       dec := fun i => s!"((args.getD {i} .void).toSlice)",
       decVar := fun i => s!"v{i}.toSlice",
@@ -609,7 +619,7 @@ def namedDict? (structNames : Array (String × String)) (f : Func) (t : TyId) : 
 /-- Why a value of the type `t` in memory, or a part of one, has no fact that the generated dictionary is the
 interpreter's (`storedTerm`), at the profile of `f`: the part's kind. `none`: it has one. -/
 partial def unstorable? (f : Func) (t : TyId) : Option String :=
-  let w64 := Sem.ptrWidth? f == some .w64
+  let slices := (Sem.sliceValEnc f).isSome
   match f.types[t]? with
   | some (.int s w) => if (Sem.intEnc f s w).isSome then none else some "an integer whose padding has no rule"
   | some (.float w) => if (Sem.floatFmt? w).any fun fmt => (Sem.floatEnc f t fmt).isSome then none
@@ -618,12 +628,12 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
   | some (.ptr ..) =>
     if f.plainPtr t || f.nullPtr t || f.placeTy t then none
     else if !f.sliceTy t then some "a pointer that is volatile or whose type does not place its bits or lane"
-    else if w64 then none else some "a slice of a 32-bit target"
+    else if slices then none else some "a slice of a 32-bit big-endian target"
   | some (.array _ c _) => unstorable? f c
   | some (.optional c) =>
     if f.types[c]? matches some (.errorSet _) then
       if (Sem.optErr? f t).isSome then none else some "an optional error of no declared set"
-    else if f.plainPtr c || (f.plainSlice c && w64) then none
+    else if f.plainPtr c || (f.plainSlice c && slices) then none
     else if Sem.plainOpt f t then unstorable? f c else some "an optional of another kind"
   | some (.enum _ tag _ _) => unstorable? f tag
   | some (.struct _ layout fields) =>
@@ -757,13 +767,24 @@ structure ViewParam where
   sc : Scalar
   ptrAlign : Nat
   align : Nat
+  /-- The slice is a `Zig.Slice32` (`narrowPtr`). -/
+  narrow : Bool
+
+/-- The Lean type of the slice. -/
+def ViewParam.lean (v : ViewParam) : String := if v.narrow then "Zig.Slice32" else "Zig.Slice"
+
+/-- The slice `s` of that type as the interpreter has it. -/
+def ViewParam.slice (v : ViewParam) (s : String) : String := if v.narrow then s!"(wideSlice {s})" else s
+
+/-- The facts of the array of the items that the slice's size `hs<i>` gives: its length and its size. -/
+def ViewParam.sizeRules (v : ViewParam) : List String :=
+  [s!"{if v.narrow then "lenOf_of_size" else "len_of_size"} hs{v.idx}", s!"hs{v.idx}"]
 
 /-- The view parameters of `f`, or why a slice parameter cannot be one. -/
 def viewParams (f : Func) : Except String (Array ViewParam) := do
   let mut out := #[]
   for (p, idx) in f.params.zipIdx do
     unless f.plainSlice p do continue
-    unless slice64 f p do throw "a slice parameter of a 32-bit target"
     -- The translator's `Zig.index` has no item at the length.
     if f.sentinelTy p then throw "a slice parameter with a sentinel"
     let some item := Sem.pointee? f p | throw "a slice parameter without an item type"
@@ -774,7 +795,8 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
     let some (_, ia) := Sem.layoutOf f item | throw "a slice item without a layout"
-    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia }
+    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia,
+      narrow := narrowPtr f }
   pure out
 
 /-- An enum of the fragment (`scalar?`). -/
@@ -1035,7 +1057,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless f.ptrTy i.ty do throw s!"inst {i.id}: a payload pointer of a type outside the fragment"
   -- A slice operand: an instruction of a slice type.
   let sliceOf (v : Val) : Option TyId := match v with
-    | .inst x => (tyOfInst x).filter (slice64 f)
+    | .inst x => (tyOfInst x).filter (sliceVal f)
     | _ => none
   let sliceVal (v : Val) : Except String Unit := do
     unless (sliceOf v).isSome do throw s!"inst {i.id}: a slice outside the fragment"
@@ -1254,7 +1276,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | _ => false
     -- A cast between slices, or one of errors (`Sem.optCast`, `Sem.errCast`).
     let valueCast := match a with
-      | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
+      | .inst x => (tyOfInst x).any fun t => (sliceVal f t && sliceVal f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).isSome
       | _ => false
     -- `@intFromBool` and its inverse, over one bit.
@@ -1309,13 +1331,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless f.ptrTy i.ty do throw s!"inst {i.id}: a slice pointer outside the fragment"
   | .arrayToSlice p => do
     let t ← ptrVal p
-    unless (Sem.countOf? f t).isSome && slice64 f i.ty do
+    unless (Sem.countOf? f t).isSome && sliceVal f i.ty do
       throw s!"inst {i.id}: a slice of an array outside the fragment"
   -- The bounds that the translator checks here are those of Sema's own check (`boundsReason`).
   | .slice p n => do
     let _ ← ptrVal p
     vals [n]
-    unless typed (fun t => (Sem.usizeOf? f t).isSome) n && slice64 f i.ty do
+    unless typed (fun t => (Sem.usizeOf? f t).isSome) n && sliceVal f i.ty do
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
@@ -1825,11 +1847,13 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       -- `isNamed` is `true` for every value of an exhaustive enum.
       if exhaustive then s!" {E}.{hn "isNamed"}" else "", ""]
   if let some (_, first) := f.nameBlocks.tags.find? (·.1 == n) then
+    let (enc, tree) := if narrowPtr f then ("(fun s => Value.slice (wideSlice s))", "tagNameIn_treeOf wideSlice")
+      else ("Value.slice", "tagNameIn_tree")
     out := out ++ #[
       s!"theorem {e}.tagName (v : {e}) :",
-      s!"    tagNameIn {first} {fieldsL} ({e}.bits v) = Value.slice <$> {E}.{hn "tagName"} v := by"] ++
+      s!"    tagNameIn {first} {fieldsL} ({e}.bits v) = {enc} <$> {E}.{hn "tagName"} v := by"] ++
       (if exhaustive then #["  cases v <;> rfl"] else
-        #["  refine tagNameIn_tree _ ?_ ?_ _ <;> decide"]) ++
+        #[s!"  refine {tree} _ ?_ ?_ _ <;> decide"]) ++
       #[s!"attribute [local air_sem] {e}.tagName", ""]
   pure out
 
@@ -1878,7 +1902,7 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   | some (.array _ c _) => s!"(Typed.array {at_.replace "(n := " "(m := "} rfl rfl {sub c})"
   | some .void => s!"(Typed.void {at_} rfl)"
   | some (.ptr size _ _) =>
-    if size == "slice" then s!"(Typed.slice {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
+    if size == "slice" then s!"(Typed.slice{if narrowPtr f then "32" else ""} {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
   | some (.enum n _ exhaustive _) =>
     let e := enumName n
     s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
@@ -1949,10 +1973,11 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     String :=
   let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
   let sub := storedTerm c f air (k - 1)
-  -- The rules of a pointer at another width, and of a slice at big endian, have the target as a hypothesis.
+  -- The rules of a pointer at another width, and of a slice at another width or at big endian, have the target as a
+  -- hypothesis.
   let (wide, hw) := if Sem.ptrWidth? f == some .w64 then ("", "") else ("At", " rfl")
   let w16 := if f.errorSetBits == 16 then "16" else ""
-  let (big, hs) := if f.dialect.bigEndian then ("At", " rfl rfl") else ("", "")
+  let (sliceAt, hs) := if f.dialect.bigEndian then ("At", " rfl rfl") else if narrowPtr f then ("32", " rfl rfl") else ("", "")
   match f.types[t]? with
   | some (.int s w) => s!"(Stored.int {at_} (s := {bool s}) (w := {w}) rfl rfl)"
   | some .bool => s!"(Stored.bool {at_} rfl rfl)"
@@ -1963,9 +1988,9 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
   | some (.ptr ..) =>
     if f.plainPtr t then s!"(Stored.ptr{wide} {at_} rfl rfl{hw})"
     else if f.placeTy t then s!"(Stored.placePtr{wide} {at_} rfl{hw})"
-    else if f.plainSlice t then s!"(Stored.slice{big} {at_} rfl rfl rfl{hs})"
+    else if f.plainSlice t then s!"(Stored.slice{sliceAt} {at_} rfl rfl rfl{hs})"
     else if f.nullPtr t then s!"(Stored.nullPtr{wide} {at_} rfl rfl rfl rfl{hw})"
-    else s!"(Stored.nullSlice{big} {at_} rfl rfl rfl rfl rfl{hs})"
+    else s!"(Stored.nullSlice{sliceAt} {at_} rfl rfl rfl rfl rfl{hs})"
   | some ty@(.enum n _ exhaustive _) =>
     let e := enumName n
     let E := s!"{c.ns}.{((c.structNames.find? (·.1 == n)).map (·.2)).getD n}"
@@ -1979,7 +2004,7 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     if f.types[p]? matches some (.errorSet _) then
       s!"(Stored.optErr{w16} {at_} rfl rfl (by decide) (by decide) rfl rfl rfl)"
     else if f.plainPtr p then s!"(Stored.optPtr{wide} {at_} rfl rfl{hw})"
-    else if f.plainSlice p then s!"(Stored.optSlice{big} {at_} rfl rfl rfl{hs})"
+    else if f.plainSlice p then s!"(Stored.optSlice{sliceAt} {at_} rfl rfl rfl{hs})"
     else s!"(Stored.opt {at_} rfl rfl rfl rfl rfl {sub p})"
   | some (.struct n "packed" _) => Id.run do
     let (some d, some (size, _)) := (Sem.packable? f t, Sem.layoutOf f t) | return "?"
@@ -2059,6 +2084,7 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
     s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
   match f.types[t]? with
   | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
+  | some (.ptr ..) => if sliceVal f t && narrowPtr f then some "toSlice32_wide" else none
   | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
   | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
   | some (.array _ p _) => wrap "toArr_ofArr" "enc" "dec" p
@@ -2396,10 +2422,13 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
 code finds a name by the error's position in the error table when there is one (`errorTable`). -/
 def errorNameDecls (f : Func) (ns : String) : Array String :=
   let errors := f.nameBlocks.errors
+  let enc := if narrowPtr f then "(fun s => Value.slice (wideSlice s))" else "Value.slice"
+  let first := ((errors[0]?).map (·.2)).getD 0
   #["theorem errorName (e : Zig.ErrName) :",
-    s!"    errorNameIn {list (fun (a, b) => s!"({str a}, {b})") errors} e = Value.slice <$> {ns}.errorNameOf e := " ++
+    s!"    errorNameIn {list (fun (a, b) => s!"({str a}, {b})") errors} e = {enc} <$> {ns}.errorNameOf e := " ++
     if f.errorTable.isSome then
-      s!"by\n  exact errorNameIn_idxOf e {ns}.errorTable {((errors[0]?).map (·.2)).getD 0}"
+      if narrowPtr f then s!"by\n  exact errorNameIn_idxOf32 e {ns}.errorTable {first} (by decide)"
+      else s!"by\n  exact errorNameIn_idxOf e {ns}.errorTable {first}"
     else s!"by\n  simp only [errorNameIn, {ns}.errorNameOf, Cert.map_ite, Cert.map_throw, map_pure]\n  rfl",
     "attribute [local air_sem] errorName", ""]
 
@@ -3215,7 +3244,7 @@ def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitPr
 
 /-- The slice `s` has the `items` in `m₀`, as `viewGen` reads them. -/
 def ViewParam.reads (v : ViewParam) (s items : String) : String :=
-  s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure {items}"
+  s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {v.slice s}) = pure {items}"
 
 /-- The hypothesis `r<i>` that the slice `s` has the items `a<i>`. -/
 def ViewParam.read (v : ViewParam) (s : String) : String :=
@@ -3394,13 +3423,15 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
+  -- The counts of a copy are the widened ones (`memcpyOf_32`).
+  let counts := if narrowPtr f then s!"simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}] <;> " else ""
   let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
     else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
     s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [{done}, pure_bind])"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
-    s!"    | (refine ({count} (by omega) ..).trans ?_)",
+    s!"    | (refine ({count} (by {counts}omega) ..).trans ?_)",
     s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
@@ -4263,7 +4294,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let binders (cvs : Array ViewParam) : String := String.join <|
     (rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) ") ++
     cvs.toList.map fun v =>
-      s!"(p{v.idx} : Zig.Slice) (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat){readHyp v s!"p{v.idx}"} "
+      s!"(p{v.idx} : {v.lean}) (hs{v.idx} : a{v.idx}.size = {v.slice s!"p{v.idx}"}.len.toNat){readHyp v s!"p{v.idx}"} "
   let argsOf (cvs : Array ViewParam) : String := String.join <|
     (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"p{v.idx} hs{v.idx} {readArg v}"
   let tys := loopTypes f
@@ -4307,7 +4338,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       info.outer.map (fun k => s!"  | .dispatch{k} v, s => \{ s with {loopField sh k} := v }") ++ #[""]
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
-      [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
+      v.sizeRules ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ dispatchSet ctxs d ++
     calleeLemmas ++ switchRules f
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
@@ -4344,7 +4375,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let xs := caps.map fun (k, _) => match viewOf k with | some v => s!"a{v.idx}" | none => s!"x{k}"
     let xBinders := " ".intercalate (ownCaps.toList.map fun (k, _) => s!"(x{k} : {(scalarOf k).lean})")
     let capVal (val : InstId → String) (k : InstId) : String := match viewOf k with
-      | some v => s!"(Value.slice p{v.idx})"
+      | some v => s!"(Value.slice {v.slice s!"p{v.idx}"})"
       | none => (scalarOf k).enc (val k)
     let hyps (val : InstId → String) := " ".intercalate
       ((caps.toList.map fun (k, _) => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {capVal val k}))") ++
@@ -4434,16 +4465,16 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       | none => (scalarOf k).decT s!"(env.val {k})"
     let decs := caps.map fun (k, _) => decOf k
     let ownDecs := ownCaps.map fun (k, _) => (scalarOf k).decT s!"(env.val {k})"
-    let sliceOf (v : ViewParam) := s!"(Value.toSlice (env.val {v.arg}))"
+    let sliceOf (v : ViewParam) := s!"(Value.toSlice{if v.narrow then "32" else ""} (env.val {v.arg}))"
     let useBinders := String.join <|
       rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) "
     let sizeHyps := String.join <|
-      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {sliceOf v}.len.toNat){readHyp v (sliceOf v)}"
+      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {v.slice (sliceOf v)}.len.toNat){readHyp v (sliceOf v)}"
     let useViewArgs := String.join <|
       (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"{sliceOf v} hs{v.idx} {readArg v}"
     let useHyps := " ".intercalate
       ((caps.toList.map fun (k, _) => match viewOf k with
-        | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {sliceOf v}))"
+        | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {v.slice (sliceOf v)}))"
         | none => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {(scalarOf k).enc ((scalarOf k).decT s!"(env.val {k})")}))") ++
         cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a} {tys[a]?.getD 0} []))")
     let hst := regs.toList.map fun a =>
@@ -4563,8 +4594,8 @@ private def CompleteDecl.uncaptured (decl : CompleteDecl) : Array ViewParam :=
 /-- The binders of the slices with the items `a<i>` (`p<k>`, its count `hs<k>` and its read `r<k>`, by
 the source parameter `k`), and of the items `b<k>` of the slices that the declaration does not get. -/
 private def CompleteDecl.viewBinders (decl : CompleteDecl) : Array (String × String) :=
-  (decl.captured.flatMap fun (v, i) => #[(s!"p{v.idx}", "Zig.Slice"),
-    (s!"hs{v.idx}", s!"a{i}.size = p{v.idx}.len.toNat"), (s!"r{v.idx}", v.reads s!"p{v.idx}" s!"a{i}")]) ++
+  (decl.captured.flatMap fun (v, i) => #[(s!"p{v.idx}", v.lean),
+    (s!"hs{v.idx}", s!"a{i}.size = {v.slice s!"p{v.idx}"}.len.toNat"), (s!"r{v.idx}", v.reads s!"p{v.idx}" s!"a{i}")]) ++
     decl.uncaptured.map fun v => (s!"b{v.idx}", s!"Array ({v.sc.lean})")
 
 /-- The view of the run (`Ctx.view`). -/
@@ -4582,7 +4613,7 @@ private def CompleteDecl.context (decl : CompleteDecl) (air d : String) : String
 /-- The value of the loop's captured instruction `id`, the parameter `i`. -/
 private def CompleteDecl.captureValue (decl : CompleteDecl) (i : Nat) (id : InstId) : String :=
   match decl.viewAt i with
-  | some v => s!"(Value.slice p{v.idx})"
+  | some v => s!"(Value.slice {v.slice s!"p{v.idx}"})"
   | none => (loopScalar decl.source (loopTypes decl.source) (sig decl.source).ret id).enc s!"a{i}"
 
 private def CompleteDecl.formalValue (decl : CompleteDecl) (index : Nat) : Except String String := do
@@ -4671,7 +4702,7 @@ private def CompleteDecl.fullLeft (decl : CompleteDecl) (head d : String) : Stri
 /-- The argument values of the function. -/
 private def CompleteDecl.encArgs (decl : CompleteDecl) : String :=
   "[" ++ ", ".intercalate (((sig decl.source).ps.mapIdx fun i (_, scalar) => match decl.viewAt i with
-    | some v => s!"Value.slice p{v.idx}"
+    | some v => s!"Value.slice {v.slice s!"p{v.idx}"}"
     | none => scalar.enc s!"a{i}").toList) ++ "]"
 
 private def CompleteDecl.right (decl : CompleteDecl) (air d : String) : String :=
@@ -4939,7 +4970,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     if helper.loop.isSome then
       out := out ++ (← helper.loopClosure head hyp e.ns (e.gen helper.source) (e.air helper.source) (e.stem helper.source))
   let views := if decl.views.isEmpty then [] else ["execFuncV", s!"view_{sd}"] ++
-    decl.captured.toList.flatMap fun (v, _) => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}", s!"r{v.idx}"]
+    decl.captured.toList.flatMap fun (v, _) => v.sizeRules ++ [s!"r{v.idx}"]
   -- `boundAdapter`: the body calls the approximation of a loop's helper.
   let adapters := available.toList.filterMap fun (member, head, _) =>
     if head == s!"b_{member.stem}" then some s!"e_{member.stem}" else none
@@ -5074,19 +5105,19 @@ def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
       | none => other i sc)
   let own (i : Nat) (sc : Scalar) := s!"(p{i} : {sc.lean})"
   let arg (i : Nat) (_ : Scalar) := s!"p{i}"
-  let items (v : ViewParam) := s!"(p{v.idx} : Zig.Slice) (a{v.idx} : Array ({v.sc.lean}))"
+  let items (v : ViewParam) := s!"(p{v.idx} : {v.lean}) (a{v.idx} : Array ({v.sc.lean}))"
   pure {
     views
-    params := ps " " (fun v => s!"(p{v.idx} : Zig.Slice)") own
-    binders := ps " " (fun v => s!"{items v} (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat)" ++
+    params := ps " " (fun v => s!"(p{v.idx} : {v.lean})") own
+    binders := ps " " (fun v => s!"{items v} (hs{v.idx} : a{v.idx}.size = {v.slice s!"p{v.idx}"}.len.toNat)" ++
       if viewCalls then " " ++ v.read s!"p{v.idx}" else "") own
     viewArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} hs{v.idx}" ++ if viewCalls then s!" r{v.idx}" else "") arg
     readBinders := ps " " (fun v => s!"{items v} {v.read s!"p{v.idx}"}") own
     readArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} r{v.idx}") arg
     reads := " ".intercalate (views.toList.map fun v =>
       s!"(a{v.idx} : Array ({v.sc.lean})) (m{v.idx} : Zig.Mem)\n    " ++
-      s!"(r{v.idx} : ((Zig.readSlice ({v.sc.lean}) {v.align} p{v.idx}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
-    encArgs := ps ", " (fun v => s!"Value.slice p{v.idx}") fun i sc => sc.enc s!"p{i}"
+      s!"(r{v.idx} : ((Zig.readSlice ({v.sc.lean}) {v.align} {v.slice s!"p{v.idx}"}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
+    encArgs := ps ", " (fun v => s!"Value.slice {v.slice s!"p{v.idx}"}") fun i sc => sc.enc s!"p{i}"
     genArgs := ps " " (fun v => s!"a{v.idx}") arg }
 
 /-- The calls as the term `S` of `Sem.roBody`, and their callees' names. -/
@@ -5151,10 +5182,11 @@ def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : 
       "  subst_vars",
       s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
       "  cases ha",
-      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [{noPtrSet f}]⟩"]) ++
+      s!"  exact ⟨{v.slice s!"p{v.idx}"}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [{noPtrSet f}]⟩"]) ++
     #["all_goals cases hk"]
+  let sliceOf (j : Nat) := ((views.find? (·.idx == j)).map (·.slice s!"p{j}")).getD s!"p{j}"
   let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
-    s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
+    s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice {sliceOf j}) from hs ({i}, {j}) (by decide)] at h\n" ++
       s!"          cases h; exact ⟨a{j}, r{j}⟩)"
   let hcalls (outer wf : String) : Array String := if calls.isEmpty then #["cases hc"] else
     #["simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
@@ -5200,7 +5232,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     s!"      (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs} := by",
     s!"  conv => rhs; rw [{unfoldName f gen}]"]
   let viewLemmas := ["execFuncV", s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-    views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++
+    views.toList.flatMap fun v => v.sizeRules ++
       if viewCalls then [s!"r{v.idx}"] else []
   if hasLoop f then
     let (loopLines, stepProof) ← loopCert f sh ns gen air d false (callSet ++ ["execFuncV"])
@@ -5818,20 +5850,20 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       pure { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
              readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.argNames }
     unless viewed.typed.contains f.name do out := out ++ typedCert f (air f) d vs
-    let body (slice : Nat → String) (args : String) : String :=
+    let body (slice : ViewParam → String) (args : String) : String :=
       if vs.views.isEmpty then res f args else
         "do\n" ++ String.join (vs.views.toList.map fun v =>
-          s!"      let a{v.idx} ← Zig.readSlice ({v.sc.lean}) {v.align} {slice v.idx}\n") ++ s!"      {res f args}"
+          s!"      let a{v.idx} ← Zig.readSlice ({v.sc.lean}) {v.align} {slice v}\n") ++ s!"      {res f args}"
     let decArgs := " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if vs.views.any (·.idx == i) then s!"a{i}" else sc.dec i)
     arms := arms.push (f.name, s!"if typed_{d} args then (" ++
-      body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck")
+      body (fun v => s!"((args.getD {v.idx} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck")
     let decoded := match byDecode f [] [at_ f, s!"typed_{d}_ok"] with
       | "rfl" => s!"({at_ f} _).trans rfl"
       | proof => proof
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
-      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {decoded}", ""]
+      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun v => v.slice s!"p{v.idx}") vs.genArgs}) := {decoded}", ""]
   out := out ++ answersCert "callGen" "Oracle" "Zig.MemM" ("The generated definitions as the answers to the calls of a " ++
     "caller in `Zig.MemM`. A slice argument\nof a view function is read (`Zig.readSlice`), as the generated caller reads it.")
     "fun _ _ => StateT.lift stuck" arms ++ cellFreeCert callers "callGen" ++ lemmas
@@ -6355,6 +6387,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
+      (if frag.any fun f => narrowPtr f && hasAggregates f then "\nimport Air2Lean.SemSlice32" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++

@@ -92,23 +92,24 @@ theorem named_tree {α : Type} {s : Bool} {w : Nat} {fields : Array (String × I
     simp only [named_int, List.any_eq_true, beq_iff_eq]
     exact ⟨f, hf, val_inj h⟩
 
-/-- The entries of a search tree of names, against the fields' names from the block `first` on: each
+/-- The entries of a search tree of names, slices by `g`, against the fields' names from the block `first` on: each
 field's tag finds its name. -/
-def namesFound (w : Nat) (tr : Zig.TagTree Zig.Slice) : Nat → List (String × Int) → Bool
+def namesFound {α : Type} (g : α → Zig.Slice) (w : Nat) (tr : Zig.TagTree α) : Nat → List (String × Int) → Bool
   | _, [] => true
   | first, f :: fields =>
-    tr.find? (Zig.val false (litBV w f.2)) == some (nameSlice first f.1) && namesFound w tr (first + 1) fields
+    (tr.find? (Zig.val false (litBV w f.2))).map g == some (nameSlice first f.1) && namesFound g w tr (first + 1) fields
 
-/-- `@tagName` by a search tree of the names, when the tree and `fields` have the same. -/
-theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
-    (tr : Zig.TagTree Zig.Slice) (found : namesFound w tr first fields = true)
+/-- `@tagName` by a search tree of the names, when the tree and `fields` have the same. The tree has the slices of the
+target: `g` is `wideSlice` at 32-bit pointers. -/
+theorem tagNameIn_treeOf {α : Type} (g : α → Zig.Slice) {w : Nat} {first : Nat} {fields : List (String × Int)}
+    (tr : Zig.TagTree α) (found : namesFound g w tr first fields = true)
     (only : (treeTags tr).all (fun t => fields.any fun f => Zig.val false (litBV w f.2) == t) = true)
     (x : BitVec w) :
-    tagNameIn first fields x = Value.slice <$> (match tr.find? (Zig.val false x) with
+    tagNameIn first fields x = (fun s => Value.slice (g s)) <$> (match tr.find? (Zig.val false x) with
       | some s => pure s
-      | none => throw .illegal : Zig.Result Zig.Slice) := by
-  have hit : ∀ (l : List (String × Int)) (k : Nat), namesFound w tr k l = true →
-      (∃ s, tagNameIn k l x = pure (.slice s) ∧ tr.find? (Zig.val false x) = some s) ∨
+      | none => throw .illegal : Zig.Result α) := by
+  have hit : ∀ (l : List (String × Int)) (k : Nat), namesFound g w tr k l = true →
+      (∃ s, tagNameIn k l x = pure (.slice (g s)) ∧ tr.find? (Zig.val false x) = some s) ∨
         (tagNameIn k l x = throw .illegal ∧ ∀ f ∈ l, litBV w f.2 ≠ x) := by
     intro l
     induction l with
@@ -118,7 +119,8 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
       obtain ⟨hf, hl⟩ := Bool.and_eq_true_iff.1 h
       by_cases e : litBV w f.2 = x
       · subst e
-        exact .inl ⟨_, by simp [tagNameIn], beq_iff_eq.1 hf⟩
+        obtain ⟨s, hs, hn⟩ := Option.map_eq_some_iff.1 (beq_iff_eq.1 hf)
+        exact .inl ⟨s, by simp [tagNameIn, hn], hs⟩
       · rcases ih (k + 1) hl with ⟨s, h1, h2⟩ | ⟨h1, h2⟩
         · exact .inl ⟨s, by simp [tagNameIn, e, h1], h2⟩
         · refine .inr ⟨by simp [tagNameIn, e, h1], ?_⟩
@@ -136,6 +138,15 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
       simp only [List.any_eq_true, beq_iff_eq] at this
       obtain ⟨f, hf, h⟩ := this
       exact absurd (val_inj h) (h2 f hf)
+
+/-- `tagNameIn_treeOf` at 64-bit pointers. -/
+theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
+    (tr : Zig.TagTree Zig.Slice) (found : namesFound id w tr first fields = true)
+    (only : (treeTags tr).all (fun t => fields.any fun f => Zig.val false (litBV w f.2) == t) = true)
+    (x : BitVec w) :
+    tagNameIn first fields x = Value.slice <$> (match tr.find? (Zig.val false x) with
+      | some s => pure s
+      | none => throw .illegal : Zig.Result Zig.Slice) := tagNameIn_treeOf id tr found only x
 
 /-! ## Comparisons and conversions of enums -/
 
@@ -237,5 +248,24 @@ theorem errorNameIn_idxOf (e : Zig.ErrName) (table : Array Zig.ErrName) (first :
       cases table.idxOf? e with
       | none => rfl
       | some k => simp [Nat.add_assoc, Nat.add_comm 1 k]
+
+/-- `errorNameIn_idxOf` at 32-bit pointers, where the length of each name is a `u32`. -/
+theorem errorNameIn_idxOf32 (e : Zig.ErrName) (table : Array Zig.ErrName) (first : Nat)
+    (h : table.toList.all (fun n => decide (n.utf8ByteSize < 2 ^ 32)) = true) :
+    errorNameIn (table.toList.zipIdx first) e = (fun s => Value.slice (wideSlice s)) <$> (match table.idxOf? e with
+      | some k => pure ⟨⟨some (first + k), 0⟩, BitVec.ofNat 32 e.utf8ByteSize⟩
+      | none => throw .unspecified : Zig.Result Zig.Slice32) := by
+  rw [errorNameIn_idxOf]
+  by_cases hs : e.utf8ByteSize < 2 ^ 32
+  · cases table.idxOf? e with
+    | none => rfl
+    | some k =>
+      have : BitVec.ofNat 64 e.utf8ByteSize = (BitVec.ofNat 32 e.utf8ByteSize).setWidth 64 := by
+        apply BitVec.eq_of_toNat_eq
+        rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hs]
+      simp only [map_pure, wideSlice, nameSlice, this]
+  · have : table.idxOf? e = none := Array.idxOf?_eq_none_iff.2 fun hm =>
+      hs (of_decide_eq_true (List.all_eq_true.1 h e (Array.mem_toList_iff.2 hm)))
+    rw [this]; rfl
 
 end Air2Lean.Sem
