@@ -3629,7 +3629,7 @@ def DefinedStep.alts (s : DefinedStep) (set opt : String) (conc same : Bool) : A
   let alt (start : String) := s!"    | ({start}; {intro}; {s.finish simp})"
   #[alt s!"refine {bind} ?_"] ++
     -- `flatStep` swaps the sides of an `enumSwitch`.
-    if same then #[alt s!"first | refine {self} ?_ | refine Eq.symm ({self} ?_)"] else #[]
+    if same then #[alt s!"(first | refine {self} ?_ | refine Eq.symm ({self} ?_))"] else #[]
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
@@ -3674,6 +3674,7 @@ def definedCert (f : Func) (gen air d : String) (mem : Bool) (tgt : Option Strin
   let (run, value) := if tgt.isNone && mem then (s!"({app}).run m", s!"(fun r => ({dec (enc "r.1")}, r.2))")
     else (s!"{app}", s!"(fun r => {dec (enc "r")})")
   let runs := tgt.isNone && mem
+  let fixed := s!"(f := fun r => {dec (enc "r")})"
   stepBudget f ++ #[
     s!"/-- Every value that `{f.name}` gives is defined. -/",
     s!"theorem {d}_defined {params "(" ")"}{if runs then " (m : Zig.Mem)" else ""} :",
@@ -3681,9 +3682,9 @@ def definedCert (f : Func) (gen air d : String) (mem : Bool) (tgt : Option Strin
     s!"  rw [{unfoldName f gen}]"] ++
     flatStep f set (if tgt.isSome then explicitProofs else "") air tgt.isSome calls (same := true) ++ #["",
     s!"theorem {d}_ok {params "{" "}"}" ++ match tgt, mem with
-      | some T, _ => s!" :\n    Returns (M := Zig.ConcM {T}) (fun r => {dec (enc "r")} = r) ({app}) := returns_of_map_eq ({d}_defined {args})"
-      | none, true => s!" \{m m' : Zig.Mem} \{r : {ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {dec (enc "r")} = r := map_run_ok ({d}_defined {args} m) h"
-      | none, false => s!" \{r : {ret.lean}} (h : ({app}).run = some (.ok r)) : {dec (enc "r")} = r :=\n  map_ok ({d}_defined {args}) h", ""]
+      | some T, _ => s!" :\n    Returns (M := Zig.ConcM {T}) (fun r => {dec (enc "r")} = r) ({app}) := returns_of_map_eq {fixed} ({d}_defined {args})"
+      | none, true => s!" \{m m' : Zig.Mem} \{r : {ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {dec (enc "r")} = r := map_run_ok {fixed} ({d}_defined {args} m) h"
+      | none, false => s!" \{r : {ret.lean}} (h : ({app}).run = some (.ok r)) : {dec (enc "r")} = r :=\n  map_ok {fixed} ({d}_defined {args}) h", ""]
 
 /-- A call of `g` for a tagged union, as a step by its theorem (`definedCert`). -/
 def definedCall (stem : Func → String) (isMem isConc : Func → Bool) (g : Func) : DefinedStep :=
