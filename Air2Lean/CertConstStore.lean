@@ -25,6 +25,20 @@ theorem memset_congr {α β : Type} {D : Zig.Enc α} {E : Zig.Enc β} {x : α} {
   unfold Zig.memset
   simp only [hs, hb]
 
+/-- The item of a `@memset` to a NaN constant with the bytes `bs`. -/
+theorem nanItem_float {f : Func} {t t' : TyId} {bits : Nat} {e : Zig.Enc Value} {bs : Array Zig.Byte}
+    (hn : nanIn f.noBody (.float t' bits) = true) (he : itemEnc? f t = some e)
+    (hb : constBytes f.noBody (globalBlock f) true t (.float t' bits) = some bs) :
+    nanItem? f t (.float t' bits) = some { e with encode := fun _ => bs } := by
+  rw [nanItem?, ite_eq_left hn, he, hb]
+
+theorem memsetOp_item {β : Type} {E : Zig.Enc β} {x : β} {f : Func} {t : TyId} {v : Val} {D : Zig.Enc Value}
+    (hi : nanItem? f t v = some D) (hs : D.size = E.size) (hb : D.encode .void = E.encode x)
+    (env : Env) (p : Zig.Ptr) (n : BitVec 64) (al : Nat) :
+    memsetOp f env t p n al v = @Zig.memset β E al p n (some x) := by
+  rw [memsetOp, hi]
+  exact memset_congr hs hb al p n
+
 /-- A `@memset` to a NaN constant is one to a value `x` with the constant's bytes in a dictionary `E` of the same size. -/
 theorem memsetOp_bytes {β : Type} {E : Zig.Enc β} {x : β} {f : Func} {t t' : TyId} {bits : Nat}
     (hn : nanIn f.noBody (.float t' bits) = true) (hs : (itemEnc? f t).map (·.size) = some E.size)
@@ -32,9 +46,6 @@ theorem memsetOp_bytes {β : Type} {E : Zig.Enc β} {x : β} {f : Func} {t t' : 
     (env : Env) (p : Zig.Ptr) (n : BitVec 64) (al : Nat) :
     memsetOp f env t p n al (.float t' bits) = @Zig.memset β E al p n (some x) := by
   obtain ⟨e, he, hs⟩ := Option.map_eq_some_iff.1 hs
-  have hi : nanItem? f t (.float t' bits) = some { e with encode := fun _ => E.encode x } := by
-    simp only [nanItem?, hn, ↓reduceIte, he, hb]
-  rw [memsetOp, hi]
-  exact memset_congr hs rfl al p n
+  exact memsetOp_item (nanItem_float hn he hb) hs rfl env p n al
 
 end Air2Lean.Sem.Cert
