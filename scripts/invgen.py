@@ -134,6 +134,7 @@ FIRST = [
      'DeviceEffects'),
     ('tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean', 'tests/roadmap/deadline-budget', 'DeadlineBudget.Gen',
      'DeadlineBudget'),
+    ('tests/roadmap/event-reuse/EventReuse/PausedInv.lean', 'tests/roadmap/event-reuse', 'EventReuse.Gen', 'EventReuse'),
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
@@ -269,6 +270,8 @@ FIRST_CONTRACTS = {
     # (the statement of the function with the loop, and the calls through the two pointers)
     'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
         'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
+    'tests/roadmap/event-reuse/EventReuse/PausedInv.lean': (
+        'EventReuse.PausedSpec', ['EventReuse.Paused.SolvePausedStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (

@@ -79,18 +79,34 @@ def reduceKnown (e : Expr) : MetaM Expr := do
     let e' ← whnfR e
     if e' != e && (← isConstructorApp? e').isSome then return .done e' else return .done e)
 
-/-- The definitions of the loop `body` with the exit test `again`, which the function `F` that the statement `rule` is
-about runs, checked; `none`: the loop counts nothing. `rules`: the contracts of the functions that are called. -/
-def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option LoopOut) := do
+/-- A loop that counts, read in the function that runs it. -/
+structure Loop where
+  /-- The parameters of the loop's body, and the arguments that the function passes for them. -/
+  xs : Array Expr
+  args : Array Expr
+  /-- The locals' type and the exits' type. -/
+  σ : Expr
+  ε : Expr
+  /-- The locals at the start of an iteration. -/
+  s : Expr
+  index : Name
+  /-- The count, a term of `s`, and its bound, a term of `xs`. -/
+  i : Expr
+  bound : Expr
+  starts : Array (Name × Retry.Start)
+  /-- What the function returns after the loop (`returns`). -/
+  rets : Array (Expr × Expr × Option Expr)
+  /-- The locals and the value that it returns at the exit of the loop's test. -/
+  last : Expr × Option Expr
+
+/-- `k` with the loop `body`, which the function call `cmd` runs; `none`: the loop counts nothing. `vars`: the variables of
+the statement about the call. -/
+def withLoop {α : Type} (ns body again : Name) (vars : Array Expr) (cmd : Expr) (k : Loop → MetaM α) :
+    MetaM (Option α) := do
+  let some F := cmd.getAppFn.constName? | throwError "a statement whose command is not a call"
   let some bodyCode ← codeOf? body | throwError "a loop body `{body}` without code"
   let some code ← codeOf? F | throwError "a function `{F}` without code"
-  let text := Retry.showTyped ns
-  let name := relName ns body
-  Option.join <$> withStatement rule fun ps qs concl => do
-  let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
-  let triple := concl.getAppFn.constName!
-  let (P, cmd, Q) := (← norm P, ← norm cmd, ← norm Q)
-  lambdaTelescope (nameInsts 0 bodyCode) fun xs bcode => Retry.withFresh (ps ++ qs) do
+  lambdaTelescope (nameInsts 0 bodyCode) fun xs bcode => Retry.withFresh vars do
   let ty ← inferType bcode
   let (σ, ε) ←
     if ty.isAppOfArity `Zig.MM 2 then pure (ty.getArg! 0, ty.getArg! 1)
@@ -113,7 +129,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   match starts.find? (·.1 == index) with
   | some (_, .value v) =>
     unless ← isDefEq v (← mkAppM ``BitVec.ofNat #[(← inferType v).appArg!, mkRawNatLit 0]) do
-      throwError "the count `{index}` starts at `{← text v}`, not at 0"
+      throwError "the count `{index}` starts at `{← Retry.showTyped ns v}`, not at 0"
   | _ => throwError "the count `{index}` does not start at a known value"
   -- the value at the exit of the loop's test
   let rets ← returns body (code.beta cmd.getAppArgs)
@@ -122,20 +138,35 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let #[last] := ends | throwError "a count that is not tested before all else"
   let value (e : Expr) : Option (Expr × Option Expr) :=
     (rets.find? fun r => r.1.getAppFn == e.getAppFn).map (·.2)
-  let some (l, v?) := value last.res | throwError "the function does not return after the last iteration"
-  let unit := Expr.const ``Unit.unit []
-  -- the postcondition at the value `v?` of an exit where the locals are `at'`
-  let atExit (v? : Option Expr) (l at' : Expr) : MetaM Expr := do
-    let v := (v?.getD unit).replace fun x => if x == l then some at' else none
-    if v.hasExprMVar then throwError "the function returns a value that it computes after the loop"
-    reduceKnown (.app Q (← norm v))
+  let some last := value last.res | throwError "the function does not return after the last iteration"
+  some <$> k { xs, args, σ, ε, s, index, i, bound, starts, rets, last }
+
+/-- The postcondition `Q` at the value `v?` of an exit after which the locals `l` are `at'`. -/
+def atExit (Q : Expr) (v? : Option Expr) (l at' : Expr) : MetaM Expr := do
+  let v := (v?.getD (.const ``Unit.unit [])).replace fun x => if x == l then some at' else none
+  if v.hasExprMVar then throwError "the function returns a value that it computes after the loop"
+  reduceKnown (.app Q (← norm v))
+
+/-- A statement's terms at the count of a loop. -/
+structure AtCount where
+  /-- The bound, a term of the statement's variables; the count and the bound as natural numbers. -/
+  n : Expr
+  iN : Expr
+  nN : Expr
+  /-- A term of the statement with the count for the bound. -/
+  sub : Expr → Expr
+  /-- The statement's variables that are parameters of the loop's body, with these, and the other parameters, each with
+  its argument. -/
+  mapped : Array (Expr × Expr)
+  given : Array (Expr × Expr)
+
+/-- The terms of a statement with the variables `vars` and the hypotheses `props` at the count of the loop `L`. -/
+def Loop.atCount (L : Loop) (vars props : Array Expr) : MetaM AtCount := do
+  let { xs, args, i, bound, .. } := L
   -- The bound, over the statement's variables, and the lists whose length it is.
   let n ← norm (bound.replaceFVars xs args)
   let toNat (e : Expr) : MetaM Expr := mkAppM ``BitVec.toNat #[e]
   let (iN, nN) := (← toNat i, ← toNat n)
-  let vars := ps ++ qs
-  let props ← vars.filterM fun v => do isProp (← inferType v)
-  let vars := vars.filter (!props.contains ·)
   let mut prefixes : Array (Expr × Expr) := #[(n, i)]
   for q in props do
     let some (_, a, b) := (← inferType q).eq? | continue
@@ -152,6 +183,24 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let mut given : Array (Expr × Expr) := #[]
   for x in xs, a in args do
     if a.isFVar && !mapped.any (·.1 == a) then mapped := mapped.push (a, x) else given := given.push (x, a)
+  return { n, iN, nN, sub, mapped, given }
+
+/-- The definitions of the loop `body` with the exit test `again`, which the function `F` that the statement `rule` is
+about runs, checked; `none`: the loop counts nothing. `rules`: the contracts of the functions that are called. -/
+def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option LoopOut) := do
+  let text := Retry.showTyped ns
+  let name := relName ns body
+  Option.join <$> withStatement rule fun ps qs concl => do
+  let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
+  let triple := concl.getAppFn.constName!
+  let (P, cmd, Q) := (← norm P, ← norm cmd, ← norm Q)
+  withLoop ns body again (ps ++ qs) cmd fun L => do
+  let { xs, σ, ε, s, index, starts, rets, last := (l, v?), .. } := L
+  let unit := Expr.const ``Unit.unit []
+  let vars := ps ++ qs
+  let props ← vars.filterM fun v => do isProp (← inferType v)
+  let vars := vars.filter (!props.contains ·)
+  let { n, iN, nN, sub, mapped, given } ← L.atCount vars props
   let fact (e : Expr) : MetaM String := do
     text (← norm (e.replaceFVars (mapped.map (·.1)) (mapped.map (·.2))))
   -- (an operand of a connective: in parentheses if it is one that binds less)
@@ -169,7 +218,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
       let facts := if facts.isEmpty then #[] else #[s!"⟪{s!" ∧\n{ind}    ".intercalate facts.toList}⟫"]
       return String.join exs.toList ++ s!" ⋆\n{ind}  ".intercalate (facts ++ (← atoms.mapM (operand <| f ·))).toList
   let atCount (a : Expr) : Expr := if frame.contains a then a else sub a
-  let Qn ← atExit v? l s
+  let Qn ← atExit Q v? l s
   let uses ← Retry.openConn names Qn #[] #[] #[] fun facts atoms _ => do
     if (facts ++ atoms).all fun a => atCount a == a then
       throwError "the postcondition of `{rule}` does not depend on the number of iterations `{← text n}`"
@@ -205,7 +254,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
       seen := seen.push c.name
       unless c.numFields == 0 do throwError "an exit `{c.name}` with a value"
       arms := arms.push s!"| .{c.name.componentsRev.head!} =>\n    \
-        {← assertion (← atExit v? l (← mkAppM ``Prod.snd #[r])) #[] "    "}"
+        {← assertion (← atExit Q v? l (← mkAppM ``Prod.snd #[r])) #[] "    "}"
     return s!"match r.1 with\n  {"\n  ".intercalate arms.toList}\n  | _ => ⟪False⟫"
   let inv ← assertion Qn (#[limit] ++ givenFacts ++ pinned) "  " atCount
   let defs := s!"/-- The invariant of `{name}`, a loop that counts `{index}`: the postcondition of `{relName ns rule}`\n\
@@ -224,7 +273,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
     throwError "the walk of `{relName ns F}` with the postcondition of `{rule}` at the count leaves \
       `{part "goal" "text"}` ({part "origin" "reason"})"
-  return some { family := "count", text := defs, imports := #[], pruned := #[]
+  return { family := "count", text := defs, imports := #[], pruned := #[]
                 credits := Json.mkObj [("none", "the statement counts no steps")] }
 
 end Count

@@ -6,7 +6,8 @@
 #              fails (Neg.lean), and so does each mutant, in the proof and in a run (mutations.py).
 #              The same for the wait with a timeout (Timed.lean, TimedClient.lean, TimedRuns.lean,
 #              TimedNeg.lean), and for a solver with a budget that waits between its steps (Paused.lean,
-#              PausedClient.lean, PausedRuns.lean, PausedNeg.lean).
+#              PausedClient.lean, PausedRuns.lean, PausedNeg.lean), whose loop invariant is generated
+#              (PausedInv.lean) from the solver's statement (PausedSpec.lean).
 #              0.16.0: the same Lean files hold over its translation, with Timed016.lean and
 #              TimedRuns016.lean for the wait with a timeout, whose code differs.
 #              0.15.2, 0.14.1: std's `Thread.WaitGroup` in the translation of group.zig, with `reset`
@@ -47,7 +48,7 @@ proofs() {
   local module names space
   for module in "$@"; do
     space=$(sed -n '/^namespace /{s///p;q;}' "$here/EventReuse/$module.lean")
-    names=$(grep -oE '^(@\[reducible\] |noncomputable )?(theorem|def) [^ :({[]+' \
+    names=$(grep -oE '^(@\[(reducible|fsym)\] |noncomputable )?(theorem|def) [^ :({[]+' \
       "$here/EventReuse/$module.lean" | sed 's/.* //')
     { cat "$here/EventReuse/$module.lean"; echo
       for name in $names; do echo "#print axioms $space.$name"; done
@@ -79,9 +80,9 @@ audit() {
 
 for v in 0.17.1 0.16.0; do
   use "$v"
-  "$translator" "$here/air/$v" -o "$root/EventReuse/Gen.lean" --namespace EventReuse \
-    --prefix event_reuse. --profile abi64-le-v1 \
-    --model-registry "$here/registry.json" --io-model translated
+  # The translation, and the invariant of the solver's loop that air2lean-invgen generates from it and PausedSpec.lean.
+  AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$here/EventReuse/PausedInv.lean" \
+    "$here/air/$v" "$root"
   build Gen
   proofs Spec Client
   if [ "$v" = 0.17.1 ]; then
@@ -94,10 +95,12 @@ for v in 0.17.1 0.16.0; do
     proofs TimedClient Runs TimedRuns016
     audit Timed016 TimedRuns016
   fi
+  proofs PausedSpec; build PausedInv
   proofs Paused PausedClient PausedRuns
 done
 use 0.17.1
 cmp "$root/EventReuse/Gen.lean" "$here/EventReuse/Gen.lean"
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/EventReuse/PausedInv.lean"
 
 # neg MODULE GOAL...: each claim beyond the contract fails with its own open goal (the file's doc).
 for module in Neg TimedNeg PausedNeg; do

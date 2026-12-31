@@ -476,16 +476,17 @@ def contractOf (rule : Name) : MetaM Name := do
     -- (a rule of a load is no call's contract: it says how the arrays that a loop reads are owned)
     return if f == `Zig.load then rule else f
 
-/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple: `k params vars triple`, or
-`none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
+/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple (or what else `says` holds of):
+`k params vars triple`, or `none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
 (`Air2Lean/InvGenRetry.lean` does). -/
-def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM (Option α) := do
+def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α)
+    (says : Expr → Bool := fun e => (tripleParts? e).isSome) : MetaM (Option α) := do
   let some (.defnInfo d) := (← getEnv).find? rule | return none
   lambdaTelescope d.value fun ps v => do
     unless (← inferType v).isProp do return none
     let mode ← getTransparency
     withReducible <| forallTelescopeReducing v fun qs concl => withTransparency mode do
-      if (tripleParts? concl).isSome then some <$> k ps qs concl else return none
+      if says concl then some <$> k ps qs concl else return none
 
 /-- `rule` is a statement (`withStatement`). -/
 def isStatement (rule : Name) : MetaM Bool := return (← withStatement rule fun _ _ _ => pure ()).isSome

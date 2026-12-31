@@ -300,7 +300,7 @@ end Protocol
 /-- The loops over a protocol's shared state (`Air2Lean/InvGenProtocol.lean`): a loop of a code structure or of a
 translated function, with the protocol's steps among the given contracts. -/
 def protocolFamily : Family := fun ns body again contracts => do
-  let rules ← Protocol.steps (contracts.map (·.2))
+  let rules ← Protocol.steps body.getPrefix (contracts.map (·.2))
   let same ← (contracts.map (·.2)).filterM Protocol.isPlaceEq
   if rules.isEmpty then return none
   let name := relName ns body
