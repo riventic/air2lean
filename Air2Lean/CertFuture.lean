@@ -53,7 +53,12 @@ def okFuture (ok : α → Bool) (x : Zig.Future α) : Bool := okOpt ok x.result
 
 /-- A value of a type names no register cell. -/
 theorem noCell_of_valOk {ty : Ty} {v : Value} (h : valOk ty v = true) : v.noCell = true := by
-  cases ty <;> cases v <;> simp_all [valOk, Value.noCell]
+  unfold valOk at h
+  split at h <;> first
+    | rfl
+    | exact h
+    | exact (Bool.and_eq_true_iff.1 h).2
+    | cases h
 
 theorem noCell_of_zip {ι : Type} {p : ι → Value → Bool} (hp : ∀ i x, p i x = true → x.noCell = true) {is : List ι}
     {v : Value} (hn : v.hasCount is.length = true) (h : ((is.zip (v.items?.getD [])).all fun a => p a.1 a.2) = true) :
@@ -82,22 +87,26 @@ theorem noCell_of_valOkIn (f : Func) : ∀ (n : Nat) (t : TyId) (v : Value), val
     unfold valOkIn at h
     split at h
     · rfl
-    · exact ih _ _ (Bool.and_eq_true_iff.1 h).2
-    · exact ih _ _ h
+    · have := ih _ _ (Bool.and_eq_true_iff.1 h).2
+      exact this
+    · have := ih _ _ h
+      exact this
     · rfl
     · rfl
     · split at h
       · exact (Bool.and_eq_true_iff.1 h).2
       · have h := Bool.and_eq_true_iff.1 h
-        exact noCell_of_zip (p := fun ft x => valOkIn f n ft.2 x) (fun _ _ => ih _ _) (by simpa using h.1) h.2
+        exact noCell_of_zip (p := fun (ft : String × TyId) x => valOkIn f n ft.2 x) (fun _ _ => ih _ _)
+          (by rw [Array.length_toList]; exact h.1) h.2
     · have h := Bool.and_eq_true_iff.1 h
-      exact noCell_of_zip (p := fun ft x => valOkIn f n ft x) (fun _ _ => ih _ _) (by simpa using h.1) h.2
+      exact noCell_of_zip (p := fun ft x => valOkIn f n ft x) (fun _ _ => ih _ _)
+        (by rw [Array.length_toList]; exact h.1) h.2
     · have h := Bool.and_eq_true_iff.1 h
       exact noCell_of_items (ih _) h.1 h.2
     · have h := Bool.and_eq_true_iff.1 h
       exact noCell_of_items (ih _) (Bool.and_eq_true_iff.1 h.1).2 h.2
     · have h := Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 h).2
-      exact noCell_of_zip (p := fun pt x => valOkIn f n pt x) (fun _ _ => ih _ _) h.1 h.2
+      exact noCell_of_zip (p := fun pt x => valOkIn f n pt x) (is := [_, _]) (fun _ _ => ih _ _) h.1 h.2
     · rfl
     · exact noCell_of_valOk (Bool.and_eq_true_iff.1 h).2
     · exact noCell_of_valOk (Bool.and_eq_true_iff.1 h).2
@@ -186,7 +195,7 @@ theorem EncVia.future (h : EncVia okv enc d e) :
   align := h.futureAlign
   encode x hx := by
     have hb := h.futureBytes x fun r hr => hx (enc r) (by simp only [Value.ofFuture, hr]; rfl)
-    rw [← hb]
+    refine Eq.trans ?_ hb
     obtain ⟨task, r⟩ := x
     cases r <;> rfl
   decode bs := by
@@ -284,6 +293,7 @@ theorem asyncC_same {σ₁ σ₂ : Type} [Zig.Enc α] (policy : Zig.SpawnPolicy)
     SameTree (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₁ _) (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₂ _) := by
   have once : SameTree (Zig.asyncEagerC eager : CM Tgt σ₁ _) (Zig.asyncEagerC eager : CM Tgt σ₂ _) :=
     .bind (.lift _) fun _ => .pure _
+  unfold Zig.asyncWithPolicyC Zig.asyncOutcomeC
   refine .bind (.lift _) fun choice => .ite once (.bind (.lift _) fun slot => .bind (.lift _) fun r => ?_)
   cases r with
   | ok tid => exact .bind (.lift _) fun _ => .pure _
@@ -341,7 +351,7 @@ theorem consumeC_via (h : EncVia (fun _ => True) enc d e) (p slot : Zig.Ptr) (ti
       @Zig.store (Zig.Future α) (@Zig.Future.instEnc α e) (@Zig.Future.align α e) p { task := none, result := some r } := by
     unfold Zig.store
     rw [h.futureAlign]
-    exact congrArg _ (h.futureBytes { task := none, result := some r } fun _ _ => trivial)
+    exact congrArg (Zig.storeBytes p _) (h.futureBytes { task := none, result := some r } fun _ _ => trivial)
   have hr (r : α) : (Zig.Os.errnoReturn fun _ => enc r) = enc <$> Zig.Os.errnoReturn fun _ => r := by
     unfold Zig.Os.errnoReturn
     rw [map_bind]
@@ -397,7 +407,8 @@ theorem asyncC_via (hs : d.size = e.size) (ha : d.align = e.align) (policy : Zig
     rw [show (Zig.callC (enc <$> x) : CM Tgt σ Value) = enc <$> Zig.callC x from ?_, bind_map_left, map_bind, map_bind]
     · exact bind_congr fun r => by rw [map_pure, map_pure]; rfl
     · apply StateT.ext; intro s
-      simp only [Zig.callC, StateT.run_lift, StateT.run_map, map_eq_pure_bind, bind_assoc, pure_bind]
+      rw [Zig.callC, Zig.callC, StateT.run_map, StateT.run_lift, StateT.run_lift]
+      simp only [map_eq_pure_bind, bind_assoc, pure_bind]
   have hsl : @Zig.Future.slotAlloc Value d = @Zig.Future.slotAlloc α e := by
     unfold Zig.Future.slotAlloc Zig.Future.size Zig.Future.resultOff Zig.Future.align; rw [hs, ha]
   unfold Zig.asyncWithPolicyC
@@ -457,7 +468,8 @@ theorem futureTask_via [SpawnTargets Tgt] {name : String} {vs : List Value} {d :
     | error _ => simp only [Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind, map_bind, map_pure]
 
 /-- The dictionary of the result type `c` of a future, by the interpreter. -/
-def resultDict (f : Func) (c : TyId) : Zig.Enc Value := (itemEnc? f c).getD (futureEnc (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun _ => some ()))
+@[instance_reducible] def resultDict (f : Func) (c : TyId) : Zig.Enc Value :=
+  (itemEnc? f c).getD (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun _ => some ())
 
 /-- `resultDict` where the pointer type `p` points to a future of a result of the type `c`. -/
 theorem futureResult?_of {p : TyId} {k : Bool} {e : Zig.Enc α} (hp : f.types[p]? = some (.ptr "one" k t))
@@ -474,12 +486,14 @@ theorem StoredAll.resultDict {e : Zig.Enc α} (h : StoredAll f.noBody (f.types.s
 theorem StoredAll.await {e : Zig.Enc α} (h : StoredAll f.noBody (f.types.size + 1) c enc e) (hd : hasDicts f = true)
     (p : Zig.Ptr) : (StateT.lift (@awaitTree Tgt Value (Sem.resultDict f c) p) : CM Tgt Frame Value) =
       enc <$> StateT.lift (@awaitTree Tgt α e p) := by
-  rw [← awaitC_tree ⟨⟩, ← awaitC_tree ⟨⟩, awaitC_via (h.resultDict hd)]
+  have hv := awaitC_via (Tgt := Tgt) (σ := Frame) (h.resultDict hd) ⟨⟩ p
+  rwa [awaitC_tree, awaitC_tree] at hv
 
 theorem StoredAll.cancel {e : Zig.Enc α} (h : StoredAll f.noBody (f.types.size + 1) c enc e) (hd : hasDicts f = true)
     (p : Zig.Ptr) : (StateT.lift (@cancelTree Tgt Value (Sem.resultDict f c) p) : CM Tgt Frame Value) =
       enc <$> StateT.lift (@cancelTree Tgt α e p) := by
-  rw [← cancelC_tree ⟨⟩, ← cancelC_tree ⟨⟩, cancelC_via (h.resultDict hd)]
+  have hv := cancelC_via (Tgt := Tgt) (σ := Frame) (h.resultDict hd) ⟨⟩ p
+  rwa [cancelC_tree, cancelC_tree] at hv
 
 /-! ## The targets and their tasks -/
 
@@ -535,8 +549,8 @@ theorem completeTask_le {w : ResultTy} {e : Zig.Enc α} (h : Stored w.func.noBod
     unfold Zig.Future.complete Zig.store
     rw [he.align, he.resultOff]
     show Zig.storeBytes _ _ (d.encode (enc a)) ⊑ Zig.storeBytes _ _ (e.encode a)
-    rw [hb]; exact PartialOrder.rel_refl
-  · exact stuck_le _
+    rw [hb]
+  · exact fun _ => FlatOrder.rel.bot
 
 /-- The child of an `Io.async`. -/
 theorem futureChild_le {x : ConcM Tgt α} {slot : Zig.Ptr} {w : Option ResultTy} {k : α → MemM Unit}
