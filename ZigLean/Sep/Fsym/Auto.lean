@@ -1526,6 +1526,10 @@ partial def eraseReadProofs (e : Expr) : Expr :=
       else none
     | _ => none
 
+/-- The atoms of `t` for a comparison of propositions, up to the in-bounds proofs of item reads. -/
+def comparedAtoms (t : Expr) (powers := false) : Array Expr :=
+  (arithAtoms t (powers := powers)).toArray.map eraseReadProofs
+
 /-- `e` with the index and the in-bounds proof of every item read replaced by constants, `none` without a
 read: the same for all reads `c[i].f` of one collection (for a comparison of terms only). -/
 def eraseReadIndices? (e : Expr) : Option Expr :=
@@ -1546,7 +1550,7 @@ the congruence of atoms (`atomCongr`), which finds out whether they are one item
 def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) (powers := false) :
     Array (Expr × Expr) := Id.run do
   let atoms (t : Expr) : Array Expr :=
-    let as := (arithAtoms t (powers := powers)).toArray.map eraseReadProofs
+    let as := comparedAtoms t powers
     if reads then as ++ as.filterMap eraseReadIndices? else as
   let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
   if seen.isEmpty then return facts
@@ -1563,9 +1567,8 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) (p
 
 /-- The facts about nothing but atoms of `ty` (none for a proposition without atoms). -/
 def ownFacts (facts : Array (Expr × Expr)) (ty : Expr) (powers := false) : Array (Expr × Expr) :=
-  let atoms (t : Expr) := (arithAtoms t (powers := powers)).toArray.map eraseReadProofs
-  let own : Std.HashSet Expr := .ofArray (atoms ty)
-  if own.isEmpty then #[] else facts.filter fun (_, t) => (atoms t).all own.contains
+  let own : Std.HashSet Expr := .ofArray (comparedAtoms ty powers)
+  if own.isEmpty then #[] else facts.filter fun (_, t) => (comparedAtoms t powers).all own.contains
 
 /-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
 `x < y` and `y < x`, and whether they are integers. -/
@@ -1910,7 +1913,7 @@ def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) (own := false) : 
   unless l.isAppOfArity ``HMod.hMod 6 && (l.getArg! 0).isConstOf ``Nat do return none
   let M := l.appArg!
   let tt := l.appFn!.appArg!
-  let atoms (e : Expr) : Std.HashSet Expr := .ofArray ((arithAtoms e).toArray.map eraseReadProofs)
+  let atoms (e : Expr) : Std.HashSet Expr := .ofArray (comparedAtoms e)
   let ats := atoms tt
   let mut same := #[]
   let mut others := #[]
