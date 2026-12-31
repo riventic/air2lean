@@ -163,11 +163,10 @@ partial def throughInner (structName : Name) (inner : Array Inner) (r : Run) : M
 /-- The word `e` as another one with a number added (`true`) or taken away, checked or modulo the word's size. (A wrong
 guess of the second kind fails at the step's check: the measure does not go down.) -/
 def moved? (r : Run) (e : Expr) : MetaM (Option (Bool × Expr × Nat)) := do
-  let some (op, a, b) := match r.ops.find? (·.1 == e) with
-      | some (_, op, a, b) => some (op, a, b)
-      | none => if e.isAppOfArity `Zig.addWrap 3 || e.isAppOfArity `Zig.subWrap 3 then
-          some (e.getAppFn.constName!, e.getArg! 1, e.getArg! 2) else none
-    | return none
+  let checked := (r.ops.find? (·.1 == e)).map (·.2)
+  let wrapped := if e.isAppOfArity `Zig.addWrap 3 || e.isAppOfArity `Zig.subWrap 3 then
+    some (e.getAppFn.constName!, e.getArg! 1, e.getArg! 2) else none
+  let some (op, a, b) := checked <|> wrapped | return none
   return (← Swept.bvLit? b).map fun n => (op == `Zig.add || op == `Zig.addWrap, a, n)
 
 /-- What a path that leaves `new` in the local with the old value `old` does to it. -/
@@ -265,7 +264,10 @@ def counting (structName : Name) (inner : Array Inner) (s : Expr) (sel : Selecto
   let mut why := ""
   for up in [false, true] do
     let moves ← repeats.mapM fun (st, n) => moveIn up st n
-    match moves.findSome? fun | .error e => some e | .ok _ => none with
+    let refused? := moves.findSome? fun
+      | .error e => some e
+      | .ok _ => none
+    match refused? with
     | none => return (up, mirrors, ← steps.mapM fun st => do
         let some n := st.next? | return st
         let .ok move ← moveIn up st n | return st
