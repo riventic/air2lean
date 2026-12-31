@@ -126,6 +126,8 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/future_mutations.py` (V01): mutants of `Io.async`, of `await` and `cancel`, of the
   value of an `Io.Future`, and of its task in the interpreter's dispatcher (`Air2Lean/SemTree.lean`). Each must fail
   the `bound.future.*`, `bound.arg.future.*` or `handle.mem.future.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/exact_mutations.py` (V01): mutants of which `div_trunc` is a float `@divExact` with
+  safety (`Air2Lean/Air/ExactDiv.lean`). Each must fail the `float.div.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/weak_cas_mutations.py` (V01): a weak compare-exchange that never fails spuriously, in
   the interpreter. It must fail `atomic.cas.weak.spurious` of `SemArms.lean` and `push_loop12_body` of
   `Proofs/Atomics/AirCert.lean`.

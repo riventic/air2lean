@@ -2106,7 +2106,7 @@ def checkNanSentinel (f : Func) (insts : Array Inst) : Except String Unit := do
 /-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
 check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
 comparison of integers. The emitter finds a float `@divExact` by its check and makes its
-inexact quotients `.illegal` (`exactFloatDivs`); with the call in any other shape, or under
+inexact quotients `.illegal` (`markExactDivs`); with the call in any other shape, or under
 another comparison of floats, it would translate the division as an ordinary `div_trunc`, so
 the function is rejected. -/
 def CheckCtx.checkExactDivisionCall (cx : CheckCtx) (line : Nat) (inst : Inst) :

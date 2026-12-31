@@ -965,8 +965,16 @@ def undefFieldChecks : List Check :=
   stuckOn "undef.field.type" (hole tPOpt tU8 #[ret 2 (cU8 7)]) [],
   stuckOn "undef.field.base" (fn #[tPOpt] #[⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, ret 2 (cU8 7)]) [.ptr ⟨none, 4096⟩]]
 
+/-- The coverage's `noMemPtr` of the address 3 (a cast of the `alloc` 1) in `copyFn rest`. -/
+def noMem (name : String) (rest : Array Inst) (want : Bool) : Check :=
+  let f := copyFn rest
+  ⟨s!"copy.nomem.{name}", pure (.bool (noMemPtr f (fun k => f.body.find? (·.id == k)) 9 3)), .val (.bool want)⟩
+
 def copyChecks : List Check :=
-  [blocks "copy.value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
+  -- No access through the address of a copy is one of memory, but through that of a block.
+  [noMem "copy" #[load 4 tU8 3, ret 5 (.inst 4)] true,
+  noMem "block" #[⟨4, tU64, .bitcast false (.inst 3)⟩, load 5 tU8 3, ret 6 (.inst 5)] false,
+  blocks "copy.value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
   blocks "copy.twice" (copyFn #[load 4 tU8 3, ⟨5, tCU8, .bitcast false (.inst 1)⟩, load 6 tU8 5,
     ⟨7, tU8, .arith .add .wrap (.inst 4) (.inst 6)⟩, ret 8 (.inst 7)]) [u8 7] (u8 14) 0,
   blocks "copy.debug" (copyFn #[⟨4, tVoid, .dbg (some "p") (some (.inst 3))⟩, load 5 tU8 3,
@@ -3860,6 +3868,98 @@ def lanePlaceChecks : List Check := [
   lpHost "place.host.padded.nonzero" big 1 (.err .unspecified),
   lpHost "place.host.unpadded" beD16 0 (.val (u8 20))]
 
+/-! ## Addresses of other pointers, and `noreturn` as a part of a value -/
+
+def ad (k : Nat) : TyId := types.size + k
+
+/-- A function type, `*const fn` (no alignment in the export), `*volatile u32`, `[*]volatile u8`; `?noreturn`,
+`*?noreturn`, `??noreturn`, `*??noreturn`; `E!noreturn`, `*E!noreturn`; `{ u8, ?noreturn }` and its pointer; a
+pointer to a lane of a vector (`laneBits 1 9`), and a second `*const fn`. -/
+def adTypes : Array Ty := #[
+  .other "fn (u8) u8", .ptr "one" true (ad 0), .ptr "one" false tU32, .ptr "many" false tU8,
+  .optional tNoret, .ptr "one" false (ad 4), .optional (ad 4), .ptr "one" false (ad 6),
+  .errorUnion tSet tNoret, .ptr "one" false (ad 8), .struct "W" "auto" #[("a", tU8), ("n", ad 4)],
+  .ptr "one" false (ad 10), .ptr "one" false tU8, .ptr "one" true (ad 0)]
+
+def adLayouts : Array Layout := #[
+  {}, { size := some 8, align := some 8 }, { ptrLayout 4 with isVolatile := true },
+  { ptrLayout 1 with isVolatile := true }, { size := some 0, align := some 1 }, ptrLayout 1,
+  { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 2 }, ptrLayout 2,
+  { size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1, laneBits 1 9,
+  { size := some 8, align := some 8 }]
+
+def adFn (params : Array TyId) (body : Array Inst) (dl : Dialect := .ofVersion .v0_17_1) : Func :=
+  { fn params body with types := types ++ adTypes, layouts := layouts ++ adLayouts, dialect := dl }
+
+/-- `f(a) = (a : t)` from the type `s`. -/
+def adCast (s t : TyId) (dl : Dialect := .ofVersion .v0_17_1) : Func :=
+  adFn #[s] #[⟨1, t, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)] dl
+
+/-- An `alloc` of the pointer type `pt` (instruction 2 is its address) with the argument of type `t` stored, then
+`rest` (ids from 4). -/
+def adLocal (t pt : TyId) (rest : Array Inst) (dl : Dialect := .ofVersion .v0_17_1) : Func :=
+  adFn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest) dl
+
+def adRound (t pt : TyId) : Func := adLocal t pt #[load 4 t 2, ret 5 (.inst 4)]
+
+def addressChecks : List Check :=
+  let same (n : Int) : Value := .ptr ⟨none, n⟩
+  let arm : Dialect := { llvm .v0_17_1 with arch := "aarch64" }
+  let z390 : Dialect := { llvm .v0_17_1 with arch := "s390x" }
+  [ -- `@intFromPtr` of a pointer to a function, to a lane (the vector's address) and of a volatile one.
+    good "addr.fn" (adCast (ad 1) tU64) [same 77] (u64 77),
+    good "addr.lane" (adCast (ad 12) tU64) [same 77] (u64 77),
+    good "addr.volatile" (adCast (ad 2) tU64) [same 76] (u64 76),
+    good "addr.volatile.many" (adCast (ad 3) tU64) [same 77] (u64 77),
+    bad "addr.fn.undefined" (adCast (ad 1) tU64) [same (-1)] .unspecified,
+    -- To a pointer to a function: nothing to check where functions have no alignment.
+    good "cast.fn" (adCast tPU8 (ad 1)) [same 77] (same 77),
+    good "cast.fn.from.int" (adCast tU64 (ad 1)) [u64 77] (same 77),
+    bad "cast.fn.from.zero" (adCast tU64 (ad 1)) [u64 0] .illegal,
+    -- Of a function's address to an aligned pointer: checked.
+    good "cast.fn.to.data" (adCast (ad 1) tPU32) [same 76] (same 76),
+    bad "cast.fn.to.data.misaligned" (adCast (ad 1) tPU32) [same 77] .illegal,
+    -- Where functions are aligned the model states no check, so only a cast between two such pointers has a meaning.
+    stuckOn "cast.fn.aligned" (adCast tPU8 (ad 1) arm) [same 76],
+    stuckOn "cast.fn.aligned.s390x" (adCast tPU8 (ad 1) z390) [same 76],
+    stuckOn "cast.fn.aligned.int" (adCast tU64 (ad 1) arm) [u64 76],
+    good "cast.fn.aligned.fn" (adCast (ad 1) (ad 13) arm) [same 76] (same 76),
+    -- To and from a `volatile` pointer: the address, with the check of the alignment. No access through one.
+    good "cast.volatile" (adCast tPU32 (ad 2)) [same 76] (same 76),
+    bad "cast.volatile.misaligned" (adCast tPU8 (ad 2)) [same 77] .illegal,
+    good "cast.volatile.from.int" (adCast tU64 (ad 2)) [u64 76] (same 76),
+    good "cast.volatile.back" (adCast (ad 2) tPU32) [same 76] (same 76),
+    bad "cast.volatile.back.misaligned" (adCast (ad 3) tPU32) [same 77] .illegal,
+    stuckOn "cast.volatile.nullable" (adCast tCP (ad 3)) [same 77],
+    ⟨"load.volatile", withBytes fun p => exec (adFn #[ad 3] #[⟨1, tU8, .ptrElemVal (.inst 0) (cIdx 0)⟩,
+      ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
+    ⟨"load.volatile.one", withBytes fun p => exec (adFn #[ad 2] #[load 1 tU32 0, ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
+    ⟨"store.volatile.one", withBytes fun p => exec (adFn #[ad 2] #[store 1 0 (.int tU32 1), ret 2 (cU8 0)])
+      [.ptr p], .stuck⟩,
+    -- `?noreturn` in memory: no bytes, always null; a payload cannot be made.
+    good "never.opt" (adRound (ad 4) (ad 5)) [.optNone] .optNone,
+    good "never.opt.isnull" (adLocal (ad 4) (ad 5) #[⟨4, tBool, .isNullPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+      [.optNone] (.bool true),
+    good "never.opt.isnonnull" (adLocal (ad 4) (ad 5) #[⟨4, tBool, .isNullPtr false (.inst 2)⟩, ret 5 (.inst 4)])
+      [.optNone] (.bool false),
+    -- `??noreturn`: the flag is its one byte, before it nothing.
+    good "never.opt.opt.null" (adRound (ad 6) (ad 7)) [.optNone] .optNone,
+    good "never.opt.opt" (adRound (ad 6) (ad 7)) [.optSome .optNone] (.optSome .optNone),
+    good "never.opt.opt.flag" (adLocal (ad 6) (ad 7) #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+      ret 6 (.inst 5)]) [.optSome .optNone] (u8 1),
+    -- A field of no bytes.
+    good "never.opt.field" (adRound (ad 10) (ad 11)) [two (u8 7) .optNone] (two (u8 7) .optNone),
+    -- `E!noreturn`: the error's code alone; no error is no value.
+    good "never.err" (adRound (ad 8) (ad 9)) [.errErr "B"] (.errErr "B"),
+    good "never.err.iserr" (adLocal (ad 8) (ad 9) #[⟨4, tBool, .isErrPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+      [.errErr "A"] (.bool true),
+    good "never.err.code" (adLocal (ad 8) (ad 9) #[⟨4, tSet, .errCodePtr (.inst 2)⟩, ret 5 (.inst 4)])
+      [.errErr "A"] (.errName "A"),
+    ⟨"never.err.zero", do
+      let p ← Zig.allocStack 2 2
+      Zig.store 2 p (0 : BitVec 16)
+      exec (adFn #[ad 9] #[load 1 (ad 8) 0, ret 2 (.inst 1)]) [.ptr p], .err .illegal⟩ ]
+
 /-! ## A store of a lane at a runtime index (`vector_store_elem`) -/
 
 /-- `u9`; `@Vector(3, u9)` with its bits in one integer and a pointer to it; `@Vector(4, u16)` at its stride and
@@ -6378,7 +6478,7 @@ def checks : List Check :=
   modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ addressChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
   carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks ++ asmLocalChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
