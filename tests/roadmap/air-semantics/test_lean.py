@@ -1066,10 +1066,8 @@ def check_parts(binary, tmp):
     check_functions(binary, tmp, PART_FUNCTIONS, 'parts behind pointers', PART_MUTANTS)
 
 
-# The functions of places/places.zig without a certificate, and why: a word of the reason. Before Zig 0.17 a
-# lane of `f32` on wasm32 is an address of its own, not a place.
+# The functions of places/places.zig without a certificate, and why: a word of the reason.
 PLACE_EXCLUDED = {'getChoice': 'a result of the packed struct'}
-PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
 # Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
 # alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
 # another tag, a nested field without its base's offset, and of packed structs another first bit, alignment
@@ -1127,11 +1125,10 @@ def check_places(binary, tmp):
         here = tmp / f'{version}-{target}'
         here.mkdir()
         gen, cert, certified = certify(binary, air, here, 'Places', 'places.')
-        excluded = PLACE_EXCLUDED | (PLACE_FLOAT_LANE if target.startswith('wasm32') and version != '0.17.1' else {})
         names = {path.stem.removeprefix('places.') for path in air.glob('*.json')}
-        assert set(certified) == {f'places.{name}' for name in names - set(excluded)}, (version, target, certified)
+        assert set(certified) == {f'places.{name}' for name in names - set(PLACE_EXCLUDED)}, (version, target, certified)
         text = cert.read_text()
-        for name, reason in excluded.items():
+        for name, reason in PLACE_EXCLUDED.items():
             assert re.search(rf'^\* `places\.{name}`: .*{reason}', text, re.M), (version, target, name, reason)
         check_module(gen, cert, here)
         print(f'places {version} {target}: {len(certified)} certificates check')
