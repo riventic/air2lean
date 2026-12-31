@@ -2769,7 +2769,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
           (match fn with
             | .spawn => spawn.targets
             | .futureAsync => spawn.futures.map fun (n, ctor, g, fields, _) => (n, ctor, g, fields)
-            | _ => spawn.groups).find? (·.1 == w)
+            | _ => spawn.groups : Array (String × String × Func × Array TyId)).find? (·.1 == w)
         | throw s!"calls `{n}`, whose spawned function is unknown"
       unless fields.all fun t => (scalar? g t).isSome do
         throw s!"spawns `{w}` with a captured value outside the fragment"
