@@ -903,6 +903,22 @@ def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
   | .enumTag .. => "an enum constant"
   | _ => "another constant"
 
+/-- The kind of the type `t` of an operand or result of a `bitcast` without a rule: for a reason. -/
+partial def castWord (f : Func) (t : TyId) : String := match f.types[t]? with
+  | some (.int ..) => "an integer"
+  | some .bool => "a `bool`"
+  | some (.float _) => "a float"
+  | some (.enum ..) => "an enum"
+  | some (.array _ c z) => s!"an array{if z then " with a sentinel" else ""} ({castWord f c})"
+  | some (.vector _ c) => s!"a vector ({castWord f c})"
+  | some (.struct _ layout _) => s!"a struct ({layout})"
+  | some (.union _ layout _ _) => s!"a union ({layout})"
+  | some (.tuple _) => "a tuple"
+  | some (.optional c) => s!"an optional ({castWord f c})"
+  | some (.errorUnion ..) | some (.errorSet _) => "an error"
+  | some (.ptr size ..) => if size == "slice" then "a slice" else if f.ptrTy t then "a pointer" else "a pointer of another kind"
+  | _ => "another type"
+
 /-- The value that an instruction reads a part of, for the instructions with a rule of `Air2Lean/SemCarried.lean`. -/
 def partOperand? : Op → Option Val
   | .structFieldVal a _ | .arrayElemVal a _ | .isNull a | .isNonNull a | .optPayload a | .isErr a | .isNonErr a
@@ -1285,7 +1301,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     if lanes && !itemCast f i.op ((match a with | .inst x => tyOfInst x | _ => none).getD 0) i.ty then
       throw s!"inst {i.id}: a `@bitCast` between an array and a vector through their logical bits"
     unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || lanes do
-      let t ← ptrVal a
+      let some t := ptrOf a | throw s!"inst {i.id}: a bitcast of {castWord f ((a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none)).getD 0)} to {castWord f i.ty}"
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
     if f.laneTy i.ty && i.op matches .elemPtr .. then return ← laneVal p n
