@@ -6058,7 +6058,7 @@ structure CertSpawn where
   groups : Array (String × String × Func × Array TyId) := #[]
   /-- The same for each function that an `Io.async` runs, with the result type of its future there. -/
   futures : Array (String × String × Func × Array TyId × TyId) := #[]
-  /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
+  /-- Why the certificate has no rule for the generated `dispatch`, if it has none. -/
   outside : Option String := none
 
 /-- One emitted program in the pieces that `emitWithNames` concatenates. `groups` are the
@@ -6333,10 +6333,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
       groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, f, fields, r) => (nm, futureCtorName (leanOf nm), f, fields, r)
-      outside :=
-        if globals.any (·.tls) && !futures.isEmpty then
-          some "a task of `Io.async` makes no `threadlocal` globals of its own"
-        else if !openTys.isEmpty then some "the program has an open interface"
+      outside := if globals.any (·.tls) && !futures.isEmpty then
+          some "the program has `threadlocal` globals and tasks of `Io.async`"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
