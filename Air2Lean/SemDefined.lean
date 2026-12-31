@@ -1,5 +1,6 @@
 import Air2Lean.SemArray
 import Air2Lean.SemConc
+import Air2Lean.SemView
 
 /-!
 # Defined results, in certificates
@@ -33,7 +34,7 @@ theorem map_run_ok {x : MemM α} {m : Zig.Mem} {f : α → α}
 theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f : α → α} (e : f <$> x = x) :
     Returns (fun r => f r = r) x := by
   intro n m
-  have h : Zig.CoN.bind (x n m) (fun r => .leaf (some (.ok (f r.1, r.2)))) = x n m := congrFun (congrFun e n) m
+  have h : Zig.CoN.bind (x n m) (fun r _ => .leaf (some (.ok (f r.1, r.2)))) = x n m := congrFun (congrFun e n) m
   revert h
   generalize x n m = y
   intro h
@@ -76,5 +77,37 @@ theorem index_ok {Q : α → Prop} {a : Array α} (h : ∀ x ∈ a, Q x) {i : Bi
   split at hr
   · cases hr; exact h _ (Array.getElem_mem _)
   · cases hr
+
+/-- The items that a caller read have what the dictionary gives for any bytes (`load_range`). -/
+theorem readSlice_range {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v, (e.decode bs).run = some (.ok v) → Q v) {al : Nat}
+    {s : Zig.Slice} {m m' : Zig.Mem} {a : Array α}
+    (hr : ((@Zig.readSlice α e al s).run m).run = some (.ok (a, m'))) : ∀ x ∈ a, Q x := by
+  have items : ∀ (bs : Array Zig.Byte) (m₁ : Zig.Mem),
+      (((Array.range s.len.toNat).mapM fun i => (liftM (e.decode (bs.extract (i * e.size) ((i + 1) * e.size))) :
+        MemM α)).run m₁).run = some (.ok (a, m')) → ∀ x ∈ a, Q x := fun bs m₁ hm x hx => by
+    obtain ⟨-, -, hd⟩ := mapM_range_ok _ _ _ _ _ hm
+    obtain ⟨j, hj, rfl⟩ := Array.getElem_of_mem hx
+    exact h _ _ (hd j hj)
+  unfold Zig.readSlice at hr
+  by_cases hL : s.len.toNat = 0
+  · rw [if_pos hL] at hr
+    cases hr
+    intro x hx
+    cases hx
+    contradiction
+  rw [if_neg hL] at hr
+  by_cases hz : e.size = 0
+  · rw [if_pos hz] at hr
+    simp only [StateT.run_bind, StateT.run_pure, pure_bind] at hr
+    exact items _ _ hr
+  rw [if_neg hz] at hr
+  simp only [StateT.run_bind] at hr
+  obtain ⟨⟨bs, m₁⟩, -, hm⟩ := Result.bind_ok hr
+  exact items _ _ hm
+
+/-- `readSlice_range` for the items of a view (`readAt`). -/
+theorem readAt_range {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v, (e.decode bs).run = some (.ok v) → Q v) {al : Nat}
+    {s : Zig.Slice} {m : Zig.Mem} {a : Array α} (hr : readAt m (@Zig.readSlice α e al s) = pure a) : ∀ x ∈ a, Q x :=
+  readSlice_range h (readAt_ok hr).choose_spec
 
 end Air2Lean.Sem

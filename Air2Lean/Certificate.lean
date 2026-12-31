@@ -781,6 +781,8 @@ structure ViewParam where
   sc : Scalar
   ptrAlign : Nat
   align : Nat
+  /-- The items are tagged unions that a read gives defined (`definedLoad`). -/
+  unions : Bool
 
 /-- The view parameters of `f`, or why a slice parameter cannot be one. -/
 def viewParams (f : Func) : Except String (Array ViewParam) := do
@@ -798,7 +800,7 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
     let some (_, ia) := Sem.layoutOf f item | throw "a slice item without a layout"
-    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia }
+    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, unions := definedLoad f item }
   pure out
 
 /-- An enum of the fragment (`scalar?`). -/
@@ -2122,6 +2124,18 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
       some s!"(fun v : {structName n} => {proof.getD "rfl"})"
   | _ => none
 
+/-- What `simp` proves `Value.noPtr` of an encoded value of `f` with, whose structs and tagged unions are among `tys`. -/
+def noPtrSetOf (f : Func) (tys : Array TyId) : String :=
+  let encs := tys.toList.filterMap fun (t : TyId) =>
+    match f.types[t]? with
+    | some (.struct n ..) => some s!"{structName n}.enc"
+    | some (.union n ..) => if noPtrTy f t then some s!"{unionName n}.enc_noPtr" else none
+    | _ => none
+  ", ".intercalate <| "Value.noPtr" :: (if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs) ++
+    if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]
+
+def noPtrSet (f : Func) : String := noPtrSetOf f (structTys f)
+
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
 with an undefined payload is its tag alone, which is no value of the AIR type. -/
@@ -2176,6 +2190,10 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
     alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
     (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _), h => by cases h")
+  if noPtrTy f t then
+    let inner := structsIn f (fields.map (·.2))
+    out := out ++ #[s!"theorem {x}.enc_noPtr (u : {x}) : ({x}.enc u).noPtr = true := by",
+      s!"  cases u <;> simp [{x}.enc, Value.ofList, {noPtrSetOf f inner}]"]
   let mut names := []
   for ((m, tv, unit, _, sc), k) in alts.zipIdx do
     names := names ++ [s!"{x}.enc_{k}", s!"{x}.dec_{k}"]
@@ -2422,7 +2440,8 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> {loadOp} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
       names := names ++ [s!"{air}_load{t}"]
       if definedLoad f t then
-        out := out.push s!"theorem {air}_loaded{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {dec} ({enc} r.1) = r.1 :=\n  load_range (Q := fun u : {x} => {dec} ({enc} u) = u)\n    (fun bs v hv => by obtain ⟨y, rfl⟩ := ((fun n : Nat => {storedTerm c f air d t "unionRange"}) 0 : ∀ (bs : Array Zig.Byte) (v : {x}), (({dict}).decode bs).run = some (.ok v) → ∃ y, {x}.ofSum y = v) bs v hv; exact {x}.dec_ofSum y) h"
+        out := out.push s!"theorem {air}_range{t} (bs : Array Zig.Byte) (v : {x}) (h : (({dict}).decode bs).run = some (.ok v)) : {dec} ({enc} v) = v := by\n  obtain ⟨y, rfl⟩ := ((fun n : Nat => {storedTerm c f air d t "unionRange"}) 0 : ∀ (bs : Array Zig.Byte) (v : {x}), (({dict}).decode bs).run = some (.ok v) → ∃ y, {x}.ofSum y = v) bs v h\n  exact {x}.dec_ofSum y"
+        out := out.push s!"theorem {air}_loaded{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {dec} ({enc} r.1) = r.1 :=\n  load_range (Q := fun u : {x} => {dec} ({enc} u) = u) {air}_range{t} h"
     if written.contains t then
       let (known, rule) := match test with
         | some (_, ok) => (s!" (hk : {ok} ({dec} w) = true)", s!"Stored.storeEncOn ({air}_stored{t} {fuel}) {encFor} ({air}_typedOn{t} {fuel}) p al h hk")
@@ -2619,10 +2638,11 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
   -- Not every generated union is an encoding (its payload can be undefined), and a loop's lemmas are over every state.
-  let looped := (loopCtx [] [] f.body).flatMap (fun (_, body, _, _) => (allInsts body).map (·.ty)) ++
-    (sh.loops.flatMap (·.2)).filterMap (tys[·.1]?) ++
+  -- A union that an iteration makes and uses is no part of the state.
+  let looped := (sh.loops.flatMap (·.2)).filterMap (tys[·.1]?) ++
+    sh.brT.filterMap (fun k => (sh.blockTys.find? (·.1 == k)).map (·.2)) ++
     if hasLoop then allocs.filterMap fun a => tys[a]?.bind (Sem.pointee? f) else #[]
-  if looped.any (hasUnion f) then throw "a loop over a tagged union"
+  if looped.any (hasUnion f) then throw "a tagged union in the state of a loop, or in its result"
   for (k, t) in selectorTys f do
     unless (scalar? f t).isSome do throw s!"inst {k}: a selector of a type outside the fragment"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
@@ -3333,6 +3353,25 @@ def ViewParam.reads (v : ViewParam) (s items : String) : String :=
 def ViewParam.read (v : ViewParam) (s : String) : String :=
   s!"(r{v.idx} : {v.reads s s!"a{v.idx}"})"
 
+/-- The hypothesis `ho<i>` that every item is defined. -/
+def ViewParam.defined (v : ViewParam) : String :=
+  s!"(ho{v.idx} : ∀ x ∈ a{v.idx}, {v.sc.decT (v.sc.enc "x")} = x)"
+
+/-- What a view function assumes of the items of the slice `s` beside their count: their read when it calls
+(`viewCalls`), which has `ViewParam.defined` as a consequence (`ViewParam.toDefined`), and otherwise that. -/
+def ViewParam.known (v : ViewParam) (viewCalls : Bool) (s : String) : String :=
+  if viewCalls then " " ++ v.read s else if v.unions then " " ++ v.defined else ""
+
+/-- The proof of `ViewParam.known`. -/
+def ViewParam.knownArg (v : ViewParam) (viewCalls : Bool) : String :=
+  if viewCalls then s!" r{v.idx}" else if v.unions then s!" ho{v.idx}" else ""
+
+/-- `ViewParam.defined` of the slices `views` from the hypothesis `read` that the caller read them, by `rule`. -/
+def definedItems (views : Array ViewParam) (air rule : String) (read : ViewParam → String) (items : ViewParam → String := (s!"a{·.idx}")) :
+    Array String :=
+  (views.filter (·.unions)).map fun v =>
+    s!"have ho{v.idx} : ∀ x ∈ {items v}, {v.sc.decT (v.sc.enc "x")} = x := {rule} {air}_range{v.item} {read v}"
+
 /-- Source and capture metadata of one extracted loop. Equality certificates and
 completeness motives use the same capture, cell and enclosing-exit context. -/
 structure LoopCertData where
@@ -3558,6 +3597,8 @@ def payloadSteps (f : Func) : Array DefinedStep := Id.run do
     | .optPayload _ => out := out.push (rule "optPayload_ok")
     | .errPayload _ => out := out.push (rule "unwrapPayload_ok_of")
     | _ => pure ()
+  for v in (viewParams f).toOption.getD #[] do
+    if v.unions then out := out.push ⟨.pure, [], s!"index_ok ho{v.idx}"⟩
   return out
 
 /-- The alternative of `closeAlts` at the step `s`: each case of the optionals and error unions of its result is a goal
@@ -4514,16 +4555,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let exitArg := if rm.viewCalls then callArg else ""
   let ctx := s!"⟨program, {air}, args, {oracle}, {rm.view}, slots⟩"
   -- The view items `a<i>` of every viewed parameter, and the slice `p<i>` with its size `h<i>` (and
-  -- its read `r<i>`) of those a loop captures (a loop's lemmas are stated for these names).
+  -- `ViewParam.known`) of those a loop captures (a loop's lemmas are stated for these names).
   let viewsOf (caps : Array (InstId × String)) := rm.views.filter fun v => caps.any (·.1 == v.arg)
-  let readArg (v : ViewParam) := if rm.viewCalls then s!"r{v.idx} " else ""
-  let readHyp (v : ViewParam) (s : String) := if rm.viewCalls then " " ++ v.read s else ""
+  let known (v : ViewParam) := v.known rm.viewCalls
   let binders (cvs : Array ViewParam) : String := String.join <|
     (rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) ") ++
     cvs.toList.map fun v =>
-      s!"(p{v.idx} : Zig.Slice) (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat){readHyp v s!"p{v.idx}"} "
+      s!"(p{v.idx} : Zig.Slice) (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat){known v s!"p{v.idx}"} "
   let argsOf (cvs : Array ViewParam) : String := String.join <|
-    (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"p{v.idx} hs{v.idx} {readArg v}"
+    (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"p{v.idx} hs{v.idx}{v.knownArg rm.viewCalls} "
   let tys := loopTypes f
   let blank := (sig f).ret
   let scalarOf := loopScalar f tys blank
@@ -4588,6 +4628,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt rm.simpOpt} only [*, {set}])"]
       else #[]) ++
       closeAlts f set rm.simpOpt air rm.conc.isSome rm.unionCalls
+  let items (cvs : Array ViewParam) : Array String :=
+    if rm.viewCalls then (definedItems cvs air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
     let n := info.inst.id
@@ -4627,7 +4669,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
       (let run := s!"{info.round ctx}.run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
-      s!"      {bodyRhs} := by"] ++ info.openState f (!inner.isEmpty) ++ #[
+      s!"      {bodyRhs} := by"] ++ info.openState f (!inner.isEmpty) ++ items cvs ++ #[
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
       s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
@@ -4696,9 +4738,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let useBinders := String.join <|
       rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) "
     let sizeHyps := String.join <|
-      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {sliceOf v}.len.toNat){readHyp v (sliceOf v)}"
+      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {sliceOf v}.len.toNat){known v (sliceOf v)}"
     let useViewArgs := String.join <|
-      (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"{sliceOf v} hs{v.idx} {readArg v}"
+      (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"{sliceOf v} hs{v.idx}{v.knownArg rm.viewCalls} "
     let useHyps := " ".intercalate
       ((caps.toList.map fun (k, _) => match viewOf k with
         | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {sliceOf v}))"
@@ -4732,7 +4774,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
   pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
-    #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
+    items rm.views ++ #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
 private structure CompleteMode where
@@ -5204,6 +5246,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   let air := e.air decl.source
   let inner := available.filterMap fun (helper, _, _) => if helper.source.name == decl.source.name then helper.loop else none
   if let some info := decl.loop then out := out ++ (info.openState decl.source (!inner.isEmpty)).map (indent 2)
+  let itemsOf (v : ViewParam) := ((decl.captured.find? (·.1.idx == v.idx)).map (s!"a{·.2}")).getD ""
+  out := out ++ (definedItems (decl.captured.map (·.1)) air "readAt_range" (s!"r{·.idx}") itemsOf).map (indent 4)
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else
@@ -5310,8 +5354,8 @@ structure ViewSig where
   views : Array ViewParam
   /-- Only the parameters. -/
   params : String
-  /-- With the items, their count `hs<i>` and, for a function that calls, their read `r<i>`
-  (`ViewParam.read`), which a callee's answer repeats. -/
+  /-- With the items, their count `hs<i>` and `ViewParam.known`: for a function that calls, their read `r<i>`, which a
+  callee's answer repeats. -/
   binders : String
   viewArgs : String
   /-- With the items and their read. -/
@@ -5337,8 +5381,8 @@ def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
     views
     params := ps " " (fun v => s!"(p{v.idx} : Zig.Slice)") own
     binders := ps " " (fun v => s!"{items v} (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat)" ++
-      if viewCalls then " " ++ v.read s!"p{v.idx}" else "") own
-    viewArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} hs{v.idx}" ++ if viewCalls then s!" r{v.idx}" else "") arg
+      v.known viewCalls s!"p{v.idx}") own
+    viewArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} hs{v.idx}" ++ v.knownArg viewCalls) arg
     readBinders := ps " " (fun v => s!"{items v} {v.read s!"p{v.idx}"}") own
     readArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} r{v.idx}") arg
     reads := " ".intercalate (views.toList.map fun v =>
@@ -5367,13 +5411,6 @@ def answersAs (le name run : String) : String :=
 def illTyped : Array String :=
   #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
 
-/-- What `simp` proves `Value.noPtr` of an encoded value of `f` with. -/
-def noPtrSet (f : Func) : String :=
-  let encs := (structTys f).toList.filterMap fun (t : TyId) =>
-    match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none
-  ", ".intercalate <| "Value.noPtr" :: (if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs) ++
-    if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]
-
 /-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
 structure ViewProof where
   /-- The items of each slice as a view (`Holds`), from the caller's read (`Zig.readSlice`), the
@@ -5397,7 +5434,7 @@ def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : 
     s!"  (fun size al h => by",
     s!"    simp only [{sourceSet}, Option.some.injEq, Prod.mk.injEq] at h",
     "    obtain ⟨rfl, rfl⟩ := h",
-    "    decide)"]
+    "    decide)"] ++ if calls.isEmpty then definedItems #[v] air "readSlice_range" hyp else #[]
   let roProof := s!"(by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, {sourceSet}, view_{d}, viewTy_{d},\n" ++
     "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some" ++
     (if !calls.isEmpty then ", List.any_cons, List.any_nil, Option.any_some])" else "])")
@@ -5465,7 +5502,8 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       { mem := false, views, view := viewTerm, viewCalls, unionCalls := definedOf f }
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
   else
-    out := out ++ stmt ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) (calls := definedOf f) ++ #[""]
+    let items := if viewCalls then (definedItems views air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
+    out := out ++ stmt ++ items ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) (calls := definedOf f) ++ #[""]
   let pf ← viewProof f air d calleeLemmas calls
   unless viewCalls do
     out := out ++ #[
