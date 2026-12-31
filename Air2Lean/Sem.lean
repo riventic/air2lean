@@ -2250,8 +2250,8 @@ where
 exact, with group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless
 the quotient is exact. A division or remainder that the build computes in several ways has a value
 only where they agree (`floatSeveral`). No operation checks its divisor: a zero divisor gives an
-infinity or a NaN. Each is the meaning of the instruction alone: `@divExact` with safety is a
-`div_trunc` under a check (`exactDivChecked`), which this states as native code runs it. -/
+infinity or a NaN. `divExactSafe`, the `div_trunc` of a `@divExact` with safety (`markExactDivs`), is illegal
+behaviour for an inexact quotient too, but for a NaN one, on which Sema's check after it panics. -/
 def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
   match op with
@@ -2261,6 +2261,9 @@ def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
   | .divExact =>
     if floatSeveral f .div fmt then Zig.Float.divExactRoutes Zig.Float.divExactChk (floatQuot f) a b
     else Zig.Float.divExactChk a b (floatQuot f a b)
+  | .divExactSafe =>
+    if floatSeveral f .div fmt then Zig.Float.divExactRoutes Zig.Float.divExactTrunc (floatQuot f) a b
+    else Zig.Float.divExactTrunc a b (floatQuot f a b)
   | .rem =>
     if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
     else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
@@ -2416,6 +2419,8 @@ def divFn (op : DivOp) (s : Bool) {w : Nat} (a b : BitVec w) : Result (BitVec w)
   | .rem => Zig.rem s a b
   | .mod => Zig.mod s a b
   | .divCeil => Zig.divCeil s a b
+  -- Of floats only (`markExactDivs`).
+  | .divExactSafe => stuck
 
 def bitFn (op : BitOp) {w : Nat} (a b : BitVec w) : BitVec w :=
   match op with
@@ -6865,25 +6870,6 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.floatExpr _) => some "an expression of a flagged float region in memory: it has no bytes (not staged)"
   | _ => some "`void` in memory (not staged)"
 
-/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
-on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
-of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
-quotient of every other inexact division, which the language makes illegal behaviour
-(langref §`@divExact`). The instruction alone (`floatDivFn`) cannot say so, and the generated
-code does (`Zig.Float.divExactTrunc`, through the translator's `exactFloatDivs`), so such a
-function is outside the conformance run. Read from the AIR itself, not from the translator. -/
-def exactDivChecked (f : Func) (r : InstId) : Bool :=
-  let insts := f.allInsts
-  let opOf (v : Val) : Option Op := match v with
-    | .inst k => (insts.find? (·.id == k)).map (·.op)
-    | _ => none
-  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
-    match opOf c.ok with
-    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
-      | some (.floatRound .floor (.inst r'')) => r'' == r
-      | _ => false)
-    | _ => false
-
 /-- Why a field of an `extern` or `packed` union has no dictionary (`rawField?`): a field type without one,
 or a profile without memory dictionaries (`hasDicts`). -/
 def rawFieldReason : String :=
@@ -6975,9 +6961,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t) ||
         plainEqTy f (f.types.size + 1) t))))
       "comparisons of slices, and of optionals with a payload that is a float, a packed value or a C pointer (stage 4)"
-  | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
-      ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
-        "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
+  | .div .divExactSafe _ _ => if isFloat (lane i.ty) then [] else
+      ["the quotient of a float `@divExact` whose type is no float (no such translation)"]
   | .neg _ => if isFloat i.ty then [] else ["integer negation, which Sema writes as `0 - x` (no meaning)"]
   | .abs a => if isFloat i.ty then [] else intLanes a "`@abs` of a value that is no integer"
   | .shift _ a b => intLanes a "a shift of a value that is no integer" ++

@@ -2010,14 +2010,26 @@ def mulAdd (t : TyId) : Func :=
 
 /-- `@divExact(a, b)` on `f64` with safety: `r = div_trunc(a, b)` under Sema's
 `exactDivisionRemainder` check of `r == @floor(r)` (`rnd`: another rounding, which is not that
-check). -/
+check), as `Normalize` reads it (`markExactDivs`). -/
 def divExactSafe (rnd : FloatRoundOp := .floor) : Func :=
-  fn #[tF64, tF64] #[⟨2, tF64, .div .divTrunc (.inst 0) (.inst 1)⟩,
+  let f := fn #[tF64, tF64] #[⟨2, tF64, .div .divTrunc (.inst 0) (.inst 1)⟩,
     ⟨3, tF64, .floatRound rnd (.inst 2)⟩, ⟨4, tBool, .cmp .eq (.inst 2) (.inst 3)⟩,
     ⟨5, tVoid, .block #[⟨6, tNoret, .condBr (.inst 4) #[⟨7, tNoret, .br 5 .void⟩]
       #[⟨8, tNoret, .call (.func (fullPanic "exactDivisionRemainder") true none) #[]⟩,
         ⟨9, tNoret, .unreach⟩]⟩]⟩,
     ret 10 (.inst 2)]
+  { f with body := markExactDivs f.body }
+
+/-- `divExactSafe` on `@Vector(2, f64)`: the check is of the `@reduce(.And, …)` of the lanes' comparison. -/
+def vecDivExactSafe : Func :=
+  let f := fn #[tV2F64, tV2F64] #[⟨2, tV2F64, .div .divTrunc (.inst 0) (.inst 1)⟩,
+    ⟨3, tV2F64, .floatRound .floor (.inst 2)⟩, ⟨4, tV2B, .cmp .eq (.inst 2) (.inst 3)⟩,
+    ⟨11, tBool, .reduce .and (.inst 4)⟩,
+    ⟨5, tVoid, .block #[⟨6, tNoret, .condBr (.inst 11) #[⟨7, tNoret, .br 5 .void⟩]
+      #[⟨8, tNoret, .call (.func (fullPanic "exactDivisionRemainder") true none) #[]⟩,
+        ⟨9, tNoret, .unreach⟩]⟩]⟩,
+    ret 10 (.inst 2)]
+  { f with body := markExactDivs f.body }
 
 def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
 
@@ -2043,13 +2055,14 @@ def floatDivChecks : List Check := [
   good "float.div.exact" (fdiv .divExact) [d 0x4018000000000000, d3] d2,
   bad "float.div.exact.inexact" (fdiv .divExact) [d3, d2] .illegal,
   bad "float.div.exact.by.zero" (fdiv .divExact) [d1, d 0] .illegal,
-  -- With safety, as native code runs it: the truncated quotient, Sema's panic for a NaN one. The
-  -- language's illegal inexact quotient is the generated code's, so the function is outside.
+  -- With safety: an inexact quotient is illegal behaviour, and Sema's check panics for a NaN one.
   good "float.div.exact.checked" divExactSafe [d 0x4018000000000000, d3] d2,
-  good "float.div.exact.checked.inexact" divExactSafe [d3, d2] d1,
+  bad "float.div.exact.checked.inexact" divExactSafe [d3, d2] .illegal,
+  bad "float.div.exact.checked.by.zero" divExactSafe [d1, d 0] .illegal,
   bad "float.div.exact.checked.nan" divExactSafe [d 0, d 0] .panic,
-  coverage "float.div.exact.checked.outside" divExactSafe 2 true,
+  coverage "float.div.exact.checked.inside" divExactSafe 2 false,
   -- A check that compares with another rounding is not `@divExact`'s: `@divTrunc`.
+  good "float.div.trunc.ceil.check.inexact" (divExactSafe .ceil) [d3, d2] d1,
   coverage "float.div.trunc.ceil.check" (divExactSafe .ceil) 2 false,
   coverage "float.div.trunc.inside" (fdiv .divTrunc) 2 false,
   -- `@rem` takes the dividend's sign, `@mod` the divisor's.
@@ -2890,6 +2903,9 @@ def floatVecChecks : List Check := [
   good "vec.float.muladd" (mulAdd tV2F64) [vD [d1, d 0x3FF0000000400000], vD [d2, d 0x3FF0000000400000],
     vD [d1, d 0xBFF0000000800000]] (vD [d3, d 0x3C30000000000000]),
   good "vec.float.cmp" (bin tV2F32 tV2B (.cmp .lt)) [vS32 [s1, sNaN], vS32 [s2, s1]] (vB [true, false]),
+  good "vec.float.div.exact.checked" vecDivExactSafe [vD [d 0x4018000000000000, d2], vD [d3, d2]] (vD [d2, d1]),
+  bad "vec.float.div.exact.checked.inexact" vecDivExactSafe [vD [d 0x4018000000000000, d3], vD [d3, d2]] .illegal,
+  bad "vec.float.div.exact.checked.nan" vecDivExactSafe [vD [d1, d 0], vD [d1, d 0]] .panic,
   good "vec.float.conv" (un tV2F32 tV2F64 .floatConv) [vS32 [s1, 0x3FC00000]] (vD [d1, dHalf3]),
   good "vec.float.of.int" (un tV2I8 tV2F64 .floatFromInt) [vI8 [2, -1]] (vD [d2, d 0xBFF0000000000000]),
   good "vec.float.to.int" (un tV2F64 tV2I8 (.intFromFloat true)) [vD [d3, d 0xC004000000000000]] (vI8 [3, -2]),

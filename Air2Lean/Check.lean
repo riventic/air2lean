@@ -1069,52 +1069,6 @@ def sentinelCheckedSlices (insts : Array Inst) : Array InstId :=
     | some (.cmp .eq a b) => #[itemOf a, itemOf b].filterMap id
     | _ => #[]
 
-/-- What the condition of an `exactDivisionRemainder` safety check compares
-(`Sema.zirDivExact`). -/
-inductive ExactDivisionCheck where
-  /-- `r == floor(r)` of the `div_trunc` `r`: a float `@divExact`. Only a `floor` of a float
-  reaches this shape, so `r` is a float division. -/
-  | float (quotient : InstId)
-  /-- Any other `cmp_eq`, of `a` with something. An integer `@divExact` compares its `rem` with
-  zero, and its check is all there is to it. -/
-  | compare (a : Val)
-  /-- Not a comparison for equality. -/
-  | unknown
-
-/-- The `exactDivisionRemainder` safety checks of a function (`Inst.safetyCheck?`), each as
-its handler call and what its condition compares: `ok = cmp_eq(…)`, for a vector the
-`reduce(And)` of a `cmp_vector` `eq`. -/
-def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionCheck) :=
-  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
-  let opOf (v : Val) : Option Op := match v with
-    | .inst id => byId[id]?.map (·.op)
-    | _ => none
-  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
-    | some (.floatRound .floor (.inst r')) => r' == r
-    | _ => false
-  -- A flagged comparison too: the program is then rejected for its strict operands (`FastMath`).
-  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
-    | some (.cmp .eq a f) => match a, opOf a with
-      -- The truncated quotient compared with its own floor.
-      | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
-      | _, _ => .compare a
-    | _ => .unknown
-  (safetyChecks "exactDivisionRemainder" insts).map fun check =>
-    (check.call, kind <| match opOf check.ok with
-      | some (.reduce .and v) => v
-      | _ => check.ok)
-
-/-- The `div_trunc`s that lower a float `@divExact` with safety on (`exactDivisionChecks`).
-Their check only catches a NaN quotient, so the emitter lowers each with
-`Zig.Float.divExactTrunc`, which makes every other inexact quotient `.illegal`
-(`docs/illegal-behavior.md`). The checker rejects a call of the handler that is not a check
-of a known kind (`CheckCtx.checkExactDivisionCall`), so no float `@divExact` is translated
-without it. -/
-def exactFloatDivs (insts : Array Inst) : Array InstId :=
-  (exactDivisionChecks insts).filterMap fun
-    | (_, .float r) => some r
-    | _ => none
-
 structure CheckCtx where
   fnName : String
   types : Array Ty

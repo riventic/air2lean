@@ -724,9 +724,10 @@ inductive ArithOp where
   | add | sub | mul
   deriving Repr, Inhabited, BEq
 
-/-- `divCeil` is `@divCeil` (Zig 0.17.1's `div_ceil`). -/
+/-- `divCeil` is `@divCeil` (Zig 0.17.1's `div_ceil`). `divExactSafe` is no AIR tag: the `div_trunc` of a float
+`@divExact` with safety on, which `Normalize` finds by its check (`markExactDivs`). -/
 inductive DivOp where
-  | divTrunc | divFloor | divExact | rem | mod | divCeil
+  | divTrunc | divFloor | divExact | rem | mod | divCeil | divExactSafe
   deriving Repr, Inhabited, BEq
 
 inductive BitOp where
