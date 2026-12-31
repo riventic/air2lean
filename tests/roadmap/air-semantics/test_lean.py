@@ -65,7 +65,8 @@ their panic handler calls back into the program with an argument, which no compi
     one check: over a program with models, and over one with an open interface, whose concurrent functions are
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
 (u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`);
-    compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`).
+    compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`); constants/constants.zig
+    and slices.zig: constants with pointers and slices in them as operands (`CONSTANT_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
@@ -1157,7 +1158,7 @@ CAST_MUTANTS = {
 
 
 def check_packed(binary, tmp, excluded, mutants):
-    """The sources of `mutants`, about packed structs: at every version, byte order and pointer width of its fixtures
+    """The sources of `mutants`: at every version, byte order and pointer width of its fixtures
     each function but the `excluded` ones (source -> name -> reason) has a certificate, and all check; the
     `mutants` (per source) of Zig 0.17.1 for x86_64 are rejected."""
     for source in mutants:
@@ -1203,6 +1204,20 @@ COMPARE_MUTANTS = {
 def check_compares(binary, tmp):
     """`==` and `!=` of packed structs, and a `switch` on one."""
     check_packed(binary, tmp, COMPARE_EXCLUDED, COMPARE_MUTANTS)
+
+
+# The functions of constants/ without a certificate, and why: a word of the reason.
+CONSTANT_EXCLUDED = {'constants': {'storeDeclared': 'an error of a declared set'}, 'slices': {'partly': 'an error constant'}}
+# Mutants as in `CAST_MUTANTS`.
+CONSTANT_MUTANTS = {
+    'constants': {},
+    'slices': {},
+}
+
+
+def check_constants(binary, tmp):
+    """Constants with pointers and slices in them, at every position of an operand."""
+    check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
 
 
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
@@ -1556,7 +1571,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_compares, check_parts)])
+                     check_places, check_registry, check_casts, check_compares, check_constants, check_parts)])
     print('AIR semantics Lean checks passed')
 
 

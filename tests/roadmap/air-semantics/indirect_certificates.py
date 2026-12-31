@@ -96,12 +96,6 @@ CONVERSION_MUTANTS = {
 INTERFACES = test_lean.ROOT / 'tests/roadmap/interfaces'
 # part -> its registry.
 OPEN_PARTS = {'raw': 'registry-alloc.json', 'rnd': 'registry-random.json'}
-BYTES = r'calls `mem\.sliceAsBytes__\w+`'
-RESIZE = r'calls `mem\.Allocator\.resize__\w+`'
-# The functions without a certificate at the versions that have any: start of the name -> the reason.
-OPEN_OLD = {'raw': {'mem.sliceAsBytes__': 'an operand outside the fragment: a slice constant',
-                    'mem.Allocator.free__': BYTES, 'mem.Allocator.resize__': BYTES, 'raw.refit': RESIZE}}
-OPEN_EXCLUDED = {'0.14.1': OPEN_OLD, '0.15.2': OPEN_OLD}
 MOVE = 'let i9 ← (Zig.callC (Zig.extCall (Ext.call2 i7 i8 p1 mem_Alignment.«4» p2 i3)))'
 FIT = 'Ext.call1 i7 i8 p1 mem_Alignment.«4» p2 i3'
 GIVE = 'let _i8 ← (Zig.callC (Zig.extCall (Ext.call3 i6 i7 p1 mem_Alignment.«4» i2)))'
@@ -146,7 +140,7 @@ def check_conversions(binary, tmp):
 
 
 def check_open(binary, tmp):
-    """Every function of `OPEN_PARTS` but `OPEN_EXCLUDED` certifies for every environment; the last version checks."""
+    """Every function of `OPEN_PARTS` certifies for every environment; the last version checks."""
     checked = {}
     for part, registry in OPEN_PARTS.items():
         for air in sorted(INTERFACES.glob(f'air/*/{part}')):
@@ -157,10 +151,7 @@ def check_open(binary, tmp):
                                                      '--model-registry', str(INTERFACES / registry))
             text = cert.read_text()
             assert 'variable [Open.Ext]' in text, air
-            excluded = OPEN_EXCLUDED.get(version, {}).get(part, {})
-            for name, reason in excluded.items():
-                assert re.search(rf'^\* `{re.escape(name)}\w*`: .*{reason}', text, re.M), (air, name, reason)
-            assert len(certified) + len(excluded) == len(list(air.glob('*.json'))), (air, certified)
+            assert len(certified) == len(list(air.glob('*.json'))), (air, certified)
             print(f'open interfaces {version} {part}: {len(certified)} functions have a certificate')
         test_lean.check_module(gen, cert, here)
         checked[part] = gen, cert, here
