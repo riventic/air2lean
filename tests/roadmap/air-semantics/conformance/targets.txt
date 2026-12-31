@@ -532,7 +532,9 @@ extern-abi/air-fnptr/0.17.1/x86_64-linux:fnptr.other_case
 extern-abi/air-fnptr/0.17.1/x86_64-linux:fnptr.pick_case
 extern-abi/air-fnptr/0.17.1/x86_64-linux:fnptr.same_case
 extern-abi/air-fnptr/0.17.1/x86_64-linux:fnptr.text_case
+extern-abi/air-order/0.17.1:order.count_case
 extern-abi/air-order/0.17.1:order.find_case
+extern-abi/air-order/0.17.1:order.sort_case
 extern-abi/air/0.17.1:abi.cmp_case
 extern-abi/air/0.17.1:abi.last_case
 extern-abi/air/0.17.1:abi.rfind_case
