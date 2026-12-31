@@ -69,7 +69,7 @@ pub fn row(next: *const u32) Row {
     return .{ .name = next, .next = &table[1], .result = &other };
 }
 
-/// Not certified: a store of an error of a declared set.
+/// The union of a declared set.
 pub fn storeDeclared(p: *E!*const u32) void {
     p.* = &table[2];
 }
