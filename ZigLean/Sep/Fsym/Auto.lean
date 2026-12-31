@@ -1100,8 +1100,9 @@ structure RunCaches where
   arithTerms : IO.Ref (PersistentHashMap Expr ArithTerms)
   /-- The questions that `omega` did not prove (`omegaRaw`): the transparency, the statement and the
   propositions of the facts in their order. The answer depends on nothing else, so no restore of the
-  walk drops it (`saveArith`). -/
-  omegaFail : IO.Ref (Std.HashSet (TransparencyMode × Expr × Array Expr))
+  walk drops it (`saveArith`). A persistent set, as `omegaTerms`: an insertion into a hash set would copy
+  all of it. -/
+  omegaFail : IO.Ref (PersistentHashSet (TransparencyMode × Expr × Array Expr))
   rewrites : IO.Ref (PersistentHashMap (Array (FVarId × Expr)) SimpTheorems)
   /-- The joins in progress, the innermost last (`joinWalk`), and the number of the next one. -/
   joins : IO.Ref (Array JoinFrame)

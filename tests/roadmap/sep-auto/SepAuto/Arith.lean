@@ -402,7 +402,8 @@ run_meta budget_within_limit
 /-- **A failed question is searched once per run** (`RunCaches.omegaFail`, ledger
 #refuted-target-case-search): `omega` splits on the ten case facts before it gives up, and the same
 question of the same facts, after a restore of the walk's arithmetic too, costs almost nothing.
-Another fact makes another question, which is searched and proved; another run searches again. -/
+Another fact makes another question, which is searched and proved; another run searches again. A failure
+under a limit, of heartbeats or of the recursion depth, is not kept: with room the same question is proved. -/
 def failed_question_once : MetaM Unit := do
   let nat := mkConst ``Nat
   let decls := (Array.range 10).map fun i => (Name.mkSimple s!"x{i}", nat)
@@ -434,6 +435,18 @@ def failed_question_once : MetaM Unit := do
       run do
         let (_, cost) ← ask hs
         unless 2 * cost > (← first.get) do throwError "failed_question_once: a failure outlived its run"
+      -- a provable question that a limit stops is asked again (one run for each limit)
+      run do
+        let r ← withBudget 1 do
+          IO.addHeartbeats 2000
+          omegaRaw #[small] ty
+        if r.isSome then throwError "failed_question_once: a proof past the budget"
+        unless (← ask #[small]).1 do throwError "failed_question_once: a failure past the budget was kept"
+      run do
+        let r ← withTheReader Core.Context (fun c => { c with currRecDepth := 19998, maxRecDepth := 20000 }) do
+          omegaRaw #[small] ty
+        if r.isSome then throwError "failed_question_once: a proof past the recursion depth"
+        unless (← ask #[small]).1 do throwError "failed_question_once: a failure past the recursion depth was kept"
       -- a fact whose proof has an undeclared unknown is refused, and the same fact with a good proof is not
       run do
         let lt ← inferType small
