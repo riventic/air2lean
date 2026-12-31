@@ -45,7 +45,7 @@ def mixed (s k : Nat) : BitVec 64 :=
   if x % 3 == 0 then 0 else .ofNat 64 (x >>> (x % 16))
 
 /-- Sequences of words: none, ones that change only the last bits, ones that give the float below 3 or 7 (`f64`) and
-below 1 or 3 (`f32`), and some that change more. No call reads as many as 512. -/
+below 1 or 3 (`f32`), and some that change more. `compare` requires that no call reads more words. -/
 def oracles : List (Array (BitVec 64)) :=
   [#[], .replicate 512 1, .replicate 512 2, .replicate 512 0x000FFFFFFFFFFFFF, .replicate 512 0x0007FFFFFFFFFFFF,
     .replicate 512 0x00FFFFFF, .replicate 512 0x007FFFFF] ++ (List.range 13).map fun s => ((List.range 512).map (mixed s)).toArray
@@ -72,8 +72,9 @@ def compare (dir : System.FilePath) (mem0 : Array (BitVec 64) → Zig.Mem) {α :
   let _ : Sem.Models s.prog := ⟨fun _ _ => StateT.lift Sem.stuck⟩
   let mut bad := 0
   let mut kinds : List String := []
-  -- The functions, and those whose result some words change.
+  -- The functions, those with a value on some row, and those whose result some words change.
   let mut seen : List String := []
+  let mut valued : List String := []
   let mut changed : List String := []
   let some (.ok (_, _)) := (start.run (mem0 #[])).run | throw (IO.userError "no start memory")
   let count := match (start.run (mem0 #[])).run with | some (.ok (a, _)) => (rows a).length | _ => 0
@@ -84,12 +85,13 @@ def compare (dir : System.FilePath) (mem0 : Array (BitVec 64) → Zig.Mem) {α :
       let some r := (rows a)[k]? | throw (IO.userError "no row")
       let got := ((Sem.run s.prog r.fn r.args).run m).run
       let ok : Bool := match got, (r.gen.run m).run with
-        | some (.ok (v, m₁)), some (.ok (w, m₂)) => v == w && decide (view m₁ = view m₂)
+        | some (.ok (v, m₁)), some (.ok (w, m₂)) => v == w && decide (view m₁ = view m₂) && m₁.arbitraryNext ≤ 512
         | some (.error e), some (.error e') => reprStr e == reprStr e'
         | _, _ => false
       kinds := (match got with | none => "stuck" | some (.ok _) => "value" | some (.error _) => "error") :: kinds
       unless seen.contains r.fn do seen := r.fn :: seen
       if let some (.ok (v, _)) := got then
+        unless valued.contains r.fn do valued := r.fn :: valued
         if words.isEmpty then strict := some v
         else if strict.any (· != v) && !changed.contains r.fn then changed := r.fn :: changed
       unless ok do
@@ -98,6 +100,7 @@ def compare (dir : System.FilePath) (mem0 : Array (BitVec 64) → Zig.Mem) {α :
   IO.println s!"{dir}: {seen.length} functions, {kinds.length} calls: {kinds.count "value"} values, \
     {kinds.count "error"} errors, {kinds.count "stuck"} stuck"
   for f in seen do
+    unless valued.contains f do IO.eprintln s!"{f}: no row has a value"; bad := bad + 1
     if changed.contains f == fixed.contains f then
       IO.eprintln s!"{f}: words change a result: {changed.contains f}"; bad := bad + 1
   unless bad == 0 do throw (IO.userError s!"{bad} differences")
