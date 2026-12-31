@@ -54,16 +54,16 @@ where
           return ← go ((← vals.mapM fun c => return (some c, ← whnfR (e.replaceFVar v c))).toList ++ todo) out
     Retry.openConn taken e #[] #[] #[] fun facts atoms vars => go todo (out.push { ans?, facts := facts.flatMap conjuncts, atoms, vars })
 
-/-- What an iteration that goes round again does: the values that it changes with the new ones, the count and the terms
-that it keeps. -/
+/-- What an iteration that goes round again does: the values that it changes with the new ones, and the terms that it
+keeps. -/
 structure Again where
   changed : Array (Expr × Expr)
-  count : Expr
   kept : Array Expr
 
 /-- The case `c` as the one that goes round again: the precondition's `atoms` and the premises `hyps` hold again of
-other values of the variables `vs`. `none`: they do not, or of the same values. It throws if no count goes down. -/
-def again? (vs hyps atoms : Array Expr) (c : Case) : MetaM (Option Again) := do
+other values of the variables `vs`. `none`: they do not, or of the same values. The count is `none` if the case says of
+none that it goes down by one (the case that ends the wait may be such a one). -/
+def again? (vs hyps atoms : Array Expr) (c : Case) : MetaM (Option (Again × Option Expr)) := do
   let ms ← vs.mapM fun v => do mkFreshExprMVar (← inferType v)
   let over (e : Expr) : Expr := e.replaceFVars vs ms
   let holds (es : Array Expr) (e : Expr) : MetaM Bool := es.anyM fun e' => do
@@ -90,8 +90,7 @@ def again? (vs hyps atoms : Array Expr) (c : Case) : MetaM (Option Again) := do
         unless kept.contains a do kept := kept.push a
       else if b.nat?.isNone && (← isDefEq (← inferType a) (mkConst ``Nat)) then
         if ← withReducible (isDefEq b (mkNatAdd (after a) (mkNatLit 1))) then count? := some a
-  let some count := count? | throwError "a rule that says of no count that it goes down by one"
-  return some { changed, count, kept }
+  return some ({ changed, kept }, count?)
 
 /-- The definitions of the loop `body` with the exit test `again` by the rule `rule` of the question, checked; `none`: the rule
 does not say of an answer that the question can be asked again. -/
@@ -131,7 +130,10 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   cases names v (← norm (.app Q v)) fun cs => do
   let found ← cs.filterMapM fun c => return (← again? vs hyps atoms c).map (·, c)
   if found.isEmpty then return none
-  let #[(go, goCase)] := found | throwError "a rule `{rule}` with more than one case in which the question is asked again"
+  let counted := found.filterMap fun ((go, count?), c) => count?.map (go, ·, c)
+  if counted.isEmpty then throwError "the rule `{rule}` says of no count that it goes down by one"
+  let #[(go, count, goCase)] := counted
+    | throwError "a rule `{rule}` with more than one case in which the question is asked again"
   let #[out] := cs.filter fun c => c.facts != goCase.facts || c.atoms != goCase.atoms
     | throwError "a rule `{rule}` without one case that ends the wait"
   -- The loop: one question in each iteration, and nothing else.
@@ -165,7 +167,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let facts ← (hyps.mapM text : MetaM (Array String))
   let keeps ← (go.kept.zip us).mapM fun (e, u) => return s!"{← text e} = {← text u}"
   let inv := (← ex changed "  ") ++ " ⋆\n    ".intercalate
-    (conj (#[s!"n = {← text go.count}"] ++ facts ++ keeps ++ still "s") "  " ++ (← atoms.mapM text)).toList
+    (conj (#[s!"n = {← text count}"] ++ facts ++ keeps ++ still "s") "  " ++ (← atoms.mapM text)).toList
   -- The exits: the rule's other case.
   let mut arms : Array String := #[]
   for r in exits do
@@ -175,7 +177,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
     let some q := r.call? | unreachable!
     let isZero (φ : Expr) : MetaM Bool := do
       let some (_, a, b) := φ.eq? | return false
-      return a == go.count && b.nat? == some 0
+      return a == count && b.nat? == some 0
     let facts := (← out.facts.filterM fun φ => return !(← isZero φ)).map atEntry
     let atoms := out.atoms.map atEntry
     let used (y : Expr) : Bool := (facts ++ atoms).any (·.containsFVar y.fvarId!)
@@ -215,7 +217,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
     let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
     throwError "an iteration by the rule `{rule}` leaves `{part "goal" "text"}` ({part "origin" "reason"})"
   return some { family := "wait", text := defs, imports := #[], pruned := #[]
-                credits := Json.mkObj [("count", Json.str (← text go.count))] }
+                credits := Json.mkObj [("count", Json.str (← text count))] }
 
 end Wait
 
