@@ -165,10 +165,11 @@ theorem shared_mono {α : Type} {x y : MemM α} (h : x ⊑ y) : (ConcM.shared x 
   MonoBind.bind_mono_right fun _ => ConcM.monotone_liftMem (fun x : MemM α => x) monotone_id _ _ h
 
 /-- `G` answers the names outside `conc` with `H`: a registry model after a stop, any other function
-without one. An open type's name it answers as the environment. -/
+without one. An open type's name it answers as the environment, or with more: `openCall` is stuck at a result that is
+no value of its type, and the generated code goes on. -/
 def Lifts (p : Prog) [Environment Tgt p] (conc : List String) (G : Oracle (ConcM Tgt)) (H : Oracle) : Prop :=
   ∀ name args, (p.isModel name = true → G name args = ConcM.shared (H name args)) ∧
-    (p.isOpen name = true → G name args = openCall Tgt p name args) ∧
+    (p.isOpen name = true → openCall Tgt p name args ⊑ G name args) ∧
     (p.isModel name = false → p.isOpen name = false → name ∉ conc → G name args = ConcM.liftMem (H name args))
 
 variable (Tgt) in
@@ -193,33 +194,44 @@ section
 omit [SpawnTargets Tgt]
 variable {p : Prog} [Environment Tgt p] {H : Oracle} {name : String} {args : List Value}
 
+/-- The answer `x` for the name `name` is that of `others`, or for an open type's name above it. -/
+def Answers (Tgt : Type) (p : Prog) [Environment Tgt p] (H : Oracle) (name : String) (args : List Value)
+    (x : ConcM Tgt Value) : Prop :=
+  x = others Tgt p H name args ∨ p.isOpen name = true ∧ openCall Tgt p name args ⊑ x
+
 theorem Lifts.of_others {conc : List String} {G : Oracle (ConcM Tgt)} (hc : Found p conc)
-    (hm : ∀ name args, name ∉ conc → G name args = others Tgt p H name args) : Lifts p conc G H := fun name args => by
+    (hm : ∀ name args, name ∉ conc → Answers Tgt p H name args (G name args)) : Lifts p conc G H := fun name args => by
   refine ⟨fun h => ?_, fun h => ?_, fun h ho hn => ?_⟩
-  · rw [hm name args fun hn => ?_, others, ite_eq_left h]
-    have ⟨_, hl⟩ := hc.lookup name hn
-    exact Bool.false_ne_true ((isModel_of_lookup hl).symm.trans h)
-  · rw [hm name args fun hn => ?_, others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_isOpen h)), ite_eq_left h]
-    have ⟨_, hl⟩ := hc.lookup name hn
-    exact Bool.false_ne_true ((isOpen_of_lookup hl).symm.trans h)
-  · rw [hm name args hn, others, ite_eq_right (Bool.eq_false_iff.mp h), ite_eq_right (Bool.eq_false_iff.mp ho)]
+  · have hn : name ∉ conc := fun hn =>
+      have ⟨_, hl⟩ := hc.lookup name hn
+      Bool.false_ne_true ((isModel_of_lookup hl).symm.trans h)
+    rcases hm name args hn with he | ⟨ho, _⟩
+    · rw [he, others, ite_eq_left h]
+    · exact (Bool.false_ne_true ((isModel_of_isOpen ho).symm.trans h)).elim
+  · have hn : name ∉ conc := fun hn =>
+      have ⟨_, hl⟩ := hc.lookup name hn
+      Bool.false_ne_true ((isOpen_of_lookup hl).symm.trans h)
+    rcases hm name args hn with he | ⟨_, hx⟩
+    · rw [he, others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_isOpen h)), ite_eq_left h]
+    · exact hx
+  · rcases hm name args hn with he | ⟨h', _⟩
+    · rw [he, others, ite_eq_right (Bool.eq_false_iff.mp h), ite_eq_right (Bool.eq_false_iff.mp ho)]
+    · exact (Bool.false_ne_true (ho.symm.trans h')).elim
 
 /-- `Lifts` for the oracle of a certificate (`answer`), a proof for each of its names. -/
 theorem Lifts.of_answers {conc : List String} {other : Oracle (ConcM Tgt)} {arms : List (String × (List Value → ConcM Tgt Value))}
-    (hc : Found p conc) (ha : Arms (fun name x => name ∉ conc → ∀ args, x args = others Tgt p H name args) arms)
+    (hc : Found p conc) (ha : Arms (fun name x => name ∉ conc → ∀ args, Answers Tgt p H name args (x args)) arms)
     (ho : ∀ name args, other name args = others Tgt p H name args) : Lifts p conc (answer other arms) H :=
-  .of_others hc fun name args hn => answer_of (P := fun name x => name ∉ conc → ∀ args, x args = others Tgt p H name args)
-    name (fun _ => ho name) ha hn args
+  .of_others hc fun name args hn => answer_of (P := fun name x => name ∉ conc → ∀ args, Answers Tgt p H name args (x args))
+    name (fun _ args => .inl (ho name args)) ha hn args
 
-theorem others_of_lookup {f : Func} (h : p.lookup name = some f) : ConcM.liftMem (H name args) = others Tgt p H name args := by
+theorem others_of_lookup {f : Func} (h : p.lookup name = some f) : Answers Tgt p H name args (ConcM.liftMem (H name args)) := by
+  refine .inl ?_
   rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_lookup h)), ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_lookup h))]
 
 theorem others_of_isModel {x : MemM Value} (h : p.isModel name = true) (hx : x = H name args) :
     ConcM.shared x = others Tgt p H name args := by
   rw [others, ite_eq_left h, hx]
-
-theorem others_of_isOpen (h : p.isOpen name = true) : openCall Tgt p name args = others Tgt p H name args := by
-  rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_isOpen h)), ite_eq_left h]
 
 /-- Without an open type. -/
 theorem others_of_empty (ho : p.funcs.all (·.openFnTys.isEmpty) = true) :
@@ -254,7 +266,7 @@ theorem runConc_le_of_fixpoint (p : Prog) [Models p] [Environment Tgt p] (names 
     rename_i hx
     split
     · rename_i h
-      rw [(hm name args).2.1 h]
+      exact (hm name args).2.1 h
     rename_i ho
     split
     · rename_i hn
@@ -300,7 +312,7 @@ theorem runConc_of_not_mem {p : Prog} [Models p] [Environment Tgt p] {names conc
 /-- The semantics answers the names outside `conc` with `runOn`'s. -/
 theorem runConc_lifts (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) :
     Lifts p conc (runConc Tgt p names conc) (runOn p names) := fun _ args =>
-  ⟨fun h => by rw [runConc_of_model h, runOn_of_model h], fun h => runConc_of_open h args,
+  ⟨fun h => by rw [runConc_of_model h, runOn_of_model h], fun h => by rw [runConc_of_open h],
     fun hx ho hn => runConc_of_not_mem hx ho hn args⟩
 
 /-- Every selected concurrent function satisfies its equation under `G` on well-typed arguments. -/
