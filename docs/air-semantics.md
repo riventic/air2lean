@@ -2421,9 +2421,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
-* `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads and bounds
-  checks at 32-bit pointers (§Pointer width), at every version; each mutant of a generated index fails the step
-  theorem of its function.
+* `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads, bounds
+  checks, names, slices, `@memset` and `@memcpy` at 32-bit pointers (§Pointer width; `narrow/`), at every version; each
+  mutant of a generated index, length, copy or slice fails the step theorem of its function.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
@@ -2502,7 +2502,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
    a union (`pointers.bumpOpt`, `variants.scale`, `variants.totalArea`).
-2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
+2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
