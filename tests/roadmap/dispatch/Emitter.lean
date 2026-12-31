@@ -160,7 +160,7 @@ private def current (j : Json) : Json :=
       ("address_space", toJson "generic"), ("sentinel", toJson false), ("host_size", num 0)])]
   let profile := obj [("name", toJson "abi64-le-v1"), ("target_triple", toJson "x86_64-linux-musl"),
     ("pointer_bits", num 64), ("endian", toJson "little"), ("abi", toJson "musl"), ("zig_version", toJson "0.16.0"),
-    ("backend", toJson "stage2_x86_64"), ("cpu", toJson "x86_64"),
+    ("backend", toJson "stage2_llvm"), ("cpu", toJson "x86_64"),
     ("features", toJson #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl",
       "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]),
     ("build_mode", toJson "ReleaseSafe"), ("float_mode", toJson "per-instruction"), ("error_set_bits", num 16),
