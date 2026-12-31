@@ -1,7 +1,8 @@
 # Host imports of a wasm module (E03, ENV-04)
 
-`host_imports.zig` calls the two functions that the host of our production wasm module supplies,
-`boxhub_log` and `boxhub_panic`, the way that module does: a log sink that puts a scope before the
+`host_imports.zig` calls two of the three functions that the host of our production wasm module
+supplies, `boxhub_log` and `boxhub_panic` (the third, `boxhub_rule_decide`, has no contract and is
+rejected), the way that module does: a log sink that puts a scope before the
 message, and a panic handler that hands the message to the host and then traps. The registry binds
 both to `ZigLean/Env/Boxhub.lean` under premise [ENV-04](../../../docs/premises.md), at 32-bit
 pointers. The boundary is described in

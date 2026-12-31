@@ -719,14 +719,17 @@ their numbers are not used again.
   in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
   the iovec lengths and stores the received bytes across the iovecs in order. Both read all 16
   bytes of every iovec, also the base of an empty one. `readv` records a
-  write of every iovec's whole range before the request. The models are
-  stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
+  write of every iovec's whole range before the request. `close` of an open descriptor returns 0:
+  a kernel that answers it with `-errno` (`EIO` of a delayed write, `EINTR`) is outside this premise.
+  The models are stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
   no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
   `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
   aggregate lengths above `2^63 - 1` to keep successful byte counts in signed range.
   `EINTR`, other errnos, signals,
   blocking and the positional `preadv`/`pwritev` are not modelled. Everything above these five
   functions in std is translated from AIR, not assumed.
+- Approved: Konstantin Rolf 2026-12-31 (the sentence that `close` of an open descriptor returns 0; the
+  model has said so since ENV-03 exists).
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
   `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.

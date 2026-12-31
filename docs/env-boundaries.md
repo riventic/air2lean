@@ -63,7 +63,9 @@ Every contract clause covers an open handle only:
   OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
   (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
   OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
-  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
+  non-vacuous instance). That is a statement about the operations only: no invariant ties the installed
+  host (`Mem.host`) to the run's read count (`Mem.os.clockReads`), so a client proved against
+  `Contract` for the installed host says nothing about translated `clock_gettime`. This clock is separate
   from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
   proved.
 
@@ -120,7 +122,8 @@ EACCES 13, `inputOutput` EIO 5, `connectionReset` ECONNRESET 104). A zero count 
 without a request. `write` reads its `count` source bytes through the checked memory model
 (an undefined byte is `.unspecified`) and offers them to `Ops.write`. `read` asks `Ops.read`
 for at most `count` bytes and stores them through the checked memory model. `close` calls
-`Ops.close`. Each request appends its `wrote`, `received`, `failed` or `closed` event to the host
+`Ops.close` and returns 0: the model has no failing `close`, so a kernel that answers `-errno` for an open
+descriptor (`EIO` of a delayed write, `EINTR`) is outside ENV-03. Each request appends its `wrote`, `received`, `failed` or `closed` event to the host
 log. A descriptor that is negative or not open is `.illegal`. This is stricter than the
 kernel, which returns `EBADF` or acts on a reused descriptor.
 
