@@ -678,10 +678,10 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
   return if d.binderInfo.isInstImplicit then s!"[{ty}] "
     else if ty == "Type" then s!"\{{d.userName} : {ty}} " else s!"({d.userName} : {ty}) "
 
-/-- The fact `e` as an operand of a conjunction, by `text`. (A quantifier or a weaker connective would take what
+/-- The fact `e` as an operand of a conjunction, by `text`. (A quantifier, a function or a weaker connective would take what
 follows it.) -/
 def conjunct (text : Expr → MetaM String) (e : Expr) : MetaM String := do
-  let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
+  let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf && !e.appArg!.isLambda
   let e ← text e
   return if bare then e else s!"({e})"
 
