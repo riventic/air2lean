@@ -3022,20 +3022,19 @@ def madeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
   for (i, ks) in made do
     let some op := printOp i.op | continue
     let inst := s!"⟨{i.id}, {i.ty}, {op}⟩"
-    let pieces := list (fun k => s!"({k.id}, {k.ty}, {air}_madeBytes{k.id})") ks.toArray
+    -- What `i` gives where the environment has the entries `e` at its operands.
+    let made (e : Inst → String) := s!"Cert.made {air} {inst} {list (fun k => s!"({k.id}, {e k})") ks.toArray}"
+    let value := made fun k => s!"some ({k.ty}, .bytes {air}_bytes{k.id})"
     let text := madeText? f texts i.id
-    out := out.push <| s!"def {air}_madeBytes{i.id} : Array Zig.Byte := " ++
-      text.getD s!"Cert.madeBytes {air} {pieces} {inst}"
-    let proof := if text.isSome then "(by decide +kernel)" else "(Cert.bytes?_made (by decide +kernel))"
-    let hyps := ks.map fun k => s!" (h{k.id} : env {k.id} = some ({k.ty}, .bytes {air}_madeBytes{k.id}))"
-    let env := ks.foldr (fun k h => s!"⟨h{k.id}, {h}⟩") "trivial"
-    out := out.push <| s!"theorem {air}_made{i.id} (env : Env){"".intercalate hyps} :\n" ++
-      s!"    evalPure {air} env {inst} = pure (.bytes {air}_madeBytes{i.id}) :=\n" ++
-      s!"  Cert.evalPure_closed {pieces} rfl {proof} {env}"
+    out := out ++ #[s!"def {air}_bytes{i.id} : Array Zig.Byte := {text.getD s!"Cert.bytesOf ({value})"}",
+      s!"theorem {air}_made{i.id} (env : Env) : evalPure {air} env {inst} =\n    {made (s!"env {·.id}")} :=\n" ++
+        s!"  Cert.evalPure_made {list (toString ·.id) ks.toArray} rfl",
+      s!"theorem {air}_value{i.id} : {value} =\n    pure (.bytes {air}_bytes{i.id}) :=\n" ++
+        s!"  Cert.{if text.isSome then "made_bytes" else "made_bytesOf"} (by decide +kernel)"]
     if let some text := text then
-      out := out.push s!"theorem {air}_madeText{i.id} : {text} = {air}_madeBytes{i.id} := rfl"
+      out := out.push s!"theorem {air}_text{i.id} : {text} = {air}_bytes{i.id} := rfl"
   let names (kind : String) (is : Array (Inst × List Inst)) := " ".intercalate (is.map (s!"{air}_{kind}{·.1.id}")).toList
-  let all := names "made" made ++ " " ++ names "madeText" (made.filter fun (i, _) => (madeText? f texts i.id).isSome)
+  let all := s!"{names "made" made} {names "value" made} {names "text" (made.filter fun (i, _) => (madeText? f texts i.id).isSome)}"
   return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- What a step of `f` rewrites its stores of constants by (`storesConst`): the store of the bytes, as the translator
