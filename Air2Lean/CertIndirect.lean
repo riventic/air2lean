@@ -184,10 +184,26 @@ def indirectTargets (program : Program) (f : Func) : Array String :=
 /-- Which parameters of `f` and is its result carried as bytes (`Sem.carriedTy?`)? -/
 def carriedSig (f : Func) : Array Bool := (f.params.push f.ret).map fun t => (Sem.carriedTy? f t).isSome
 
+/-- The instructions of `f` with a word of an `undefined` pointer in their value (`Sem.undefPtrProgram`): the cast that
+reads it, and the constants made around it. -/
+def wordInsts (f : Func) : Array InstId :=
+  f.allInsts.foldl (init := #[]) fun out i =>
+    let made := match i.op with
+      | .aggregateInit .. | .wrapOptional .. | .wrapErrPayload .. | .unionInit .. | .slice .. =>
+        i.op.effects.values.any fun | .inst k => out.contains k | _ => false
+      | _ => Sem.readsUndefPtr f i
+    if made then out.push i.id else out
+
 /-- Why a call through a pointer in `f` has no certificate rule: it has no meaning (`Program.fnTypeReason`), or it
 reaches functions of which only some take or return bytes, where the generated call converts per function. The
-environment's functions of an open type take and return values. -/
-def indirectReason (program : Program) (f : Func) : Except String Unit :=
+environment's functions of an open type take and return values. Nor has a call with the word of an `undefined` pointer
+in an argument: the generated code reads it in the arm of each function, the interpreter before it looks the pointer up. -/
+def indirectReason (program : Program) (f : Func) : Except String Unit := do
+  let words := wordInsts f
+  for i in f.allInsts do
+    if let .call c args := i.op then
+      if !(c matches .func ..) && args.any (match · with | .inst k => words.contains k | _ => false) then
+        throw s!"inst {i.id}: an `undefined` pointer in an argument of a call through a pointer"
   (indirectTys f).forM fun (id, t) => do
     if let some why := program.fnTypeReason f t then throw s!"inst {id}: {why}"
     let (rows, last) := (program.fnRowsAt f t).getD ([], none)

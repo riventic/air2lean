@@ -2302,6 +2302,19 @@ def FCtx.itemsOf (fc : FCtx) (v : Val) (rv : String) : String × String :=
   (if fc.isSlice v then s!"{rv}.ptr" else rv,
    ((fc.itemCount? v rv).map (·.1)).getD (placeholder "items of a pointer without a length"))
 
+/-- The `@memset` of the `n` items at `ptr`, which `dst` points to, to `v` of the Lean type `item`; `enc`: a dictionary
+for it. -/
+def FCtx.memsetTerm (fc : FCtx) (dst : Val) (item ptr n align v : String) (enc : String := "") : String :=
+  fc.storageExpr (fc.itemTyId dst) s!"{enc}{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {align} {ptr} {n} {v}"
+
+/-- The `@memset` to a NaN constant: to its exact bits, an integer of its width (of the same size and alignment). -/
+def FCtx.nanMemset? (fc : FCtx) (dst v : Val) (ptr n align : String) : Option String :=
+  match v, nanConstParts fc.types fc.layouts v with
+  | .float .., #[(_, ty, w, bits)] =>
+    let enc := ((fc.floatBitsEnc? ty w).map fun enc => s!"letI : Zig.Enc (BitVec {w}) := {enc}; ").getD ""
+    some (fc.memsetTerm dst s!"BitVec {w}" ptr n align s!"(some ({bits} : BitVec {w}))" enc)
+  | _, _ => none
+
 /-- The bounds check of item `i` of `v` (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,
 `ptr_elem_ptr`): `Zig.checkIndex` of `v`'s item count, `Zig.checkSentinelIndex` if a sentinel
 follows the items (Sema's check is then `i ≤ len`). `none` for a many-item or C pointer, which
@@ -2450,6 +2463,19 @@ def FCtx.rawBytes (fc : FCtx) (env : Array (InstId × String)) (tid : TyId) (v :
   | none => placeholder "a value with an undefined part of an unknown place"
   | some bytes => fc.storageExpr tid <| raw.foldl (init := bytes) fun acc (x, t, off) =>
     s!"(Zig.Bytes.copy (β := {fc.emitTyOf t}) {acc} {off} {fc.resolveVal env (.inst x)})"
+
+/-- The store through `ptr` of the constant `v` by its bytes, at the pointer and alignment `p` and `align`: with each
+`undefined` part undefined (`undefPartBytes?`; `Check.lean` rejects a part without a known place) and the NaN
+constants' exact bits. `none` without either. -/
+def FCtx.constStore? (fc : FCtx) (env : Array (InstId × String)) (ptr v : Val) (p align : String) : Option String := do
+  let ty := fc.pointeeTy ptr
+  let undef := v.hasNestedUndef
+  let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := undef)} : {ty})"
+  let exact := fc.nanConstBytes? v enc
+  let bytes ← if undef then
+      ((fc.valTyId? ptr).bind (ptrChild fc.types)).bind (fc.undefPartBytes? · v (exact.getD enc))
+    else exact
+  some (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}")
 
 /-- The value of `inst` that `term`, a `Zig.Result` of its bytes, gives: the bytes, or the value
 decoded from them. -/
@@ -4006,26 +4032,19 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         else
         -- `undefined`: every byte of the value becomes undefined.
         (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
-      -- Partly `undefined`: one store of the value's bytes, with each `undefined` part undefined
-      -- (`undefPartBytes?`; `Check.lean` rejects a part without a known place).
       | v =>
+        let const := fc.constStore? env ptr v p (toString align)
+        -- Partly `undefined`: one store of the value's bytes.
         if v.hasNestedUndef then
-          let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
-          match (ptrTy?.bind (ptrChild fc.types)).bind
-              (fc.undefPartBytes? · v ((fc.nanConstBytes? v enc).getD enc)) with
-          | some bytes =>
-            (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
-          | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
+          (env, some <| .unit inst.id (const.getD (placeholder "a store of a partly undefined value")))
         else
         if host != 0 then
           let f := hostAccess (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
           (env, some <| .unit inst.id s!"{f.1} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
-          let store := match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
-            | some bytes => s!"Zig.storeBytes {p} {align} {bytes}"
-            | none => s!"Zig.store (α := {ty}) {align} {p} {rv v}"
-          (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr store))
+          let store := const.getD (fc.pointeeStorageExpr ptr s!"Zig.store (α := {ty}) {align} {p} {rv v}")
+          (env, some <| .unit inst.id store)
     -- A wholly `undefined` value reaches a place only as a store no read observes
     -- (`deadUndefStores`; any other is a stack block or a byte local): filler.
     else (env, some <| .unit inst.id (fc.storePlace ptr (fc.resolveVal env v (undefFill := v matches .undef _))))
@@ -4164,14 +4183,11 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else (env, none)
   | .memset dst v =>
     let (ptr, n) := fc.itemsOf dst (rv dst)
-    -- A NaN constant item: its exact bits, as the integer of its width (same size and alignment).
     let itemTy := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId dst))
-    let (item, v', bitsEnc) := match v, nanConstParts fc.types fc.layouts v with
-      | .float .., #[(_, ty, w, bits)] => (s!"BitVec {w}", s!"(some ({bits} : BitVec {w}))",
-          ((fc.floatBitsEnc? ty w).map fun enc => s!"letI : Zig.Enc (BitVec {w}) := {enc}; ").getD "")
-      | .undef _, _ => (itemTy, "none", "")
-      | _, _ => (itemTy, s!"(some {rv v})", "")
-    (env, some <| .unit inst.id s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{bitsEnc}{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
+    let align := toString (fc.ptrAlign dst)
+    let set := (fc.nanMemset? dst v ptr n align).getD <|
+      fc.memsetTerm dst itemTy ptr n align (if v matches .undef _ then "none" else s!"(some {rv v})")
+    (env, some <| .unit inst.id s!"{fc.callMName} ({set})")
   | .memcpy move dst src =>
     -- The item count of the operand that has one. The source's count must agree: `Zig.memcpy`
     -- checks it (and the overlap) itself, `memmove` checks it first (`Zig.checkCopyLen`); with
@@ -6033,6 +6049,9 @@ structure CertShape where
   marked : Bool := false
   /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
   discarded : Array InstId := #[]
+  /-- The stores to memory of a constant by its bytes (`FCtx.constStore?`) and the `@memset`s to a NaN
+  (`FCtx.nanMemset?`), at a pointer `p` of alignment `al`; `n`: the number of items. -/
+  constStores : Array (InstId × String) := #[]
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -6047,6 +6066,15 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
     dispatches := fc.dispatchTys.map (·.1), marked := fc.noalias.isSome,
     discarded := fc.allInsts.filterMap fun i => match i.op with
       | .load p => if fc.isMemPtr p && !fc.isVolatileVal p && !fc.isReferenced i.id then some i.id else none
+      | _ => none,
+    constStores := fc.allInsts.filterMap fun i => match i.op with
+      | .store _ (.inst _) | .store _ (.undef _) => none
+      | .store p v =>
+        let bits := (fc.valTyId? p).any (fc.hostSize · != 0)
+        if fc.isMemPtr p && !fc.isVolatileVal p && !bits && (fc.bytePlace? p).isNone && !fc.isRaw v then
+          (fc.constStore? #[] p v "p" "al").map (i.id, ·)
+        else none
+      | .memset dst v => (fc.nanMemset? dst v "p" "n" "al").map (i.id, ·)
       | _ => none }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
