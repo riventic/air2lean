@@ -363,7 +363,7 @@
        "ty": 3,
        "callee": {
         "ty": 10,
-        "extern": "boxhub_log",
+        "extern": "host_log",
         "noreturn": false
        },
        "args": [
@@ -1760,7 +1760,7 @@
    "ty": 3,
    "callee": {
     "ty": 10,
-    "extern": "boxhub_log",
+    "extern": "host_log",
     "noreturn": false
    },
    "args": [
@@ -1789,7 +1789,7 @@
  ],
  "externs": [
   {
-   "name": "boxhub_log",
+   "name": "host_log",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [

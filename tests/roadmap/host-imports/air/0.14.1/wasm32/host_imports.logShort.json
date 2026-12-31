@@ -162,7 +162,7 @@
        "ty": 2,
        "callee": {
         "ty": 7,
-        "extern": "boxhub_panic",
+        "extern": "host_panic",
         "noreturn": false
        },
        "args": [
@@ -222,7 +222,7 @@
    "ty": 2,
    "callee": {
     "ty": 8,
-    "extern": "boxhub_log",
+    "extern": "host_log",
     "noreturn": false
    },
    "args": [
@@ -252,7 +252,7 @@
  ],
  "externs": [
   {
-   "name": "boxhub_panic",
+   "name": "host_panic",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [
@@ -263,7 +263,7 @@
    "varargs": false
   },
   {
-   "name": "boxhub_log",
+   "name": "host_log",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [

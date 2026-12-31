@@ -735,23 +735,24 @@ their numbers are not used again.
   `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
 
 <a id="env-04"></a>
-### ENV-04 — The WASM host imports boxhub_log and boxhub_panic are the bound models
+### ENV-04 — The WASM host imports host_log and host_panic are the bound models
 
 - Kind: environment.
 - Statement: The host that instantiates a wasm module supplies its imports
-  `env.boxhub_log(level: u32, ptr: [*]const u8, len: usize) void` and
-  `env.boxhub_panic(ptr: [*]const u8, len: usize) void`. After the instantiation, each call behaves as
-  `Zig.Env.Boxhub.log` or `Zig.Env.Boxhub.panic` over the `Zig.Env.Host` installed in `Zig.Mem`:
+  `env.host_log(level: u32, ptr: [*]const u8, len: usize) void` and
+  `env.host_panic(ptr: [*]const u8, len: usize) void`. After the instantiation, each call behaves as
+  `Zig.Env.HostLog.log` or `Zig.Env.HostLog.panic` over the `Zig.Env.Host` installed in `Zig.Mem`:
   it reads at most the `len` bytes at `ptr`, both taken as unsigned numbers; it changes neither the
   bytes nor the size of the program's memory; and it does not call back into the module.
-  `boxhub_log` returns. `boxhub_panic` either returns or ends the activation (the host throws).
+  `host_log` returns. `host_panic` either returns or ends the activation (the host throws).
   After a return the program goes on. "Ends the activation" means that the program takes no further
   step of that activation: the run stops with `Zig.Error.trap`, and nothing is claimed about the
-  memory after it. No premise says that `boxhub_panic` does not return, what a host does with the
+  memory after it. No premise says that `host_panic` does not return, what a host does with the
   bytes, or anything about another import.
 - Approved: Konstantin Rolf 2026-12-25 (a premise for these two imports; coordinator: this wording,
-  which assumes less than the one described there).
-- Derived from: `ZigLean.Env.Boxhub`.
+  which assumes less than the one described there); 2026-12-31 (the names of the two imports, which
+  were those of one application; the meaning is unchanged).
+- Derived from: `ZigLean.Env.HostLog`.
 - Sources: [env-boundaries.md](env-boundaries.md#host-imports-of-a-wasm-module),
   `ZigLean/Env/Import.lean`, `tests/roadmap/host-imports`.
 

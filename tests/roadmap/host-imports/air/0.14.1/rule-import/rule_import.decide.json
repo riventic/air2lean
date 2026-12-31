@@ -85,7 +85,7 @@
    "ty": 3,
    "callee": {
     "ty": 4,
-    "extern": "boxhub_log",
+    "extern": "host_log",
     "noreturn": false
    },
    "args": [
@@ -119,7 +119,7 @@
    "ty": 1,
    "callee": {
     "ty": 8,
-    "extern": "boxhub_rule_decide",
+    "extern": "host_rule_decide",
     "noreturn": false
    },
    "args": [
@@ -158,7 +158,7 @@
  ],
  "externs": [
   {
-   "name": "boxhub_log",
+   "name": "host_log",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [
@@ -170,7 +170,7 @@
    "varargs": false
   },
   {
-   "name": "boxhub_rule_decide",
+   "name": "host_rule_decide",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [
