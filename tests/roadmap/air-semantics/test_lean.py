@@ -334,7 +334,8 @@ def lake_env(*command):
 BUILT, BUILD_LOCK = set(), threading.Lock()
 
 
-# Seconds for one translation with its certificate: its query of the compiler waits while `build_imports` builds.
+# Seconds for one translation with its certificate. That compiles the generated module (view-calls: minutes), and
+# waits while `build_imports` builds.
 TRANSLATE_TIMEOUT = 1800
 
 
