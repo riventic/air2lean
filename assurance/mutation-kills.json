@@ -1330,6 +1330,20 @@
       },
       "entry_sha256": "125453b82c6ed82381409e5813c3b78ac29e7cb4c8cbee9090cdad41073f4449"
     },
+    "tests/roadmap/air-semantics/copy_certificates.py#copied-slice-other-length": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/copy_certificates.py"
+      },
+      "block_sha256": "523928baf67aed69cccbf838da5a85d9580472fb1bf3bb37f4e1d18ef322aa2e"
+    },
+    "tests/roadmap/air-semantics/copy_certificates.py#copied-slice-other-slice": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/copy_certificates.py"
+      },
+      "block_sha256": "523928baf67aed69cccbf838da5a85d9580472fb1bf3bb37f4e1d18ef322aa2e"
+    },
     "tests/roadmap/air-semantics/copy_mutations.py#copy-certificate-as-block": {
       "killed_by": {
         "kind": "check",
