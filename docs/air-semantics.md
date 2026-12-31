@@ -526,7 +526,8 @@ A slicing and a copy are different: the generated code checks their bounds itsel
 `Zig.checkCopyLen`), while the AIR has the comparisons and the panics that Sema puts before them. The two
 agree only where those comparisons decide the generated check. `Air2Lean/CertBounds.lean` looks for that, from
 the branch conditions on the way to the operation and the unsigned sums and differences that did not wrap, and
-the proof repeats it with `omega`. The search is not trusted: a wrong answer is a proof that fails. A
+the proof repeats it with `omega` (`bind_congr_result`, in a concurrent function `bind_congr_pureC`, gives it the
+sums and differences). The search is not trusted: a wrong answer is a proof that fails. A
 slicing with runtime safety off has no comparison and no certificate.
 
 Excluded, each with its reason:
