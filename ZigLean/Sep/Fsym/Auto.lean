@@ -10520,12 +10520,13 @@ where
       restoreArith
       (← caches).asks.set asks
 
-/-- The backend's loop rule (`Core/Loop`, `Thread/ThreadLoop`, `Conc`): with a measure in a total
-logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
-constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
-(`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
+/-- The backend's loop rule (`Core/Loop`, `Thread/ThreadLoop`, `Conc`): partial correctness without a
+measure in a partial logic, else with one. The rule with a measure of a sequential program is stated for every
+`FLogic`, so a proof over a variable `L : FLogic` has it as total correctness does. `none` in a thread logic that is not
+one of the constants. `ghost`: an invariant with a ghost measure
+(`B.inv … s n`), by `loop_ghost_ex` in a logic with a measure. In the credit mode: the backend's counted
 loop rule (`ZigLean/Sep/Core/Cost.lean`, named here without importing it: a proof that counts
-steps imports it), which only the sequential total logic and `CTriple` have. An error goal
+steps imports it), which the sequential logics and `CTriple` have. An error goal
 (`FErrTriple`) has no loop rule yet: its walk stops at a loop (fail closed). -/
 def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := false) :
     Option Name :=
@@ -10534,28 +10535,28 @@ def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := 
   -- and `Thread/ThreadLoop`; it has no steps to count, so it has no credit mode, `registeredLoop?`)
   else if lifted then
     if L.conc then none
-    else if L.L.isConstOf ``FLogic.total then
-      some (if ghost then ``FTotalTriple.liftLoop_ghost_ex else ``FTotalTriple.liftLoop_measure)
-    else if L.L.isConstOf ``FLogic.partial then some ``FTriple.liftLoop
-    else if L.L.isConstOf ``TLogic.total then
-      some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
-    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
-    else none
+    else if L.thr then
+      if L.L.isConstOf ``TLogic.total then
+        some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
+      else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
+      else none
+    else if L.part then some ``FTriple.liftLoop
+    else some (if ghost then ``FLogic.liftLoop_ghost_ex else ``FLogic.liftLoop_measure)
   else if mode == .credits then
     if L.dl.isSome then some `Zig.CTriple.deadline_loop_exact
     else if L.conc then some `Zig.CTriple.loop_exact
-    else if L.L.isConstOf ``FLogic.total then some `Zig.FTotalTriple.loop_exact
-    else none
+    else if L.thr then none
+    else some `Zig.FLogic.loop_exact
   else if L.dl.isSome then
     some (if ghost then ``CTriple.deadline_loop else ``CTriple.deadline_loop_measure)
   else if L.conc then some ``CTriple.loop
-  else if L.L.isConstOf ``FLogic.total then
-    some (if ghost then ``FTotalTriple.loop_ghost_ex else ``FTotalTriple.loop_measure)
-  else if L.L.isConstOf ``FLogic.partial then some ``FTriple.loop
-  else if L.L.isConstOf ``TLogic.total then
-    some (if ghost then ``FTTotalTriple.loop_ghost_ex else ``FTTotalTriple.loop_measure)
-  else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.loop
-  else none
+  else if L.thr then
+    if L.L.isConstOf ``TLogic.total then
+      some (if ghost then ``FTTotalTriple.loop_ghost_ex else ``FTTotalTriple.loop_measure)
+    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.loop
+    else none
+  else if L.part then some ``FTriple.loop
+  else some (if ghost then ``FLogic.loop_ghost_ex else ``FLogic.loop_measure)
 
 /-- A loop command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`):
 the loop, its body's definition `B` and `B`'s registered `inv`, `meas` and `post`. -/
@@ -10720,6 +10721,8 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
         pure (← named `inv, ← named `post, ← named `step, ← named `s)
       else pure (n - 4 - measured.toNat, n - 3, n - 2, n - 1)
     let mut data : Array (Expr × Nat) := #[(I, iInv), (post, iPost), (s₀, iS)]
+    -- (a rule of every logic, `FLogic.…`: at the goal's, before the step's type is read)
+    if lem.getPrefix == ``FLogic then data := data.push (L.L, ← named `L)
     if measured then
       let some measN := measN? | fail m!"no measure `{B}.meas` for total correctness"
       data := data.push (← atParams measN, ← if L.dl.isSome then named `μ else pure (n - 4))
@@ -12625,7 +12628,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
   -- plan at the entry: after the views of what its plan wanted, reported.
-  -- (a proof over a variable logic has no loop rule: the loop stays a residual)
+  -- (a proof over a variable thread logic has no loop rule: the loop stays a residual)
   -- The registrations are those of the walk's mode at the loop (`loopModeOf`: the credit mode
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
   -- invariant, and a logic without a counted loop rule is an error there, not a residual.
@@ -12635,7 +12638,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if R.mode == .credits && lem?.isNone then
       throwError "fsym: the loop of `{R.body}` is walked in the credit mode (the state holds \
         credits and no plain mode), and this logic has no counted loop rule (`loop_exact`: \
-        `FTotalTriple`, `CTriple`){indentExpr x}"
+        `FLogic`, `CTriple`){indentExpr x}"
   if let (some R, some lem) := (loop?, lem?) then
     if !wanted.isEmpty then
       if let some r ← viewed wanted then return r
