@@ -8815,7 +8815,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp asmOp
   callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? laneAt? bitRule Func.placeTy Func.volatileTyLayout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
+  place? laneAt? bitRule Func.placeTy Func.volatileTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
