@@ -83,10 +83,11 @@ class RegistryTests(unittest.TestCase):
         registry = fs.load_registry()
         self.assertEqual(fs.check_sources(ROOT, registry), [])
         semantics = {entry['semantics'] for entry in [*registry['theorems'].values(), *registry['module_defaults'].values()]}
-        self.assertEqual(semantics, set(fs.SEMANTICS))
-        # The interpreter families hold for every dialect: both modes, every version.
+        # `ieee+compiler-rt` has no entry: a family default gives it to what reaches no flagged operation.
+        self.assertEqual(semantics, set(fs.SEMANTICS) - {fs.COMBINED})
+        # The interpreter families hold for every dialect: both modes and the flagged operations, every version.
         for family in ('Air2Lean.Canon', 'Air2Lean.Renumber', 'Air2Lean.Sem'):
-            self.assertEqual({k: v for k, v in registry['module_defaults'][family].items() if k != 'reason'}, BOTH)
+            self.assertEqual({k: v for k, v in registry['module_defaults'][family].items() if k != 'reason'}, BOTH_FAST)
         self.assertTrue(all(e['correspondence'] == 'model' for e in registry['theorems'].values()))
         # The compiler-rt example's helper-dependent theorems are labeled with their versions.
         self.assertEqual(registry['theorems']['Proofs.Floatops.Proofs::op16_spec'], RT)

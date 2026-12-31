@@ -8042,6 +8042,7 @@
         {"name": "sync-other-task", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "sync-other-group", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "sync-other-eager", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "io-argument-equation", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "sync-task-stays", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "registry-models-dropped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-oracle-stuck", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},

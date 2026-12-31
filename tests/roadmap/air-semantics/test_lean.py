@@ -68,6 +68,8 @@ their panic handler calls back into the program with an argument, which no compi
     compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`); constants/constants.zig
     and slices.zig: constants with pointers and slices in them as operands (`CONSTANT_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
+(w) A call with an `Io` argument certifies and checks, and not without the equation of `Sem.valOk` at `Ty.io`
+    (`WITHOUT_IO`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -1400,6 +1402,24 @@ def check_sync(binary, tmp):
     reject_definitions(tmp / 'SyncAvailable0171Gen.lean', tmp / 'SyncAvailable0171Cert.lean', SYNC_MUTANTS, tmp)
 
 
+# `air_sem` without the equation of `Sem.valOk` that decides an `Io` argument, by what it states.
+WITHOUT_IO = '''open Lean Elab Command in
+run_cmd
+  for eqn in ← liftTermElabM (return (← Meta.getEqnsFor? ``valOk).getD #[]) do
+    if (← getConstInfo eqn).type.getUsedConstants.contains ``Air2Lean.Ty.io then
+      elabCommand (← `(attribute [-air_sem] $(mkIdent eqn)))
+
+'''
+
+
+def check_io_argument(binary, tmp):
+    gen, cert = certify_some(binary, ROOT / 'tests/roadmap/sync-arms/air/0.17.1', 'sync_arms.', ['canceled'], tmp, 'IoArgument')
+    check_module(gen, cert, tmp)
+    source, first = cert.read_text(), '\nnoncomputable def '
+    reject_first('io-argument-equation', source.replace(first, '\n' + WITHOUT_IO + first[1:], 1), 'canceled_step', tmp)
+    print('io argument: sync_arms.canceled checks')
+
+
 # Mutants of `Air2Lean/SemTree.lean`: the edits (the definition and the proof about it), and the checks of
 # SemArms.lean that must fail.
 DISPATCH_MUTANTS = {
@@ -1643,7 +1663,7 @@ def main():
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
-                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_io_argument, check_modeled_panic_cycle,
                      check_places, check_registry, check_casts, check_compares, check_constants, check_parts,
                      check_long_quotation)])
     print('AIR semantics Lean checks passed')
