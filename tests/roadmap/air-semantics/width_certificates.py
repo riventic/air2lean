@@ -5,8 +5,8 @@
     python3 -B tests/roadmap/air-semantics/width_certificates.py BINARY
 
 The functions of `CHECKED` certify in every export of their row, and those of `BOUNDED` in every version; Lean checks
-the certificate of the last one, and of every version those of narrow/narrow.zig (`NARROW`). Each mutant of the generated module must fail it at the step theorem of the mutated
-function. The runner is test_lean.py's.
+the certificate of the last one. It checks those of narrow/narrow.zig (`NARROW_TABLES`) in every version. Each mutant
+of the generated module must fail it at the step theorem of the mutated function. The runner is test_lean.py's.
 """
 from pathlib import Path
 import shutil
@@ -28,7 +28,17 @@ CHECKED = [
 # the items: per version, as the check of the counts of a copy is Sema's.
 NARROW_FUNCTIONS = ['clear', 'copy', 'copyArray', 'copyArrays', 'copyPart', 'grow', 'item', 'lastOr', 'maybe', 'middle',
                     'ofArray', 'orElse', 'put', 'store', 'sum', 'tail']
-NARROW = {v: [('air-semantics', [f'fixtures/narrow/{v}/wasm32-freestanding'], 'narrow', NARROW_FUNCTIONS)] for v in VERSIONS}
+NARROW_TABLES = [[('air-semantics', [f'fixtures/narrow/{v}/wasm32-freestanding'], 'narrow', NARROW_FUNCTIONS)]
+                 for v in VERSIONS]
+# Of the last version: the check of the counts of a copy dropped, another count, length or value.
+NARROW_MUTANTS = {
+    'narrow-copy-length-unchecked': ('copy', 'let i4 ← pure (i2 == i3)', 'let i4 ← pure (i2 == i2)'),
+    'narrow-copy-other-count': ('copyPart', 'i13.len i24.len)', 'i13.len p1.len)'),
+    'narrow-clear-other-count': ('clear', '2 p0.ptr p0.len', '2 p0.ptr (1 : BitVec 32)'),
+    'narrow-array-other-length': ('ofArray', '⟨p0, (6 : BitVec 32)⟩', '⟨p0, (5 : BitVec 32)⟩'),
+    'narrow-slice-other-length': ('middle', '⟨i4, i11⟩', '⟨i4, i12⟩'),
+    'narrow-other-stored-slice': ('maybe', 'Option (Zig.Slice32)) 4 p0 i4', 'Option (Zig.Slice32)) 4 p0 i2'),
+}
 
 # An index without its sign, the other direction, another item size, another item.
 MUTANTS = {
@@ -47,6 +57,11 @@ test_lean.SELF = 'tests/roadmap/air-semantics/width_certificates.py'
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         test_lean.check_functions(Path(sys.argv[1]).resolve(), Path(directory), CHECKED, '32-bit pointers', MUTANTS)
+        for version, table in zip(VERSIONS, NARROW_TABLES):
+            here = Path(directory) / f'narrow-{version}'
+            here.mkdir()
+            test_lean.check_functions(Path(sys.argv[1]).resolve(), here, table, 'slices of a 32-bit target',
+                                      NARROW_MUTANTS if version == VERSIONS[-1] else {})
         for source in BOUNDED:
             here = Path(directory) / source.parent.parent.name
             (here / 'air').mkdir(parents=True)
