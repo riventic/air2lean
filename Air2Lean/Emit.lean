@@ -2464,6 +2464,13 @@ def FCtx.rawBytes (fc : FCtx) (env : Array (InstId × String)) (tid : TyId) (v :
   | some bytes => fc.storageExpr tid <| raw.foldl (init := bytes) fun acc (x, t, off) =>
     s!"(Zig.Bytes.copy (β := {fc.emitTyOf t}) {acc} {off} {fc.resolveVal env (.inst x)})"
 
+/-- The optional, error union, union or aggregate with undefined parts that `inst` makes of its operands, which is
+its bytes (`rawBytes`). A sentinel follows an array's items. -/
+def FCtx.madeRaw? (fc : FCtx) (inst : Inst) : Option Val :=
+  if !fc.raw.insts.contains inst.id then none else (inst.op.madeValue? inst.ty).map fun
+    | .agg t elems => .agg t (elems ++ fc.sentinelItem t)
+    | v => v
+
 /-- The store through `ptr` of the constant `v` by its bytes, at the pointer and alignment `p` and `align`: with each
 `undefined` part undefined (`undefPartBytes?`; `Check.lean` rejects a part without a known place) and the NaN
 constants' exact bits. `none` without either. -/
@@ -3291,13 +3298,7 @@ guard. -/
 def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     Array (InstId × String) × Option Line :=
   let rv := fc.resolveVal env
-  let made? := if fc.raw.insts.contains inst.id then inst.op.madeValue? inst.ty else none
-  if let some made := made? then
-    -- An optional, error union, union or aggregate with undefined parts: its bytes. A sentinel
-    -- follows an array's items.
-    let made := match made with
-      | .agg t elems => .agg t (elems ++ fc.sentinelItem t)
-      | v => v
+  if let some made := fc.madeRaw? inst then
     let (env, l) := bindVal fc env inst.id (fc.rawBytes env inst.ty made); (env, some l)
   else
   match inst.op with
@@ -6052,6 +6053,9 @@ structure CertShape where
   /-- The stores to memory of a constant by its bytes (`FCtx.constStore?`) and the `@memset`s to a NaN
   (`FCtx.nanMemset?`), at a pointer `p` of alignment `al`; `n`: the number of items. -/
   constStores : Array (InstId × String) := #[]
+  /-- The constants written as bytes (`FCtx.rawBytes`): what an instruction returns, gives to a block or makes, or
+  passes as the argument of the index (0 for the others). -/
+  madeConsts : Array (InstId × Nat × String) := #[]
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -6075,7 +6079,18 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
           (fc.constStore? #[] p v "p" "al").map (i.id, ·)
         else none
       | .memset dst v => (fc.nanMemset? dst v "p" "n" "al").map (i.id, ·)
-      | _ => none }
+      | _ => none,
+    madeConsts := fc.allInsts.flatMap fun i =>
+      let text (k : Nat) (t : TyId) (v : Val) : Array (InstId × Nat × String) :=
+        if v matches .inst _ then #[] else #[(i.id, k, s!"({fc.rawBytes #[] t v} : Zig.Bytes ({fc.emitTyOf t}))")]
+      match i.op with
+      | .ret v => if fc.raw.ret then text 0 fc.retTy v else #[]
+      | .br target v => if fc.raw.insts.contains target then text 0 (fc.instTyId target) v else #[]
+      | .call _ args => args.zipIdx.flatMap fun (a, k) =>
+        if fc.raw.args.any (·.2 == k) then text k ((fc.valTyId? a).getD 0) a else #[]
+      | _ => match fc.madeRaw? i with
+        | some v => if v.insts.isEmpty then text 0 i.ty v else #[]
+        | none => #[] }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
 structure CertSpawn where
