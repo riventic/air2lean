@@ -835,13 +835,12 @@ def check_struct_values(binary, tmp):
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'orSide': 'in an optional',
-    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
-    'lefts': 'payload of another value',
+    'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
-    ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
+    ['coarse', 'lefts', 'score'],
+    ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
@@ -919,7 +918,7 @@ def check_union_values(binary, tmp):
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
-    'diagonal': 'local', 'sides': 'payload of another value', 'trusting': 'does not check',
+    'diagonal': 'local', 'trusting': 'does not check',
     'redAll': 'a constant that is no number',
 }
 # Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
@@ -930,7 +929,7 @@ ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll', 'trustingCopy'],
-    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
+    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'sides', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
 ARRAY_MUTANTS = {
