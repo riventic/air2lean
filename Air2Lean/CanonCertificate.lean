@@ -1,10 +1,9 @@
 import Air2Lean.CanonBoolOps
-import Air2Lean.CanonChain
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonLanes
 import Air2Lean.CanonSem
-import Air2Lean.RenumberProgram
+import Air2Lean.CanonStep
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
 import Air2Lean.SemDrop

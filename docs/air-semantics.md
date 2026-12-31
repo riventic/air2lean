@@ -2271,8 +2271,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   that take the composition, or either step, out of `trueChecksBound`. The `cast` and `bool`
   mutants widen a theorem's class (a moved `bitcast` of any type, a renamed `bit_and` of any
   vector), and the class's own proof fails.
-* `tests/roadmap/air-semantics/chain_mutations.py`: a link of `Air2Lean/CanonChain.lean` without its condition (the
-  obligation of a step, the relation of a rewrite, a called name); the module's proof must fail.
+* `tests/roadmap/air-semantics/chain_mutations.py`: a link of the chain without its condition (in
+  `Air2Lean/CanonStep.lean` the obligation of a step and the relation of a rewrite, in `Air2Lean/CanonChain.lean` a
+  called name); a proof of `CanonChain.lean` must fail.
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for

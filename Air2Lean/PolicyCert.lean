@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Air2Lean.PolicyTable
+import Air2Lean.PolicyCalls
 
 /-!
 # The step policies of a certificate
