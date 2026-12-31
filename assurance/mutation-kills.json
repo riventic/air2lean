@@ -2945,7 +2945,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "b6e25d8752ded205262f5ab88df09368f10beb282036868ee23763c6c6fe123e"
+      "entry_sha256": "816f27ab1171a4cbc83e209be0c524dc4ef379097ae69ab24db5fbba5b9702c7"
     },
     "tests/roadmap/air-semantics/mutations.py#cast-any-type": {
       "killed_by": {
@@ -2966,14 +2966,21 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "ae4d578774354e7d07f5308bd39ceb0b75fd4ff540a7e95721ff7002e4f94c70"
+      "entry_sha256": "03d9287672331f53d8744e7bdea0f911a57b2d6940ac4c76fecd5c4ffc762bf1"
+    },
+    "tests/roadmap/air-semantics/mutations.py#cast-fn-source-align-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "bf31912078fe9c6574ae902d0b01f39a5371d282dff86abaaa56ad75d665b9ad"
     },
     "tests/roadmap/air-semantics/mutations.py#cast-fn-source-aligned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "ffa01b50cd77f1d8bba0552f979452a1290f8917f82dd36e500ea471cd1f8799"
+      "entry_sha256": "0421443a84acbbc45c846df89cc9a6e1d4859072fd4650d5c1e900505e285d94"
     },
     "tests/roadmap/air-semantics/mutations.py#cast-int-to-bool-inverted": {
       "killed_by": {
