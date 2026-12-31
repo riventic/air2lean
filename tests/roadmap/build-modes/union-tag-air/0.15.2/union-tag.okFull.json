@@ -48,7 +48,7 @@
  "src": {
   "file": "union-tag.zig",
   "module": "union-tag",
-  "decl_line": 44
+  "decl_line": 53
  },
  "params": [
   0
