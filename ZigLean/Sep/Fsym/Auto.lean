@@ -1706,9 +1706,6 @@ def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false
   let own := ownFacts plain ty (powers := powers)
   if own.size < plain.size && !ty.hasExprMVar then
     if let some pf ← omegaFactsOn own ty then return some pf
-    -- (refuted by them: it follows only from contradictory facts, one question for all such `ty`)
-    if !ty.isFalse && (← omegaFactsOn own (mkNot ty)).isSome then
-      return ← (← omegaFactsOn plain (mkConst ``False)).mapM (mkFalseElim ty)
   if plain.size < arith.size then
     if let some pf ← omegaFactsOn plain ty then return some pf
     -- a goal that the plain facts refute (a planner's probe `p.off + 24 ≤ p.off`) follows only
@@ -1741,8 +1738,8 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 `b = 2 ^ w - 2 ^ x` (`a - a % 2 ^ x`), by `omega`; and for a remainder `z % 2 ^ x`: it is below
 `2 ^ x` and at most `z`, `z - z % 2 ^ x` is a multiple, and it is `z` (`z < 2 ^ x`) or `0`
 (`z = 2 ^ x`) where `omega` shows so; where a fact says that it is `0`, `2 ^ x ≤ z` for a positive `z`, and
-no question whose answer is that the remainder is `0` or a multiple; for a remainder `z % y` by another divisor that is not a
-literal (`ArithTerms.symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
+no question whose answer is that the remainder is `0` or a multiple; for a remainder `z % y` by another
+divisor that is not a literal (`ArithTerms.symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
 facts. -/
 def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   let mut terms ← arithTerms tgt

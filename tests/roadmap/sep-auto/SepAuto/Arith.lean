@@ -483,6 +483,161 @@ example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl 
 
 end Budget
 
+/-! ## Questions decided or avoided before `omega`'s search (ledger #refuted-target-case-search)
+
+`omega` eliminates every variable of a consistent problem before it gives up or looks at the sides of a
+disequality, so one needless question can cost more than the rest of a walk. The checks read off a run which
+questions `omega` was asked (`RunCaches.omegaFail`, `RunCaches.omegaProved`). Beside each, a false statement
+stays unproved. -/
+
+section Avoided
+open Lean Meta Elab Tactic Zig.Auto
+
+/-- `x` in a run of its own. -/
+def inRun {α : Type} (x : MetaM α) : MetaM α := do
+  let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
+  fsymRuns.modify (·.insert id (← RunCaches.new))
+  try withOptions (·.set `fsym.run id) x finally fsymRuns.modify (·.erase id)
+
+/-- The questions that `omega` failed to prove in the run: the statement and the facts' propositions. -/
+def failedQuestions : MetaM (List (Expr × Array Expr)) := do
+  return (← (← caches).omegaFail.get).toList.map (·.2)
+
+/-- `u % 2 ^ k = 0`. -/
+def multiple (u k : Expr) : MetaM Expr := do
+  mkEq (← mkAppM ``HMod.hMod #[u, ← mkAppM ``HPow.hPow #[mkNatLit 2, k]]) (mkNatLit 0)
+
+/-- `x` with four naturals, an exponent and the facts that `facts` states of them. -/
+def withFacts (facts : Array Expr → Expr → MetaM (Array Expr)) (x : Array Expr → Expr → Array Expr → MetaM Unit) :
+    MetaM Unit :=
+  withLocalDeclsDND ((Array.range 4).map fun i => (Name.mkSimple s!"x{i}", mkConst ``Nat)) fun xs =>
+  withLocalDeclD `k (mkConst ``Nat) fun k => do
+    let decls := (← facts xs k).mapIdx fun i t => (Name.mkSimple s!"h{i}", t)
+    withLocalDeclsDND decls fun hs => inRun (x xs k hs)
+
+/-- **A question is asked first from the facts about its own atoms** (`ownFacts`): the proof of an identity uses
+no other fact, and no search through the others was made. -/
+def own_facts_first : MetaM Unit :=
+  withFacts (fun xs _ => return #[mkNatLE (mkNatAdd xs[0]! xs[2]!) xs[1]!, mkNatLE xs[3]! xs[2]!]) fun xs _ hs => do
+    let sum := mkNatAdd xs[0]! xs[1]!
+    if (← omegaFacts hs (← mkEq sum (mkNatAdd xs[1]! xs[0]!))).isNone then throwError "own_facts_first: not proved"
+    unless (← (← caches).omegaProved.get).toList.all fun ((_, _, facts), _) => facts.isEmpty do
+      throwError "own_facts_first: asked from every fact"
+    -- (what needs a fact about another atom is still proved, and a false statement is not)
+    if (← omegaFacts hs (mkNatLE xs[3]! xs[1]!)).isNone then throwError "own_facts_first: a proof is lost"
+    if (← omegaFacts hs (← mkEq sum xs[0]!)).isSome then throwError "own_facts_first: proved a false statement"
+
+run_meta own_facts_first
+
+/-- **A question about an exponent is asked from the facts about the exponent** (`relevantFacts`), not from those
+about its power, which do not decide it. The power's facts still give the exponent's bound. -/
+def exponent_alone : MetaM Unit :=
+  withFacts (fun xs k => do
+      let p ← mkAppM ``HPow.hPow #[mkNatLit 2, k]
+      return #[mkNatLE (mkNatAdd xs[0]! p) xs[1]!,
+        ← mkEq (← mkAppM ``HMod.hMod #[xs[0]!, mkNatLit 8]) (mkNatLit 0)]) fun xs k hs => do
+    discard <| extraFacts hs (mkNatLE xs[0]! xs[1]!)
+    let asked := (← failedQuestions).filter fun (ty, _) => ty == mkNatLE (mkNatLit 3) k
+    if asked.isEmpty then throwError "exponent_alone: the question was not asked"
+    if asked.any fun (_, facts) => facts.any (·.containsFVar xs[0]!.fvarId!) then
+      throwError "exponent_alone: asked from the facts about the power"
+
+run_meta exponent_alone
+
+example (z k : Nat) (hp : 8 ≤ 2 ^ k) (h : z % 2 ^ k = 0) : z % 8 = 0 := by fsym_arith
+example (z k : Nat) (hp : 4 ≤ 2 ^ k) (h : z % 2 ^ k = 0) : True := by
+  fail_if_success have : z % 8 = 0 := by fsym_arith
+  trivial
+
+/-- **Of a remainder that a fact says is `0` nothing is asked** but whether the number is positive. -/
+def known_multiple : MetaM Unit :=
+  withFacts (fun xs k => return #[← multiple xs[0]! k, mkNatLE xs[1]! xs[0]!]) fun xs k hs => do
+    discard <| extraFacts hs (mkNatLE xs[0]! xs[1]!)
+    let p ← mkAppM ``HPow.hPow #[mkNatLit 2, k]
+    if (← failedQuestions).any fun (ty, _) => ty.isAppOfArity ``Eq 3 && ty.appArg! == p then
+      throwError "known_multiple: asked whether the multiple is the power"
+
+run_meta known_multiple
+
+/-- A positive multiple of `2 ^ k` is at least `2 ^ k`, and one below it is `0`; one that may be `0` need not be. -/
+example (z k : Nat) (h : z % 2 ^ k = 0) (hz : 0 < z) : 2 ^ k ≤ z := by fsym_arith
+example (z k : Nat) (h : z % 2 ^ k = 0) (hz : z < 2 ^ k) : z = 0 := by fsym_arith
+example (z k : Nat) (h : z % 2 ^ k = 0) : True := by
+  fail_if_success have : 2 ^ k ≤ z := by fsym_arith
+  trivial
+
+/-- **The congruence of remainders asks first about the terms over the same atoms** (`modCongr`): not whether a
+sum is another sum, which the facts do not decide. -/
+def congr_same_atoms : MetaM Unit :=
+  withFacts (fun xs k => return #[← multiple (mkNatAdd xs[2]! xs[3]!) k, ← multiple (mkNatAdd xs[0]! xs[1]!) k])
+    fun xs k hs => do
+      if (← modCongr hs (← multiple (mkNatAdd xs[1]! xs[0]!) k)).isNone then throwError "congr_same_atoms: not proved"
+      unless (← failedQuestions).isEmpty do throwError "congr_same_atoms: asked about the other sum"
+      if (← modCongr hs (← multiple (mkNatAdd xs[1]! xs[2]!) k)).isSome then
+        throwError "congr_same_atoms: proved a false statement"
+
+run_meta congr_same_atoms
+
+set_option linter.unusedVariables false in
+/-- **Another spelling of a known multiple is found before the solver's own questions** about the remainder
+(`arithCore`): whether it is `0` because the number is the power. -/
+example (a b c k : Nat) (hc : c ≤ a) (h : (a + 24 + b) % 2 ^ k = 0) : True := by
+  run_tac withMainContext do
+    let [a, b, k] ← [`a, `b, `k].mapM fun n => return (← getLocalDeclFromUserName n).toExpr | failure
+    let ask (e : Expr) : TacticM (Bool × List (Expr × Array Expr)) := do
+      let g ← mkFreshExprMVar (← multiple e k)
+      withRunCaches do return (← arithCore g.mvarId!, ← failedQuestions)
+    let sum := mkNatAdd (mkNatAdd b a) (mkNatLit 24)
+    let (true, failed) ← ask sum | throwError "another spelling: not proved"
+    let p ← mkAppM ``HPow.hPow #[mkNatLit 2, k]
+    if failed.any fun (ty, _) => ty.isAppOfArity ``Eq 3 && ty.appArg! == p then
+      throwError "another spelling: the solver's questions came first"
+    if (← ask (mkNatAdd sum (mkNatLit 1))).1 then throwError "another spelling: proved a false statement"
+  trivial
+
+/-- **A proved question is proved once per run** (`RunCaches.omegaProved`), and its certificate is applied to the
+proofs at hand. It is no answer to the question from other facts. -/
+def proved_question_once : MetaM Unit :=
+  withFacts (fun xs _ => return #[mkNatLE xs[2]! xs[3]!, mkNatLE xs[0]! xs[1]!, mkNatLE xs[0]! xs[1]!,
+      mkNatLE xs[0]! (mkNatAdd xs[1]! (mkNatLit 1))]) fun xs _ hs => do
+    let ty := mkNatLE xs[0]! (mkNatAdd xs[1]! (mkNatLit 0))
+    let ask (i : Nat) := omegaRaw #[hs[0]!, hs[i]!] ty
+    let entries : MetaM Nat := return (← (← caches).omegaProved.get).toList.length
+    let some _ ← ask 1 | throwError "proved_question_once: not proved"
+    unless (← entries) == 1 do throwError "proved_question_once: not kept"
+    -- (without a search: one would exceed the budget, which is spent)
+    let some pf ← withBudget 1 do
+        IO.addHeartbeats 2000
+        ask 2
+      | throwError "proved_question_once: searched again"
+    Meta.check pf
+    unless ← isDefEq (← inferType pf) ty do throwError "proved_question_once: {pf} does not prove {ty}"
+    if pf.containsFVar hs[1]!.fvarId! || !pf.containsFVar hs[2]!.fvarId! then
+      throwError "proved_question_once: not from the facts at hand"
+    -- (a weaker fact in its place, and no fact)
+    if (← ask 3).isSome then throwError "proved_question_once: reused for another fact"
+    if (← omegaRaw #[hs[0]!] ty).isSome then throwError "proved_question_once: reused without the fact"
+
+run_meta proved_question_once
+
+/-- **`carve` tries the region with the nearest start first**: for a part at `p + 24 + i` the region at `p + 24`
+before those at `p + 16` and `p`, whatever the state's order. The others stay in the list. -/
+def carve_order : MetaM Unit := do
+  let bytes ← mkAppM ``Array #[mkConst ``Zig.Byte]
+  withLocalDeclD `p (mkConst ``Zig.Ptr) fun p => withLocalDeclD `q (mkConst ``Zig.Ptr) fun q =>
+    withLocalDeclD `i (mkConst ``Int) fun i => withLocalDeclD `K (mkConst ``Zig.BlockKind) fun K =>
+    withLocalDeclD `bs bytes fun bs => inRun do
+      let add (p : Expr) (n : Nat) := mkAppM ``Zig.Ptr.add #[p, mkIntLit n]
+      let regionAt (p : Expr) := mkRegion p (mkNatLit 0) (mkNatLit 64) K (mkNatLit 1) bs
+      let ats := #[← regionAt q, ← regionAt p, ← regionAt (← add p 16), ← regionAt (← add p 24),
+        ← regionAt (← add p 32)]
+      let order ← carveOrder ats (← mkAppM ``Zig.Ptr.add #[← add p 24, i])
+      unless order == #[3, 2, 1, 0, 4] do throwError "carve_order: {order}"
+
+run_meta carve_order
+
+end Avoided
+
 /-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
 shared") -/
 
