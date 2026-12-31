@@ -4134,8 +4134,8 @@ def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String
   if !callers.any fun f => !(selectorTys f).isEmpty && asksOracle f then #[] else
   #[s!"/-- No answer of `{oracle}` names a register cell. -/",
     s!"theorem {oracle}_cellFree {binders}: Renumber.Oracle.CellFree {if args.isEmpty then oracle else s!"({oracle} {args})"} := by",
-    -- `gen` and `genC` are lists (`answersCert`): a goal for each item and one for the other names.
-    if oracle == "gen" || oracle == "genC" then
+    -- `gen`, `genC` and `callGen` are lists (`answersCert`): a goal for each item and one for the other names.
+    if ["gen", "genC", "callGen"].contains oracle then
       s!"  unfold {oracle}\n  refine Renumber.cellFree_of_answers ?_ ?_\n  repeat' first | exact True.intro | refine And.intro ?_ ?_\n" ++
       "  all_goals (intro name args h; dsimp only)"
     else s!"  intro name args h\n  unfold {oracle}", "  all_goals repeat' first",
@@ -4151,6 +4151,17 @@ def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String
     "    | (refine Renumber.returns_lift_bind fun _ => ?_)",
     "    | (refine LoopMonad.returns_bind (LoopMonad.returns_true _) fun _ _ => ?_)",
     "    | split", ""]
+
+/-- The oracle `name` of the type `oracle`, in the monad `monad`: a definition for each name of `arms`, over `args`, and
+`other` for any other name (`Sem.answer`). `<name>_at_<i>` is the equation of the name at place `i`, for `simp`. -/
+private def answersCert (name oracle monad doc other : String) (arms : Array (String × String)) : Array String :=
+  let deep := PolicyCert.depth arms.size
+  let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
+  #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
+    s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup :=\n  names_of (names := {list (str ·.1) arms}) rfl (by decide +kernel)\n",
+    s!"/-- {doc} -/\ndef {name} : {oracle} := answer ({other}) {name}Arms\n"] ++
+  (arms.zipIdx.map fun (a, i) =>
+    s!"{deep}@[local air_sem] theorem {name}_at_{i} (args : List Value) : {name} {str a.1} args =\n    {a.2} :=\n  answer_at {name}_names {i} rfl args") ++ #[""]
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
@@ -4225,7 +4236,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ dispatchSet ctxs d ++
-    calleeLemmas ++ switchRules f ++ (if !calls || rm.answers == "gen" then [] else [rm.answers])
+    calleeLemmas ++ switchRules f
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
@@ -5678,8 +5689,8 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
   let mut out := #[]
   if !viewed.closed && answering.any (has table) then
     out := out ++ closedCert table models air stem lemmasOf
-  let mut answer := #["/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument",
-    "of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/", "def callGen : Oracle"]
+  let mut arms : Array (String × String) := #[]
+  let at_ (f : Func) : String := s!"callGen_at_{(answering.findIdx? (·.name == f.name)).getD 0}"
   let mut lemmas := #[]
   let res (f : Func) (args : String) : String :=
     let s := sig f
@@ -5687,7 +5698,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
     if isMem f then app else s!"StateT.lift ({app})"
   for f in answering do
     if isModel f then
-      answer := answer.push s!"  | {str f.name}, args => models {str f.name} args"
+      arms := arms.push (f.name, s!"models {str f.name} args")
       continue
     let d := stem f
     let s := sig f
@@ -5701,19 +5712,24 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
           s!"      let a{v.idx} ← Zig.readSlice ({v.sc.lean}) {v.align} {slice v.idx}\n") ++ s!"      {res f args}"
     let decArgs := " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if vs.views.any (·.idx == i) then s!"a{i}" else sc.dec i)
-    answer := answer.push <| s!"  | {str f.name}, args =>\n    if typed_{d} args then (" ++
-      body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck"
+    arms := arms.push (f.name, s!"if typed_{d} args then (" ++
+      body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck")
+    let decoded := match byDecode f [] [at_ f, s!"typed_{d}_ok"] with
+      | "rfl" => s!"({at_ f} _).trans rfl"
+      | proof => proof
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
-      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f [] ["callGen", s!"typed_{d}_ok"]}", ""]
-  out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ cellFreeCert callers "callGen" ++ lemmas
+      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {decoded}", ""]
+  out := out ++ answersCert "callGen" "Oracle" "Zig.MemM" ("The generated definitions as the answers to the calls of a " ++
+    "caller in `Zig.MemM`. A slice argument\nof a view function is read (`Zig.readSlice`), as the generated caller reads it.")
+    "fun _ _ => StateT.lift stuck" arms ++ cellFreeCert callers "callGen" ++ lemmas
   let related (plain exact : Bool) (run gen : String) : String :=
     if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"
     else if exact then s!"{run} = {gen}" else s!"Lean.Order.PartialOrder.rel {run} {gen}"
   let agrees (f : Func) (exact : Bool) (n := str f.name) : String :=
     related (plain f) exact s!"(run program {n} args)" s!"(callGen {n} args)"
   let illTyped (f : Func) (exact : Bool) : Array String := #[
-    s!"  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
+    s!"  · simp only [{at_ f}, h, Bool.false_eq_true, ite_false]",
     s!"    exact {if !plain f then "agrees_illTyped" else if exact then "run_illTyped" else
       "rel_of_eq <| run_illTyped"} lookup_{stem f} h", ""]
   let mut exact := viewed.exact
@@ -5793,7 +5809,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
       else
         out := out ++ stmt ++ flatStep f (", ".intercalate (openAir f (air f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}",
-          s!"frame_{d}"] ++ calleeLemmas ++ ["callGen"])) (air := air f) ++ #[""]
+          s!"frame_{d}"] ++ calleeLemmas)) (air := air f) ++ #[""]
       out := out ++ #[
         s!"theorem {d}_fix (args : List Value) :",
         s!"    execFunc program callGen {air f} args = callGen {str f.name} args := by",
@@ -5801,7 +5817,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         "    refine StateT.ext fun m => ?_",
         s!"    rw [{d}_step {" ".intercalate (s.ps.toList.map fun (i, sc) => sc.decVar i)}, callGen_{d}]",
         "    simp only [air_sem]",
-        "  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
+        s!"  · simp only [{at_ f}, h, Bool.false_eq_true, ite_false]",
         "    rw [execFunc]", "    split", "    · exact absurd ‹_› h", "    · rfl", "",
         s!"theorem {d}_calls : Walk.everyBody (callsIn (program.fnTargets {air f}) {list (own ++ outer)}) {air f}.body.toList = true := by",
         -- Before `simp` opens the function in its targets.
@@ -5823,7 +5839,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         openRun := fun decl => #[
           s!"    refine Lean.Order.PartialOrder.rel_trans (y := {run decl.source}) ?_ (h₁ {str decl.source.name} (by decide) _ lookup_{stem decl.source} _ m)"]
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
-          ((callsOf decl.source).toList.map fun g => s!"typed_{stem g}_ok").eraseDups ++ ["callGen"]
+          ((callsOf decl.source).toList.map fun g => s!"typed_{stem g}_ok").eraseDups
         cellFree := "h₀" }
       let binders := s!"(o : Oracle){if cells then cellFreeBinder else ""}\n    (h₁ : ∀ n ∈ {list own}, ∀ f, program.lookup n = some f → ∀ args, " ++
         s!"Lean.Order.PartialOrder.rel (execFunc program o f args) (o n args))\n" ++
@@ -5840,7 +5856,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
             generalizeArgs f "      " ++ #[
             s!"      rw [callGen_{stem f}]",
             s!"      exact map_le_run fun m => {apply s!"{stem f}_least o" h₀} h₁ h₂ {s.argNames} m",
-            "    · simp only [callGen, h, Bool.false_eq_true, ite_false]", "      exact stuck_le_run"]) ++ #[""]
+            s!"    · simp only [{at_ f}, h, Bool.false_eq_true, ite_false]", "      exact stuck_le_run"]) ++ #[""]
     if below then
       let rule := match isPlain, exactClique with
         | true, true => "run_eq_recursive" | true, false => "run_le_recursive"
@@ -6004,17 +6020,6 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     s!"    (Zig.Sched.run env {ns}.dispatch fuel o (genC name args) m₀).run = some r :=",
     "  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h", ""]
   return out
-
-/-- The oracle `name` of the type `oracle`, in the monad `monad`: a definition for each name of `arms`, over `args`, and
-`other` for any other name (`Sem.answer`). `<name>_at_<i>` is the equation of the name at place `i`, for `simp`. -/
-private def answersCert (name oracle monad doc other : String) (arms : Array (String × String)) : Array String :=
-  let deep := PolicyCert.depth arms.size
-  let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
-  #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
-    s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup :=\n  names_of (names := {list (str ·.1) arms}) rfl (by decide +kernel)\n",
-    s!"/-- {doc} -/\ndef {name} : {oracle} := answer ({other}) {name}Arms\n"] ++
-  (arms.zipIdx.map fun (a, i) =>
-    s!"{deep}@[local air_sem] theorem {name}_at_{i} (args : List Value) : {name} {str a.1} args =\n    {a.2} :=\n  answer_at {name}_names {i} rfl args") ++ #[""]
 
 /-- The registry models that `gen` names. -/
 private def calledModels (program : Program) (frag conc : Array Func) (models : Array CertModel) : Array CertModel :=
