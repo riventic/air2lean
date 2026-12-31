@@ -6073,10 +6073,10 @@ def headKeyed (e : Expr) : MetaM Bool := do
 equation of the set rewrites (`headKeyed`: the planner's match runs on every pair of atoms of a
 head, and a simp run on a head no equation names is wasted), and not a number, which is the
 solver's, unless it is an item of a collection (`#v[a, b][i]`, in normal form `[a, b][i]`, ledger
-#literal-vector-item-atoms). The unknowns of `e` stay as they are (a new metavariable depth: simp
-never assigns them). -/
-def headNorm? (e : Expr) : MetaM (Option Simp.Result) := do
-  unless ← headKeyed e do return none
+#literal-vector-item-atoms). `keyed := false`: of any head. The unknowns of `e` stay as they are (a new
+metavariable depth: simp never assigns them). -/
+def headNorm? (e : Expr) (keyed := true) : MetaM (Option Simp.Result) := do
+  if keyed then unless ← headKeyed e do return none
   let ty ← whnfR (← inferType e)
   if ty.isSort || !isItemRead e &&
       (ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1) then return none
@@ -6294,10 +6294,10 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   if q.hasExprMVar && isItemRead q then
     if let some p' ← headNorm? p then return ← matchArgs q p'.expr
-  -- (an unknown inside a value that the normal form takes away: `?xs ++ ys.take 0`, the items at a loop's
+  -- (an unknown list next to items that the normal form takes away: `?xs ++ ys.take 0`, the items at a loop's
   -- entry, is `?xs`)
-  if q.hasExprMVar then
-    if let some q' ← headNorm? q then return ← matchArgs q'.expr p
+  if q.hasExprMVar && q.isAppOfArity ``HAppend.hAppend 6 && (q.getArg! 2).isAppOfArity ``List 1 then
+    if let some q' ← headNorm? q (keyed := false) then return ← matchArgs q'.expr p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
