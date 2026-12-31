@@ -280,6 +280,13 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
       operand_off h f hf, operandTy_off h hf]
+  case fastBin op a b =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, evalFastBin, operand_off h f hf.1, operandTy_off h hf.1, operand_off h f hf.2,
+      operandTy_off h hf.2]
+  case fastUn op a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, evalFastUn, operand_off h f hf, operandTy_off h hf]
   case elemPtr p idx =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf.1 hf.2, ptrOperand, sliceOperand, itemBase, indexOperand_off h f hf.2,

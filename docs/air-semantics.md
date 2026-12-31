@@ -219,6 +219,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` stay outside |
 | Words of the oracle | `ret_addr`; `sin` … `log10` of a float or of each lane of a vector | `Zig.returnAddress`, `Zig.returnAddressOf`; `Zig.Float.libmCall` | none: both sides are the same call, whose next word of `Mem.arbitrary` moves the oracle | **done** |
+| Flagged floats | the operations of `@setFloatMode(.optimized)` after `FastMath.lower`: `FastBin`, `FastUn`, scalar and per lane | `Zig.Float.fast…` on `Zig.FExpr` | open: both sides are the same calls | the semantics is **done**, with the lowering a part of it ([§Flagged floats](#flagged-floats)); no certificate |
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
@@ -638,6 +639,45 @@ on each function as the translator does. The export is for the baseline CPU on e
 as in `scripts/check.sh` (at a CPU with `fma` an `f16`/`f32` `@mulAdd` is an instruction the
 model does not state, and the AIR would not decode): `floatops.cmp64` runs (300 cases at 0.17.1
 and 0.16.0, no disagreement) and `divExact64` is outside by `Sem.exactDivChecked`.
+
+### Flagged floats
+
+**The meaning of a flagged operation (`@setFloatMode(.optimized)`) is the meaning of the program that `FastMath.lower`
+(`Air2Lean/FastMath.lean`) makes, so the lowering is a part of the trusted semantics.** AIR says only that
+the compiler may change the result of such an operation. What a region of them may give is premise
+[MTH-09](premises.md#mth-09), stated over the expression that the region computes, and the lowering is what
+turns the AIR into that expression. `Sem` has no second reading of the operations to compare it with. Trusted
+are therefore, for a program with a flagged operation:
+
+* which operations, blocks and locals form a region, and that each use outside one reads a float of its own
+  (`FastUn.observe`);
+* the rejections: a computed float that enters a region (`crossings`), a rounded result with several uses
+  (`usesOf`), and every backend, target and format without native evidence (`uncovered`). MTH-09 says nothing
+  about those, and an accepted one would have a meaning that native code need not keep;
+* the assumption about callers outside the export ([F03.md](research/F03.md#translation)).
+
+A program without a flagged operation is not changed by the pass and trusts none of this.
+
+The interpreter runs the lowered program (`Air2Lean/SemFast.lean`; the arms are `Sem.evalFastBin` and
+`Sem.evalFastUn`):
+
+* The value of a region is `Sem.Value.expr fmt e` with ZigLean's expression `e : Zig.FExpr fmt`, at the type
+  `Ty.floatExpr` that only the lowering makes. `FastUn.leaf` makes it from a float, and each operation is the
+  `Zig.Float.fast…` function that the generated code calls.
+* `FastUn.observe`, the comparisons, the rounded quotients and remainders, `@min`/`@max` of lanes and
+  `@intFromFloat` read words of the oracle, which pick one of the permitted floats. A claim about every permitted
+  result is one about every sequence of words.
+* A vector has an expression per lane, and an operation goes lane by lane, lane 0 first, which fixes the order
+  of the words.
+* Every width that the lowering accepts has an arm (`f16`, `f32`, `f64`, and `f80` on x86_64), and so does `f128`,
+  which the lowering rejects.
+
+Outside, each with its reason (`Sem.exprReasons`): a flagged operation at types that the lowering does not give (so also
+on plain floats), another operation on an expression, and a local of an expression that is no register. An
+expression has no bytes, so memory cannot hold one.
+
+Of the generated code, a flagged function reads the oracle, and `mem0` takes its words
+([generated-code.md](generated-code.md), *The oracle*). No certificate covers these functions yet.
 
 ### Vectors
 
@@ -1764,6 +1804,9 @@ shrinks in three steps:
    evidence the generated code has today (V03), so SEM-06 rests on a small executable definition
    that is tested directly, instead of on the translator.
 
+For a program with flagged float operations SEM-06 speaks of the lowered AIR, and none of the steps removes
+`FastMath.lower` ([§Flagged floats](#flagged-floats)).
+
 Each step is per function: a function outside the certificate fragment keeps the old trust
 (the whole translator, TRU-02).
 
@@ -2086,15 +2129,15 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22849 functions in 1543 translations, 716 of them rejected and 22133 accepted. `Sem` covers
-21991 of the accepted ones. The generator writes a certificate for 13433. That is an upper bound, not the number that
+On 2026-12-31: 22865 functions in 1545 translations, 716 of them rejected and 22149 accepted. `Sem` covers
+22070 of the accepted ones. The generator writes a certificate for 13443. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
 with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
-13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+13443 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
-Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
+All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
 
@@ -2281,6 +2324,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
   `Io.async`, `Io.Future` and a future's task in the dispatcher. `weak_cas_mutations.py`: the weak
   compare-exchange as a strong one, with `Air2Lean/Renumber.lean` built again.
+* `tests/roadmap/air-semantics/fast_mutations.py`: the same for flagged floats (`Air2Lean/SemFast.lean` and their arms
+  in `Sem.lean`), with checks of their own in `SemFastArms.lean`: literals for given words of the oracle, the refusals,
+  and the coverage of each. `tests/roadmap/fast-math/check.sh` compares the interpreter with the generated code on
+  the exports of the compiler (`interp/`): the result, the memory and the number of words read.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault, a local that a block writes.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
@@ -2347,15 +2394,16 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the
   same names);
 * `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts
-  ([§Values with undefined parts](#values-with-undefined-parts)).
+  ([§Values with undefined parts](#values-with-undefined-parts));
+* `FastMath.lower`, for a program with flagged float operations ([§Flagged floats](#flagged-floats)).
 
 `Check.lean` and `Emit.lean` are not trusted for a certified function.
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-30 (a function counts
-under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47)
-and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
+under each of its reasons; in parentheses: by this reason only): float `@divExact`
+with safety 18 (18) and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1264,

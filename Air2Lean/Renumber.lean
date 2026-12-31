@@ -285,7 +285,7 @@ theorem renV_of_noCell (ρ : InstId → InstId) : ∀ {v : Value}, v.noCell = tr
     simp only [renV, renV_of_noCell ρ h.1, renV_of_noCell ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ | .float .., _ | .bytes _, _ | .handle _, _ => rfl
+  | .errName _, _ | .float .., _ | .bytes _, _ | .handle _, _ | .expr .., _ => rfl
 
 /-- `v` is the address of a read-only copy (`copyAlloc`), whose value, if it has one, holds no
 such address and no register cell. -/
@@ -901,7 +901,8 @@ def topVals : Op → List Val
   | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
   | .countBits _ a | .permuteBits _ a => [a]
   -- The vector arms, and the transcendental functions.
-  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
+  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a | .fastUn _ a => [a]
+  | .fastBin _ a b => [a, b]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
   -- The atomic ops (`evalAtomic`).
@@ -1013,6 +1014,13 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, indexOperand, h.1.1, h.1.2, h.2.1.1, storePlace_congr h.2.2]
+  case fastBin op a b =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    have hb : Agree ρ f E₁ E₂ b := h b (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastBin, ha.1, ha.2, hb.1, hb.2]
+  case fastUn op a =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastUn, ha.1, ha.2]
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1447,6 +1455,63 @@ theorem mok_libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) :
     rfl
   · exact mok_lift rok_stuck
 
+theorem mok_mapM {α : Type} {k : α → MemM Value} (hk : ∀ a m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((k a).run m)) :
+    ∀ (l : List α) m, OkR ((fun ys : List Value => ∀ y ∈ ys, y.noCell = true) ∘ Prod.fst) ((l.mapM k).run m)
+  | [] => by rw [List.mapM_nil]; exact mok_pure (by simp)
+  | a :: l => by
+    rw [List.mapM_cons]
+    exact mok_bind' (hk a) fun y hy => mok_bind' (mok_mapM hk l) fun ys hys =>
+      mok_pure (List.forall_mem_cons.2 ⟨hy, hys⟩)
+
+/-- The arms of flagged floats give expressions, floats, integers and `bool`s. -/
+theorem mok_evalFastBin (f : Func) (env : Env) (t : TyId) (op : FastBin) (a b : Val) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalFastBin f env t op a b).run m) := by
+  have hk (fmt : FloatFmt) (v w : Value) :
+      ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((fastBinLane fmt op v w).run m) := by
+    refine mok_bind fun _ => mok_bind fun _ => mok_bind fun r => ?_
+    cases r <;> exact mok_pure rfl
+  unfold evalFastBin
+  split
+  · refine mok_bind fun _ => mok_bind fun _ => ?_
+    unfold onLanes₂
+    split
+    · exact hk _ _ _
+    · exact mok_bind fun _ => mok_bind fun _ => mok_bind' (mok_mapM (fun _ => hk _ _ _) _) fun ys hys =>
+        mok_pure ((noCell_partWise.ofList _).2 hys)
+  · exact mok_lift rok_stuck
+
+theorem mok_evalFastUn (f : Func) (env : Env) (t : TyId) (op : FastUn) (a : Val) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalFastUn f env t op a).run m) := by
+  have hk (fmt : FloatFmt) (op : FastUn) (d : TyId) (v : Value) :
+      ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((fastUnLane f fmt op d v).run m) := by
+    unfold fastUnLane
+    split
+    · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+    · exact mok_bind fun _ => mok_pure rfl
+    · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+    · split
+      · refine mok_bind fun _ => ?_
+        dsimp only
+        split <;> exact mok_bind fun _ => mok_pure rfl
+      · exact mok_lift rok_stuck
+    · exact mok_lift rok_stuck
+  unfold evalFastUn
+  split
+  · refine mok_bind fun _ => ?_
+    split
+    · refine mok_bind fun _ => ?_
+      split
+      · exact mok_lift rok_stuck
+      · split
+        · exact mok_bind fun _ => mok_pure rfl
+        · exact mok_lift rok_stuck
+    · unfold onLanes
+      split
+      · exact hk _ _ _ _
+      · exact mok_bind fun _ => mok_bind' (mok_mapM (hk _ _ _) _) fun ys hys =>
+          mok_pure ((noCell_partWise.ofList _).2 hys)
+  · exact mok_lift rok_stuck
+
 theorem mok_castPtr {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = true) (operand f E a))
     (b : Nat) : ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((castPtr f E a b).run m) := by
   unfold castPtr
@@ -1599,6 +1664,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     split
     · exact mok_bind fun _ => mok_libmLanes _ _ _ _
     · exact mok_bind fun _ => mok_libmScalar _ _ _ _
+  case fastBin op a b => exact mok_evalFastBin _ _ _ _ _ _
+  case fastUn op a => exact mok_evalFastUn _ _ _ _ _
   all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _

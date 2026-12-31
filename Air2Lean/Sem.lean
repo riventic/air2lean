@@ -18,6 +18,7 @@ import ZigLean.Os.UnfairLock
 import Air2Lean.Air.Op
 import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
+import Air2Lean.SemFast
 import Air2Lean.SemPlace
 import Air2Lean.Program
 import Air2Lean.SemIndirect
@@ -147,6 +148,9 @@ inductive Value where
   `Io.Future` (`futureVal`). Only the bound concurrent calls take a thread or an `Io` and make a thread or a
   future (`evalBound`, `callValue`). -/
   | handle (h : Zig.ModelHandle)
+  /-- What a region of flagged float operations computes (`Zig.FExpr`, §Flagged floats): its AIR type is
+  `Ty.floatExpr`, which only `FastMath.lower` makes. It has no bytes. -/
+  | expr (fmt : FloatFmt) (e : Zig.FExpr fmt)
   deriving DecidableEq, Inhabited
 
 /-- The aggregate of the fields or items `vs`. -/
@@ -943,6 +947,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   match t, v with
   | .int s w, .int s' w' _ => s == s' && w == w'
   | .float n, .float fmt _ => floatFmt? n == some fmt
+  | .floatExpr n, .expr fmt _ => floatFmt? n == some fmt
   | .bool, .bool _ => true
   | .void, .void => true
   | .ptr size _ _, .ptr _ => size == "one" || size == "many" || size == "c"
@@ -2086,6 +2091,11 @@ def Value.asPtr : Value → Result Zig.Ptr
 /-- A float operand of the format `fmt`. -/
 def Value.asFloat (fmt : FloatFmt) : Value → Result (Zig.Float fmt)
   | .float fmt' x => if h : fmt' = fmt then pure (h ▸ x) else stuck
+  | _ => stuck
+
+/-- An operand of a flagged region of the format `fmt`. -/
+def Value.asExpr (fmt : FloatFmt) : Value → Result (Zig.FExpr fmt)
+  | .expr fmt' e => if h : fmt' = fmt then pure (h ▸ e) else stuck
   | _ => stuck
 
 /-- The bits of an integer, `bool` or float operand of width `w`, the source of a `@bitCast` to an
@@ -3406,6 +3416,115 @@ def evalLanes (f : Func) (env : Env) (i : Inst) : Result Value :=
       pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))
     | none => evalPure f env i
   | none => evalVec f env i
+
+/-! ## Flagged floats
+
+A program with flagged float operations is the one that `FastMath.lower` makes of it: a region computes
+expressions (`Ty.floatExpr`, `Value.expr`), a float enters it by `FastUn.leaf`, and a use outside reads by
+`FastUn.observe` one permitted float, which the words of the oracle pick (`Air2Lean/SemFast.lean`). The arms take
+exactly the types that the lowering gives (`fastBinTys?`, `fastUnTys?`); a flagged operation on floats is stuck. On
+vectors an operation goes lane by lane, lane 0 first. -/
+
+/-- The number of lanes of the type `t` (`none`: no vector) and its lane type, or `t` itself. -/
+def lanedTy? (f : Func) (t : TyId) : Option Nat × TyId :=
+  match tyOf f t with
+  | .vector n c => (some n, c)
+  | _ => (none, t)
+
+/-- The format of an expression type. -/
+def exprTy? (f : Func) (t : TyId) : Option FloatFmt :=
+  match tyOf f t with
+  | .floatExpr n => floatFmt? n
+  | _ => none
+
+/-- The lanes and the format of a flagged operation on operands of the types `ta` and `tb` with a result of
+the type `t`; `none` if it has no such types. -/
+def fastBinTys? (f : Func) (op : FastBin) (ta tb t : TyId) : Option (Option Nat × FloatFmt) :=
+  let (n, c) := lanedTy? f ta
+  let (n', c') := lanedTy? f tb
+  let (m, d) := lanedTy? f t
+  (exprTy? f c).bind fun fmt =>
+    if n' == n && exprTy? f c' == some fmt && m == n &&
+        (match op with
+          | .cmp _ => isBool f d
+          | _ => exprTy? f d == some fmt)
+    then some (n, fmt) else none
+
+/-- As `fastBinTys?`, for one operand: the lanes and the format of the operand. -/
+def fastUnTys? (f : Func) (op : FastUn) (ta t : TyId) : Option (Option Nat × FloatFmt) :=
+  let (n, c) := lanedTy? f ta
+  let (m, d) := lanedTy? f t
+  let ok (fmt? : Option FloatFmt) (res : FloatFmt → Bool) : Option (Option Nat × FloatFmt) :=
+    (fmt?.filter res).map (n, ·)
+  match op with
+  | .neg => ok (exprTy? f c) fun fmt => m == n && exprTy? f d == some fmt
+  | .leaf => ok (floatTy? f c) fun fmt => m == n && exprTy? f d == some fmt
+  | .observe => ok (exprTy? f c) fun fmt => m == n && floatTy? f d == some fmt
+  | .toInt _ => ok (exprTy? f c) fun _ => m == n && (intTy? f d).isSome
+  | .reduce op => ok (exprTy? f c) fun fmt => n.any (· != 0) && m.isNone && exprTy? f d == some fmt &&
+      !(op matches .and | .or | .xor)
+
+/-- `k` on the scalar `v` (`n = none`), or on each of the `n` lanes of `v`, lane 0 first. -/
+def onLanes (n : Option Nat) (v : Value) (k : Value → MemM Value) : MemM Value :=
+  match n with
+  | none => k v
+  | some n => do pure (.ofList (← (← StateT.lift (v.lanes n)).mapM k))
+
+/-- `onLanes` for two operands. -/
+def onLanes₂ (n : Option Nat) (v w : Value) (k : Value → Value → MemM Value) : MemM Value :=
+  match n with
+  | none => k v w
+  | some n => do
+    let xs ← StateT.lift (v.lanes n)
+    let ys ← StateT.lift (w.lanes n)
+    pure (.ofList (← (xs.zip ys).mapM fun p => k p.1 p.2))
+
+/-- One lane of a flagged operation on two operands. -/
+def fastBinLane (fmt : FloatFmt) (op : FastBin) (v w : Value) : MemM Value := do
+  let a ← StateT.lift (v.asExpr fmt)
+  let b ← StateT.lift (w.asExpr fmt)
+  match ← fastBin (fun op => floatCmp op) op a b with
+  | .expr e => pure (.expr fmt e)
+  | .bool b => pure (.bool b)
+
+/-- One lane of a flagged operation on one operand; `d` is the lane type of the result. A reduction is
+`fastReduce`'s. -/
+def fastUnLane (f : Func) (fmt : FloatFmt) (op : FastUn) (d : TyId) (v : Value) : MemM Value :=
+  match op with
+  | .neg => do pure (.expr fmt (← Zig.Float.fastNeg (← StateT.lift (v.asExpr fmt))))
+  | .leaf => do pure (.expr fmt (.leaf (← StateT.lift (v.asFloat fmt))))
+  | .observe => do pure (.float fmt (← Zig.Float.fastObserve (← StateT.lift (v.asExpr fmt))))
+  | .toInt safe => match intTy? f d with
+    | some (s, w) => do
+      let e ← StateT.lift (v.asExpr fmt)
+      pure (.int s w (← if safe then Zig.Float.fastToIntSafe s w e else Zig.Float.fastToInt s w e))
+    | none => StateT.lift stuck
+  | .reduce _ => StateT.lift stuck
+
+/-- A flagged `@reduce` of the `n` lanes of `v`. -/
+def fastReduce (fmt : FloatFmt) (op : ReduceOp) (n : Nat) (v : Value) : MemM Value := do
+  match ← StateT.lift (do (← v.lanes n).mapM (·.asExpr fmt)) with
+  | [] => StateT.lift stuck
+  | e :: es => match fastReduce? op e es with
+    | some x => do pure (.expr fmt (← x))
+    | none => StateT.lift stuck
+
+/-- A flagged operation on the operands `a` and `b`, with a result of the type `t`. -/
+def evalFastBin (f : Func) (env : Env) (t : TyId) (op : FastBin) (a b : Val) : MemM Value :=
+  match (operandTy env a).bind fun ta => (operandTy env b).bind fun tb => fastBinTys? f op ta tb t with
+  | some (n, fmt) => do
+    onLanes₂ n (← StateT.lift (operand f env a)) (← StateT.lift (operand f env b)) (fastBinLane fmt op)
+  | none => StateT.lift stuck
+
+/-- A flagged operation on the operand `a`, or a conversion at the border of a region. -/
+def evalFastUn (f : Func) (env : Env) (t : TyId) (op : FastUn) (a : Val) : MemM Value :=
+  match (operandTy env a).bind (fastUnTys? f op · t) with
+  | some (n, fmt) => do
+    let v ← StateT.lift (operand f env a)
+    match op, n with
+    | .reduce op, some n => fastReduce fmt op n v
+    | _, _ => onLanes n v (fastUnLane f fmt op (lanedTy? f t).2)
+  | none => StateT.lift stuck
 
 /-! ## Switches
 
@@ -4986,6 +5105,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .libm op a => match vecTy? f i.ty with
     | some (n, c) => do libmLanes f op c (← StateT.lift (laneOperand f env n a)).2
     | none => do libmScalar f op i.ty (← StateT.lift (operand f env a))
+  -- A flagged float operation: a use of a region's value reads the oracle (§Flagged floats).
+  | .fastBin op a b => evalFastBin f env i.ty op a b
+  | .fastUn op a => evalFastUn f env i.ty op a
   -- The null tests and the unwrap of a C or `allowzero` pointer: its address (`Zig.ptrIsNull`).
   | .isNull a =>
     if (operandTy env a).any f.nullPtr then do
@@ -5239,7 +5361,8 @@ def Value.part : List Nat → Value → Option Value
 def Value.undefBits (f : Func) : Nat → TyId → Value → Bool
   | 0, _, _ => false
   | n + 1, t, v => match v with
-    | .undef => (layoutOf f t).any fun (size, _) => size != 0
+    -- An expression has bits, though its type has no layout.
+    | .undef => (exprTy? f (lanedTy? f t).2).isSome || (layoutOf f t).any fun (size, _) => size != 0
     | v => match cellFields? f t, v.items? with
       | some cs, some vs => (List.zipWith (Value.undefBits f n) cs.toList vs).any id
       | _, _ => false
@@ -6498,8 +6621,8 @@ def outside? : Op → Option String
   | .floatRound .. | .neg .. | .abs .. => none
   -- A transcendental function: an opaque function that the oracle picks (`Zig.Float.libmCall`, premise MTH-02).
   | .libm .. => none
-  | .fastBin .. | .fastUn .. =>
-    some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
+  -- Flagged floats: the operations of the lowered program (`FastMath.lower`, premise MTH-09).
+  | .fastBin .. | .fastUn .. => none
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
   | .vectorStoreElem .. => none
@@ -6555,7 +6678,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
     -- A vector of the lanes `vecLane` lists, the lane kinds of `evalLanes` and `reduceStep`; the
     -- checker rejects every other lane kind too (a pointer's).
     | some (.vector _ c) =>
-      if vecLane f c then none else some "vectors of lanes that are no integer, float or `bool` (not staged)"
+      -- (Of expressions: only the arms of flagged operations take them, `exprReasons`.)
+      if vecLane f c || (exprTy? f c).isSome then none else some "vectors of lanes that are no integer, float or `bool` (not staged)"
     | some (.array _ c _) => kindReason f n c
     | some (.struct _ layout fields) =>
       if layout == "packed" then
@@ -6585,7 +6709,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.future c) => (kindReason f n c).orElse fun _ =>
       if (itemEnc? f t).isSome then none
       else some "an `Io.Future` whose result has no memory encoding, or at a target without its encoding (not staged)"
-    | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
+    | some (.floatExpr n) => if (floatFmt? n).isSome then none
+        else some "a float of a width outside 16, 32, 64, 80, 128"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why a pointer constant of a type outside `Func.ptrTy` has no value. -/
@@ -6685,6 +6810,8 @@ def opVals : Op → List Val
   | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
   -- Vectors, and the transcendental functions.
   | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
+  | .fastBin _ a b => [a, b]
+  | .fastUn _ a => [a]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
   | .switchBr v cases _ | .loopSwitchBr v cases _ =>
@@ -6735,6 +6862,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
   | some .thread | some .io | some .ioGroup | some (.future _) => if (encFor f t).isSome then none
     else some "a thread's handle, `std.Io`, `Io.Group` or `Io.Future` in memory at a target without its encoding (not staged)"
+  | some (.floatExpr _) => some "an expression of a flagged float region in memory: it has no bytes (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -7036,6 +7164,24 @@ def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Optio
   | op => if (carriedTy? f i.ty).isSome || (opVals op).any fun v => (base v).isSome
       then some ["an operation on a value carried as bytes that reads no part of it (no such translation)"] else none
 
+/-- Why an instruction on expressions of a flagged region (§Flagged floats) has no meaning here. The operations of
+a region have the types of the lowering, and nothing else takes an expression but a block's result and a local
+that is a register: an expression has no bytes, so a local that is a stack block cannot hold one.
+`isCell`, `tyOf`: as in `shapeReasons`. -/
+def exprReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) : List String :=
+  let isExpr (t : TyId) : Bool := (exprTy? f (lanedTy? f t).2).isSome
+  let need (ok : Bool) (reason : String) : List String := if ok then [] else [reason]
+  let types := "a flagged float operation without the types that the lowering gives (`FastMath.lower`; no such translation)"
+  let inBlock := "a local of a flagged float region that is no register: an expression has no bytes (not staged)"
+  match i.op with
+  | .fastBin op a b => need (((valTy tyOf a).bind fun ta => (valTy tyOf b).bind fun tb =>
+      fastBinTys? f op ta tb i.ty).isSome) types
+  | .fastUn op a => need (((valTy tyOf a).bind (fastUnTys? f op · i.ty)).isSome) types
+  | .alloc => need (!(pointee? f i.ty).any isExpr || isCell i.id || copyAlloc f i.id i.ty) inBlock
+  | .block _ | .br .. | .load _ | .store .. | .line _ | .dbg .. => []
+  | op => need (!(isExpr i.ty || (opVals op).any fun v => (valTy tyOf v).any isExpr))
+      "an operation outside a flagged float region on an expression (no such translation)"
+
 /-- Why a call of the row `fn` with the spawned function `worker` has no meaning here (`evalBound`),
 or `none`. `callOk`: as in `unsupported`. `first`: the type of the first operand. -/
 def boundReason (f : Func) (callOk : String → Bool) (first : Option TyId) (fn : ThreadFn) (worker : Option String) :
@@ -7095,7 +7241,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
-      ++ (carriedReasons f tyOf i).getD (shapeReasons f isCell tyOf i)).eraseDups
+      ++ (carriedReasons f tyOf i).getD (shapeReasons f isCell tyOf i) ++ exprReasons f isCell tyOf i).eraseDups
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/

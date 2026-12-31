@@ -23,12 +23,8 @@
    {"volatile-effects": 2},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
-  "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
-   {"fast-math": 12, "loop-tactics": 8},
   "fields of packed structs and unions (stage 4)":
    {"noreturn-variants": 1},
-  "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)":
-   {"fast-math": 63, "loop-tactics": 8},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
   "optionals in memory (stage 4)":
@@ -36,9 +32,7 @@
   "the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)":
    {"air-semantics": 4},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
-   {"pointer-bytes": 6},
-  "vectors of lanes that are no integer, float or `bool` (not staged)":
-   {"fast-math": 4}},
+   {"pointer-bytes": 6}},
  "certificates": {
   "`aggregateInit` of a value carried as bytes":
    {"std-sha2": 8, "undef-operands": 32, "undef-values": 23},
