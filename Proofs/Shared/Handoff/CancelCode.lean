@@ -10,8 +10,8 @@ import ZigLean.Sep.Inv.Protocol
 with an error, and returns that error; `main` then receives again with the condition's own wait.
 `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelForms.lean`) is the generated code: the names of a
 translation with their equations over the normal forms `producerOf`, `receiveOf` and `mainOf`, and the
-sync objects as their contracts (`MutexImpl`, `CondImpl`, `EventImpl`). `run_spec` and `run_safe` are stated once: the result is 7
-under every schedule, and no schedule gives an error.
+sync objects as their contracts (`MutexImpl`, `CondImpl`, `EventImpl`). `run_spec` and `run_safe` are stated
+once: the result is 7 under every schedule, and no schedule gives an error.
 
 **The wait of `receive`** is a parameter (`CancelHandoffCode.wait`) with one obligation (`hw`): `main`
 comes back holding the mutex, with a result in `W`. `waitCancel_ok` is it for the cancelable wait of
