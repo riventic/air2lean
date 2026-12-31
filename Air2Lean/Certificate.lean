@@ -12,6 +12,7 @@ import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
+import Air2Lean.SemDiscard
 import Air2Lean.ReifyShared
 import Air2Lean.PolicyCert
 
@@ -2559,8 +2560,9 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := hasLoop f
   if sh.marked then throw "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have"
-  if let some i := sh.discarded[0]? then
-    throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects"
+  -- `Sem.carryProgram` gives such a load the type of plain bytes (`Sem.copyAt_discard`).
+  if let some i := sh.discarded.find? fun i => !(tys[i]?).any (isCarried f) then
+    throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`) and that is no load of plain bytes in the semantics"
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
@@ -6357,7 +6359,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
-      (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
+      (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
