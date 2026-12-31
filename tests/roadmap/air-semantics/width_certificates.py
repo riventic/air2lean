@@ -22,7 +22,9 @@ CHECKED = [
     ('pointer-width', [f'air/{v}/cptrs/wasm32-wasi' for v in VERSIONS], 'cptrs',
      ['azManyItem', 'cAddDiff', 'cDeref', 'cSubDiff']),
     ('pointer-width', [f'air/{v}/names/wasm32-wasi' for v in VERSIONS], 'names',
-     ['colorName', 'faultName', 'levelName', 'nameByte']),
+     ['colorName', 'levelName', 'nameByte']),
+    # The translator rejects `@errorName` at 0.14.1.
+    ('pointer-width', [f'air/{v}/names/wasm32-wasi' for v in VERSIONS[1:]], 'names', ['faultName']),
 ]
 # Slices as parameters, results and in memory, their parts, `@memset` and `@memcpy` of them, and a function that gets
 # the items: per version, as the check of the counts of a copy is Sema's.
