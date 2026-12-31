@@ -295,13 +295,8 @@ theorem envStep?_silent {w : ProgramEnv} {f : Func} {env : Env} {id : InstId} {t
   have hstep : ∀ {p : Val} {step}, deviceStep? w f env p .address step = some s →
       (∀ d g t q a, Silent (step d g t q a)) → s = .address s.mem ∧ Silent s.mem := by
     intro p step h hk
-    unfold deviceStep? at h
-    split at h
-    · split at h
-      · cases h
-        exact ⟨rfl, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ => hk _ _ _ _ _⟩
-      · cases h
-    · cases h
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some h
+    exact ⟨rfl, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ => hk _ _ _ _ _⟩
   cases op <;> first
     | (simp [formation] at h; done)
     | simp only [envStep?] at hs

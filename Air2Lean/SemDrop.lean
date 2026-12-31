@@ -519,8 +519,8 @@ theorem deviceStep?_none {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk m
   unfold deviceStep? at h ⊢
   split at h
   · split at h
-    · cases h
-    · rename_i hv; exact if_neg hv
+    · rw [if_pos ‹_›, Option.map_eq_none_iff.mp h]; rfl
+    · exact if_neg ‹_›
   · rfl
 
 /-- An item pointer on a device has no value if its type is not `volatile`. -/
@@ -530,21 +530,15 @@ theorem elemPtr_device {w : ProgramEnv} {f : Func} {env : Env} {x : InstId} {tx 
   simp only [envStep?] at h
   split at h
   · cases h
-  unfold deviceStep? at h
-  split at h
-  · split at h
-    · rename_i t _ _ _
-      cases h
-      refine ⟨StateT.lift (volatileOperand f env t p) >>= fun _ => StateT.lift (indexOperand f env idx) >>= fun k =>
-        checkCount f.unvolatile t k, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ =>
-          Silent.bind (Silent.lift (indexOperand_run _ _ _)) fun _ => checkCount_silent _ _ _, ?_⟩
-      simp only [hv, bind_assoc]
-      refine congrArg EnvStep.address (bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_)
-      split
-      · contradiction
-      · rfl
-    · cases h
-  · cases h
+  obtain ⟨_, t, _, _, rfl⟩ := deviceStep?_some h
+  refine ⟨StateT.lift (volatileOperand f env t p) >>= fun _ => StateT.lift (indexOperand f env idx) >>= fun k =>
+    checkCount f.unvolatile t k, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ =>
+      Silent.bind (Silent.lift (indexOperand_run _ _ _)) fun _ => checkCount_silent _ _ _, ?_⟩
+  simp only [hv, bind_assoc]
+  refine congrArg EnvStep.address (bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_)
+  split
+  · contradiction
+  · rfl
 
 /-- `elem_ptr` has a pointer value. -/
 theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) {tx : TyId} (p idx : Val) (hl : f.laneTy tx = false) :

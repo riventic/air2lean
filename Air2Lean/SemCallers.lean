@@ -508,14 +508,9 @@ theorem envStep? {w : ProgramEnv} {f : Func} {env : Env} {i : Inst} {s : EnvStep
   have hstep : ∀ {p : Val} {mk : MemM Value → EnvStep} {step}, deviceStep? w f env p mk step = some s →
       (∀ x, (mk x).mem = x) → (∀ d g t q a, ReadCongr (step d g t q a)) → ReadCongr s.mem := by
     intro p mk step h hmk hs
-    unfold deviceStep? at h
-    split at h
-    · split at h
-      · cases h
-        rw [hmk]
-        exact (lift _).bind fun q => hs _ _ _ _ _
-      · cases h
-    · cases h
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some h
+    rw [hmk]
+    exact (lift _).bind fun q => hs _ _ _ _ _
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [Sem.envStep?, reduceCtorEq] at h
   case load => exact hstep h (fun _ => rfl) fun _ _ _ _ _ => deviceLoad ..

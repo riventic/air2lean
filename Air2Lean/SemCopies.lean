@@ -602,15 +602,10 @@ theorem evalStep_field_ref {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad
   · rename_i s hs
     left
     simp only [envStep?] at hs
-    unfold deviceStep? at hs
-    split at hs
-    · split at hs
-      · cases hs
-        refine congrArg liftMem ?_
-        simp only [volatileOperand, h]
-        cases ptrAlignOf f _ <;> rfl
-      · cases hs
-    · cases hs
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some hs
+    refine congrArg liftMem ?_
+    simp only [volatileOperand, h]
+    cases ptrAlignOf f _ <;> rfl
   · exact .inr rfl
 
 section Sim

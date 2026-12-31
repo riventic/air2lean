@@ -6117,15 +6117,16 @@ def volatileOperand (f : Func) (env : Env) (t : TyId) (v : Val) : Result (Zig.Pt
   | _, _ => stuck
 
 /-- The step through the `volatile` pointer `p` (`Func.volatileTy`) on the declared device: `step` gets the device,
-the function without `volatile` types, the type of `p`, its address and its alignment. -/
+the function without `volatile` types, the type of `p`, its address and its alignment. It asks for the device last, so an
+access through any other pointer is the same in every program. -/
 def deviceStep? (w : ProgramEnv) (f : Func) (env : Env) (p : Val) (mk : MemM Value → EnvStep)
     (step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value) : Option EnvStep :=
-  match w.device, operandTy env p with
-  | some c, some t =>
-    if f.volatileTy t then
-      some (mk (StateT.lift (volatileOperand f env t p) >>= fun q => step c.toDevice f.unvolatile t q.1 q.2))
+  match operandTy env p with
+  | some t =>
+    if f.volatileTy t then w.device.map fun c =>
+      mk (StateT.lift (volatileOperand f env t p) >>= fun q => step c.toDevice f.unvolatile t q.1 q.2)
     else none
-  | _, _ => none
+  | none => none
 
 /-- The read of the register of the type `rt` at `q`: one event. -/
 def deviceLoad (d : Zig.Device) (f : Func) (rt : TyId) (align : Nat) (q : Zig.Ptr) : MemM Value :=
@@ -6202,10 +6203,31 @@ def onEnv [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env) (i
   | some s => s.run
   | none => other
 
+theorem deviceStep?_some {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk : MemM Value → EnvStep}
+    {step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value} {s : EnvStep} (h : deviceStep? w f env p mk step = some s) :
+    ∃ c t, w.device = some c ∧ f.volatileTy t = true ∧
+      s = mk (StateT.lift (volatileOperand f env t p) >>= fun q => step c.toDevice f.unvolatile t q.1 q.2) := by
+  unfold deviceStep? at h
+  split at h
+  · split at h
+    · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact ⟨c, _, hc, ‹_›, rfl⟩
+    · cases h
+  · cases h
+
+theorem deviceStep?_closed {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env) (p : Val)
+    (mk : MemM Value → EnvStep) (step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value) :
+    deviceStep? w f env p mk step = none := by
+  unfold deviceStep?
+  rw [h]
+  split
+  · exact ite_self _
+  · rfl
+
 theorem envStep?_closed {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env) (i : Inst) :
     envStep? w f env i = none := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [envStep?, deviceStep?, h, ite_self]
+  cases op <;> simp only [envStep?, deviceStep?_closed h, h, ite_self]
 
 /-- An access through no `volatile` pointer is no step on a device. -/
 theorem deviceStep?_plain {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk : MemM Value → EnvStep}

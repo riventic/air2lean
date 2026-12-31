@@ -2832,14 +2832,9 @@ theorem envStep?_cf {w : ProgramEnv} {f : Func} {env : Env} {i : Inst} {s : EnvS
       (∀ d g t q a, ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((step d g t q a).run m)) →
       ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) (s.mem.run m) := by
     intro p mk step h hmk hs
-    unfold deviceStep? at h
-    split at h
-    · split at h
-      · cases h
-        rw [hmk]
-        exact mok_bind fun q => hs _ _ _ _ _
-      · cases h
-    · cases h
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some h
+    rw [hmk]
+    exact mok_bind fun q => hs _ _ _ _ _
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [envStep?, reduceCtorEq] at h
   case load => exact hstep h (fun _ => rfl) fun _ _ _ _ _ => hload _ _ _ _ _
