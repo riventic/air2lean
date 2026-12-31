@@ -1195,56 +1195,56 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "09a797325e71d663ad7665e190da3be58d3b14c427045a41024f83801191c2f2"
+      "entry_sha256": "75d6e9ebead9b24801dd91b916ab7cc907585cc804d65061ab723eb232e32c70"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-drop-as-eq": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "9e13b253d3c0dc475fef4fad7783f48edb55e0bd4236aaea33dd31b5135bbd28"
+      "entry_sha256": "b01ed31879d9a5fa7126659a181894f284e529f95cc49c94b04f1c6577313398"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-names-open": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "180899dfa5f17bdace3bd218f9a7ba07b1505eb669cf7c00c550da6d90a179aa"
+      "entry_sha256": "9be7ca758f4412965dba4b4ca070a0ebd834bcd8d1668fd27e340dcb617499bc"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-open-calls-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "faf39e4b7a7e330d0810d789c42c5f2f15b359d63a58ed259bd3eb0e70b71916"
+      "entry_sha256": "e8e65fb7262dd44479107ea86e7129c0324f3b478813d6347ce1e1de8c987711"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-pointers-open": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "836f0e12a1a20ec9f8da062f1c81fe9fc8ac410a3c6dcbb410da1d9f870cfecb"
+      "entry_sha256": "e198710a69bd54dc635592d7d78972399e728dcec87c9a518014a3e2100a1c9d"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-rename-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "97df62e15d35d78deddb5c642c6f2f2721c6c77f221efe3e7800678496f7d19e"
+      "entry_sha256": "de00ded4f2b639624b1773153422dab1b08b7750921c4a99fb9f1bdeda5c6184"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-shell-without-types": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "b8ae85bd9822dec84f46d9b138a642cb3bc2d86c140e522abeaea44027329a07"
+      "entry_sha256": "e64b8cee87d5be5a7953bdbf391d2ff506d2df819b4c498395a5cdb8a4bc8b63"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-skips-obligation": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "ed73bb84a9fcc9f827a88c559da37251b81db62b6213b6e1016bd09be8d9274c"
+      "entry_sha256": "125453b82c6ed82381409e5813c3b78ac29e7cb4c8cbee9090cdad41073f4449"
     },
     "tests/roadmap/air-semantics/future_mutations.py#future-async-eager-result-dropped": {
       "killed_by": {
