@@ -3,16 +3,19 @@
 
     python3 -B tests/roadmap/air-semantics/taken_certificates.py BINARY [--jobs N]
 
-tests/roadmap/callbacks, sequential and spawned, at every exported Zig version: every function but `EXCLUDED` has a
-certificate, each with the equation of the model `ext_visit`, whose types are those of the exported signature, and Lean
-checks it. An export whose signature does not have the types has no such certificate (`UNTYPED`). Each mutant of a
-certificate or of the generated module must fail first at the theorem named with it. The runner is test_lean.py's.
+Two fixtures: fixtures/takencalls (takencalls/takencalls.zig), five models of other types each at every exported Zig
+version and target, and tests/roadmap/callbacks, sequential and spawned, at every exported version. Every function has a
+certificate, with the equation of each model that it can call, whose types are those of the exported signature. Lean
+checks those of `CHECKED` (64-bit little and big-endian, 32-bit) and of all callbacks. An export whose signature does not
+have the types has no such certificate (`UNTYPED`). Each mutant of a certificate or of the generated module must fail
+first at the theorem named with it. The runner is test_lean.py's.
 """
 import argparse
 import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,10 +24,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
+HERE = test_lean.ROOT / 'tests/roadmap/air-semantics'
+TAKEN = HERE / 'fixtures/takencalls'
+FILL = test_lean.ROOT / 'tests/roadmap/models/fill_registry.py'
+MODELS = [f'extern:ext_{name}' for name in ('half', 'note', 'scale', 'span', 'tick')]
+CHECKED = ['0.17.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.16.0/x86_64-linux',
+           '0.15.2/x86_64-linux', '0.14.1/x86_64-linux']
 CALLBACKS = test_lean.ROOT / 'tests/roadmap/callbacks'
 VERSIONS = ['0.14.1', '0.15.2', '0.16.0', '0.17.1']
-# directory -> (prefix, registry, functions without a certificate).
-PARTS = {'air': ('callbacks.', 'registry-', set()), 'air-async': ('async_cb.', 'registry-async-', set())}
+# directory -> (prefix, registry).
+PARTS = {'air': ('callbacks.', 'registry-'), 'air-async': ('async_cb.', 'registry-async-')}
 # Changes of the signature of `ext_visit` in every file, and the reason without its types.
 UNTYPED = {
     'parameter': (lambda sig: sig['params'][1].update(ty=None), 'a parameter whose type its calls decide'),
@@ -41,23 +50,27 @@ CERT_MUTANTS = {
 # name -> (definition of the generated module, text, mutated text, the theorem that must break first).
 MUTANTS = {
     'taken-model-other-argument': ('evaluate', 'air2lean_model_0 p1 p2', 'air2lean_model_0 p1 (p2 + 1)', 'evaluate_step'),
+    'taken-model-other-address': ('evaluate', '⟨some 1, 0⟩', '⟨some 2, 0⟩', 'evaluate_step'),
+    'taken-model-dropped': ('evaluate', 'Zig.callM (air2lean_model_0 p1 p2)', 'pure true', 'evaluate_step'),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/taken_certificates.py'
 
 
-def certify(binary, air, here, prefix, registry):
-    here.mkdir(parents=True)
-    shutil.copy(CALLBACKS / 'CallbackModel.lean', here)
+def certify(binary, air, here, prefix, registry, model=CALLBACKS / 'CallbackModel.lean'):
+    here.mkdir(parents=True, exist_ok=True)
+    shutil.copy(model, here)
     return test_lean.certify(binary, air, here, 'Taken', prefix, '--model-registry', str(registry))
 
 
-def check(gen, cert, here, what, mutate):
-    test_lean.compile_module(here / 'CallbackModel.lean', here)
+def check(gen, cert, here, what, model='CallbackModel'):
+    test_lean.compile_module(here / f'{model}.lean', here)
     test_lean.check_module(gen, cert, here)
     print(f'models called by address {what}: the certificates check')
-    if not mutate:
-        return
+
+
+def check_mutated(gen, cert, here, what):
+    check(gen, cert, here, what)
     text = cert.read_text()
     for name, (old, new, theorem) in CERT_MUTANTS.items():
         assert text.count(old) == 1, (name, old)
@@ -94,17 +107,35 @@ def main():
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         tmp, checks = Path(tmp), []
-        for part, (prefix, registry, excluded) in PARTS.items():
+        for part, (prefix, registry) in PARTS.items():
             for version in VERSIONS:
                 air = CALLBACKS / part / version
                 here = tmp / part / version
                 gen, cert, certified = certify(args.binary, air, here, prefix, CALLBACKS / f'{registry}{version}.json')
                 names = {json.loads(p.read_text())['name'] for p in air.glob('*.json')}
-                assert set(certified) == names - excluded, (part, version, sorted(names - set(certified)))
+                assert set(certified) == names, (part, version, sorted(names - set(certified)))
                 assert test_lean.equations(cert) == ['extern:ext_visit'], (part, version)
                 assert 'callRet?_of_taken ' in cert.read_text(), (part, version)
                 print(f'models called by address {part} {version}: {len(certified)} functions have a certificate')
-                checks.append((check, gen, cert, here, f'{part} {version}', part == 'air' and version == MUTATED))
+                checks.append((check_mutated if part == 'air' and version == MUTATED else check, gen, cert, here,
+                               f'{part} {version}'))
+        for air in sorted(p for p in TAKEN.glob('*/*') if p.is_dir()):
+            export = f'{air.parent.name}/{air.name}'
+            here = tmp / export
+            here.mkdir(parents=True)
+            template, registry = here / 'template.json', here / 'registry.json'
+            subprocess.run([str(args.binary), str(air), '-o', str(template), '--namespace', 'Taken',
+                            '--model-registry-template'], check=True)
+            subprocess.run([sys.executable, '-B', str(FILL), str(HERE / 'takencalls/bindings.json'), str(template),
+                            str(registry)], check=True)
+            gen, cert, certified = certify(args.binary, air, here, 'takencalls.', registry, HERE / 'takencalls/TakenModel.lean')
+            assert set(certified) == {p.stem for p in air.glob('*.json')}, (export, certified)
+            assert test_lean.equations(cert) == MODELS, (export, test_lean.equations(cert))
+            assert cert.read_text().count('callRet?_of_taken ') == len(MODELS), export
+            print(f'models called by address {export}: {len(certified)} functions have a certificate')
+            if export in CHECKED:
+                checks.append((check, gen, cert, here, export, 'TakenModel'))
+        assert len(checks) == len(CHECKED) + len(PARTS) * len(VERSIONS), 'an export of CHECKED is gone'
         refuse_untyped(args.binary, tmp)
         test_lean.together(checks)
     print('certificates of models called by their address alone: passed')
