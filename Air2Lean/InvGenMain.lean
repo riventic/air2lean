@@ -43,7 +43,8 @@ what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`
 (`Air2Lean/InvGenContents.lean`), the
 statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`, `Air2Lean/InvGenCount.lean`,
 `Air2Lean/InvGenCountProtocol.lean`), a step of a protocol
-(`Air2Lean/InvGenProtocol.lean`), a theorem that starts one (`Air2Lean/InvGenCountProtocol.lean`), or an equation between places of a thread (`Air2Lean/InvGenFollow.lean`).
+(`Air2Lean/InvGenProtocol.lean`), a theorem that starts one (`Air2Lean/InvGenCountProtocol.lean`), or an equation between
+places of a thread (`Air2Lean/InvGenFollow.lean`).
 `MODULE` may also be a module of code structures, which stand for the
 generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
