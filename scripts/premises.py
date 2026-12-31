@@ -642,7 +642,7 @@ class LeanFile:
     tactics: set[str] = field(default_factory=set)  # the tactics that it declares
     notations: list[Decl] = field(default_factory=list)  # each with the names of its body as tokens
 
-    @property
+    @cached_property
     def runtime(self) -> bool:
         return is_runtime(self.module)
 
@@ -879,6 +879,7 @@ class Repository:
     _visible: dict[str, set[str]] = field(default_factory=dict)
     _gate_scope: dict[str, tuple] = field(default_factory=dict)
     _instances: list | None = None
+    _instances_in: dict[str, list] = field(default_factory=dict)
     _runtime_rules: dict[str, tuple] = field(default_factory=dict)
 
     @cached_property
@@ -924,6 +925,13 @@ class Repository:
             self._instances = [(d, need) for lean in self.files.values() for d in lean.decls
                                if d.kind == "instance" and (need := instance_type(d))]
         return self._instances
+
+    def instances_in(self, lean: LeanFile) -> list[tuple[Decl, frozenset]]:
+        """The instances that `lean` sees (cached per file)."""
+        if lean.rel not in self._instances_in:
+            scope = self.gate_scope(lean)[1]
+            self._instances_in[lean.rel] = [(d, need) for d, need in self.instances() if d.file.rel in scope]
+        return self._instances_in[lean.rel]
 
     def visible(self, lean: LeanFile) -> set[str]:
         """Files reachable through `lean`'s transitive imports (cached per file)."""
@@ -1360,13 +1368,24 @@ def apply_markers(via: dict, name: str, markers: dict) -> None:
         via.setdefault(premise, []).append(f"marker on {name} (parameters {', '.join(map(str, params))})")
 
 
+# For the patterns of some rules: which of them (by index) each token matches. The closures of the theorems
+# share nearly all their tokens, so each is matched once.
+_RULE_HITS: dict[tuple[re.Pattern, ...], dict[str, tuple[int, ...]]] = {}
+
+
 def apply_rules(config: dict, via: dict, tokens, scope: str) -> None:
-    for rule in config["rules"]:
-        if rule["scope"] != scope:
-            continue
-        hits = sorted(t for t in tokens if rule["regex"].search(t))
-        if hits:
-            via.setdefault(rule["premise"], []).append(f"{scope} token {hits[0]}")
+    rules = [rule for rule in config["rules"] if rule["scope"] == scope]
+    patterns = tuple(rule["regex"] for rule in rules)
+    known = _RULE_HITS.setdefault(patterns, {})
+    first: dict[int, str] = {}  # by rule, the least token that it matches
+    for token in tokens:
+        if (hits := known.get(token)) is None:
+            hits = known[token] = tuple(i for i, pattern in enumerate(patterns) if pattern.search(token))
+        for i in hits:
+            if i not in first or token < first[i]:
+                first[i] = token
+    for i in sorted(first):
+        via.setdefault(rules[i]["premise"], []).append(f"{scope} token {first[i]}")
 
 
 def binding_premises(repo: Repository, rel: str, tokens) -> list[tuple[str, str]]:
@@ -1406,9 +1425,11 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     classes: set[str] = set()  # of the instance arguments of the runtime declarations that it names
     visible = repo.visible(theorem.file)
     gates, scope = repo.gate_scope(theorem.file)
-    instances = [(d, need) for d, need in repo.instances() if d.file.rel in scope]
+    instances = repo.instances_in(theorem.file)
 
     def visit(target: Decl) -> None:
+        if id(target) in seen and not target.markers and target.kind != "axiom":
+            return  # nothing new; a marker and an axiom give a reason at each visit
         if target.name:
             tokens.add(target.name)  # as in the kernel graph, rules also see resolved names
         apply_markers(via, target.name, target.markers)

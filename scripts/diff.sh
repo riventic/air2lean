@@ -68,6 +68,9 @@
 #   AIR2LEAN_DIFF_FRESH_INPUTS  The seed of regenerated inputs (scripts/fresh-inputs.sh): the
 #                       per-input exclusion pins name the committed inputs, so they are not checked;
 #                       a model .illegal/.unspecified result is an exclusion, never a match.
+#   AIR2LEAN_DIFF_MUTANT  PATH=ORIGINAL: this run is of a deliberate mutation of the generated module
+#                       PATH, whose file before the mutation is ORIGINAL (check-models --mutant). Only
+#                       scripts/mutate.sh sets it. Unset: check-models refuses the changed module.
 #   AIR2LEAN_EXAMPLES   Space-separated example dirs to test. Default: every dir in examples/
 #                       (not `asm` on a host that is not x86_64, and not an example whose
 #                       examples/<ex>/zig-versions does not list the zig's version, as in check.sh).
@@ -335,7 +338,8 @@ echo "== building + running lean side ==" >&2
 # cache-warming run (.github/workflows/ci-cache.yml) still builds the harnesses and tests/diff.
 diff_phase=check_models
 # shellcheck disable=SC2086  # $examples is a space-separated list
-python3 scripts/check-tree.py check-models --mode "$optimize" "$zig_version" $examples
+python3 scripts/check-tree.py check-models --mode "$optimize" \
+  ${AIR2LEAN_DIFF_MUTANT:+--mutant "$AIR2LEAN_DIFF_MUTANT"} "$zig_version" $examples
 diff_phase=run_model
 # Diff.lean runs only the examples this script compares. A model case that uses up its CPU budget
 # ends the run with status 3 after writing that case (`processFile`); the next run resumes after

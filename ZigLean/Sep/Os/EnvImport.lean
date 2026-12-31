@@ -14,7 +14,7 @@ host `H` and every name. The bytes that the host reads are owned (`bytesAt`) or 
 A call has two outcomes, and the host chooses: it returns (the total rules, `hostOwn` moves to the
 host after the call), or it ends the activation (`…_ends`, an error rule at `.trap`). The two side
 conditions exclude each other, so the walk of an error goal splits on the host's answer. The premise
-of an import says which of them a client may count on (`Env.Boxhub.LogResumes`, ENV-04); the rules
+of an import says which of them a client may count on (`Env.HostLog.LogResumes`, ENV-04); the rules
 assume neither.
 
 `fsym` has the rules for a whole buffer (`importCall_received`) and for a string literal without its
