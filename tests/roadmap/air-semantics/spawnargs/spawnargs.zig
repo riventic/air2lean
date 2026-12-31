@@ -81,22 +81,19 @@ fn maybe(p: ?*u32, j: ?Job, v: ?u32) void {
     if (j) |k| @atomicStore(u32, k.at, k.weight, .release);
 }
 
-/// The exact types of the worker's parameters, which the translator asks for.
-inline fn maybeArgs(p: ?*u32, j: ?Job, v: ?u32) struct { ?*u32, ?Job, ?u32 } {
-    return .{ p, j, v };
-}
-
 /// Optionals of a pointer, a struct and an integer.
 pub fn optional(p: ?*u32, j: ?Job, v: ?u32) !void {
     const h = try Thread.spawn(.{}, maybe, .{ p, j, v });
     h.join();
 }
 
-pub fn optionalMade(j: Job, v: u32) !void {
-    const h = try Thread.spawn(.{}, maybe, maybeArgs(j.at, j, v));
+/// Optionals made at the spawn, some or null.
+pub fn optionalMade(j: Job, v: u32, on: bool) !void {
+    const p: ?*u32 = if (on) j.at else null;
+    const k: ?Job = if (on) null else j;
+    const w: ?u32 = v;
+    const h = try Thread.spawn(.{}, maybe, .{ p, k, w });
     h.join();
-    const g = try Thread.spawn(.{}, maybe, maybeArgs(null, null, v));
-    g.join();
 }
 
 fn settle(r: anyerror!u32, p: *u32) void {

@@ -1,5 +1,5 @@
 //! Children of every kind in a program with a `threadlocal` global: each makes its own instance first
-//! (`Sem.threadStorage`). spawn_certificates.py checks the certificates.
+//! (`Sem.threadStorage`). The tasks of `std.Io` do not use it, as the translator demands (docs/generated-code.md). spawn_certificates.py checks the certificates.
 const std = @import("std");
 const Thread = std.Thread;
 const Io = std.Io;
@@ -40,20 +40,29 @@ pub fn shape(s: Shape, p: *u32) !void {
     h.join();
 }
 
+fn put(j: Job) void {
+    j.at.* = j.weight;
+}
+
+fn putShape(s: Shape, p: *u32) void {
+    switch (s) {
+        .none => {},
+        .size => |n| p.* = n,
+    }
+}
+
 pub fn task(io: Io, g: *Io.Group, j: Job, s: Shape) void {
-    g.@"async"(io, give, .{j});
-    g.@"async"(io, draw, .{ s, j.at });
+    g.@"async"(io, put, .{j});
+    g.@"async"(io, putShape, .{ s, j.at });
 }
 
 fn next(j: Job) u32 {
-    count +%= j.weight;
-    return count;
+    return j.weight +% 1;
 }
 
 fn sizeOf(s: Shape, d: u32) u32 {
-    count +%= d;
     return switch (s) {
-        .none => count,
+        .none => d,
         .size => |n| n,
     };
 }

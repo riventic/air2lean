@@ -1,5 +1,5 @@
 //! Futures whose result has no certificate rule (`Certificate.awaitable`, `Certificate.sameResult`): a tagged union, and
-//! an error of a declared set inside a struct or an optional, a volatile pointer. future_certificates.py checks the reasons.
+//! an error of a declared set inside a struct or an optional, and other results without a rule in memory. future_certificates.py checks the reasons.
 const Io = @import("std").Io;
 
 const Shape = union(enum) { none, size: u32 };
@@ -37,13 +37,32 @@ pub fn cancelUnion(io: Io, x: u32) u32 {
     return sizeOf(f.cancel(io));
 }
 
-fn portOf(p: *volatile u32) *volatile u32 {
-    return p;
+fn anyOf(x: u32) ?anyerror {
+    return if (x == 0) null else error.Some;
+}
+
+const Empty = struct {};
+
+fn emptyOf(p: *u32) Empty {
+    p.* = 1;
+    return .{};
+}
+
+fn twiceOf(x: u32) ??u32 {
+    return if (x == 0) null else @as(?u32, x);
 }
 
 /// Nothing reads the result: the spawn alone is refused.
-pub fn dropPort(io: Io, p: *volatile u32) void {
-    _ = io.async(portOf, .{p});
+pub fn dropAny(io: Io, x: u32) void {
+    _ = io.async(anyOf, .{x});
+}
+
+pub fn dropEmpty(io: Io, p: *u32) void {
+    _ = io.async(emptyOf, .{p});
+}
+
+pub fn dropTwice(io: Io, x: u32) void {
+    _ = io.async(twiceOf, .{x});
 }
 
 pub fn awaitRow(io: Io, x: u32) u32 {
@@ -59,7 +78,9 @@ pub fn cancelMaybe(io: Io, x: u32) bool {
 comptime {
     _ = &awaitUnion;
     _ = &cancelUnion;
-    _ = &dropPort;
+    _ = &dropAny;
+    _ = &dropEmpty;
+    _ = &dropTwice;
     _ = &awaitRow;
     _ = &cancelMaybe;
 }

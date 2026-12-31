@@ -6315,7 +6315,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
         s!"theorem dispatch_{d}{t.binders} :",
         s!"    Lean.Order.PartialOrder.rel ({child s!"({t.term t.vars} : {T})"}) ({ns}.dispatch {t.term t.vars}) := by",
         s!"{enter}  by_cases h : {t.defined}",
-        s!"  · obtain ⟨{", ".intercalate names}⟩ := h",
+        s!"  · {if names.length == 1 then s!"have {names[0]!}" else s!"obtain ⟨{", ".intercalate names}⟩"} := h",
         s!"    rw [{run} (t := ({t.term t.vars} : {T})) {task} rfl rfl]"] ++
         (if t.kind == .future then #[s!"    rw [worker_{declOf t.f}]", s!"    simp only [{ns}.dispatch, {rules}air_sem]",
             s!"    exact futureChild_le fun a => completeTask_le result_{declOf t.f} rfl p a"]
