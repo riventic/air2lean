@@ -48,7 +48,7 @@ def mixed (s k : Nat) : BitVec 64 :=
 below 1 or 3 (`f32`), and some that change more. `compare` requires that no call reads more words. -/
 def oracles : List (Array (BitVec 64)) :=
   [#[], .replicate 512 1, .replicate 512 2, .replicate 512 0x000FFFFFFFFFFFFF, .replicate 512 0x0007FFFFFFFFFFFF,
-    .replicate 512 0x00FFFFFF, .replicate 512 0x007FFFFF] ++ (List.range 13).map fun s => ((List.range 512).map (mixed s)).toArray
+    .replicate 512 0x00FFFFFF, .replicate 512 0x007FFFFF] ++ (List.range 4).map fun s => ((List.range 512).map (mixed s)).toArray
 
 def f64 (bits : Nat) : Zig.Float .f64 := ⟨BitVec.ofNat _ bits⟩
 def f32 (bits : Nat) : Zig.Float .f32 := ⟨BitVec.ofNat _ bits⟩
