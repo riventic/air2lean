@@ -206,6 +206,8 @@ def main (args : List String) : IO Unit := do
     "example : successful ((Dispatch.innerValue 0 3).map BitVec.toNat) = some 3 := by native_decide\nexample : successful ((Dispatch.innerValue 0 0).map BitVec.toNat) = some 0 := by native_decide\nexample : successful ((Dispatch.innerValue 5 9).map BitVec.toNat) = some 9 := by native_decide\nexample : successful ((Dispatch.innerValue 1 9).map BitVec.toNat) = some 99 := by native_decide"
   writeCase dir "countdown" countdown
     "example : successful ((Dispatch.countdown 0).map BitVec.toNat) = some 0 := by native_decide\nexample : successful ((Dispatch.countdown 3).map BitVec.toNat) = some 6 := by native_decide\nexample : successful ((Dispatch.countdown 200).map BitVec.toNat) = some 144 := by native_decide"
+  -- (the AIR behind Countdown/Gen.lean, which CountdownProof.lean proves)
+  IO.FS.writeFile (dir / "countdown.json") (countdown.pretty ++ "\n")
   -- A block of 8 bytes at 0x1000: a pointer into it and one past it, and two without a block.
   writeCase dir "pointerSwitch" pointerSwitch
     "private def block : Zig.Mem := { blocks := #[{ bytes := Array.replicate 8 .undef, align := 1, kind := .heap, live := true, addr := 0x1000 }] }\nprivate def at_ (p : Zig.Ptr) : Option Nat := (((Dispatch.pointerSwitch p).run block).run.bind Except.toOption).map (·.1.toNat)\nexample : at_ ⟨some 0, 4⟩ = some 7 := by native_decide\nexample : at_ ⟨some 0, 8⟩ = some 8 := by native_decide\nexample : at_ ⟨none, 0x1008⟩ = some 8 := by native_decide\nexample : at_ ⟨none, 0x1005⟩ = some 9 := by native_decide"

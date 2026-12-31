@@ -342,6 +342,8 @@ FIXTURES = [
      ["--namespace", "Moves", "--prefix", "moves."], "exact"),
     ("tests/roadmap/dispatch-templates/Tok/Gen.lean", "tests/roadmap/dispatch-templates/air",
      ["--namespace", "Tok", "--prefix", "source."], "exact"),
+    # dispatch/check.sh: the hand-written AIR of a nested machine (Emitter.lean).
+    ("tests/roadmap/dispatch/Countdown/Gen.lean", "tests/roadmap/dispatch/air", ["--namespace", "Dispatch"], "exact"),
     ("tests/roadmap/loop-tactics/digest/Digest/Gen.lean", "tests/roadmap/loop-tactics/digest/air",
      ["--namespace", "Digest", "--prefix", "digest."], "exact"),
     ("tests/roadmap/loop-tactics/blocks/Blocks/Gen.lean", "tests/roadmap/loop-tactics/blocks/air",
