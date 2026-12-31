@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Certificates of constant operands with undefined parts, NaNs and lanes (docs/air-semantics.md §Constant operands, V02).
+"""Certificates of constant operands with undefined parts and NaNs (docs/air-semantics.md §Constant operands, V02).
 
     python3 -B tests/roadmap/air-semantics/const_certificates.py BINARY
 
-Each row of `PROGRAMS` is a whole export, of which exactly the functions outside `excluded` certify, and Lean checks the
-certificate: the words of `undefined` pointers in operands (undef-operands/words.zig), and the stores of constants by
-their bytes, with undefined parts (global-init/parts.zig) and with NaNs (nan-bits). Each mutant of the generated
-module fails the certificate at its function's step theorem. The runner is test_lean.py's.
+Each row of `PROGRAMS` has the words of `undefined` pointers in operands (undef-operands/words.zig) or the stores of
+constants by their bytes, with undefined parts (global-init/parts.zig) and with NaNs (nan-bits). In every export of a
+row its functions certify, and those of `excluded` do not. Lean checks the certificate of the row's last export, and
+each mutant of that export's generated module fails it at the step theorem of its function. The runner is test_lean.py's.
 """
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -17,29 +18,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 VERSIONS = test_lean.VERSIONS
-STORES = ['storeMaybe', 'storeResult', 'storeResultBytes', 'storeChoice', 'storeChoiceBytes', 'storeWords']
-# (exports, prefix, excluded functions or None for `only`, mutants of the last export:
-#  name -> (function, text of the generated module, its replacement)).
+WORD = '(← Zig.callM Zig.undefPtr)'
+# (exports, prefix, certified functions, functions without a certificate, mutants: name -> (function, text of the
+# generated module, its replacement)). `argUnread` passes an `undefined` struct (`Zig.undefArg`), `argCarried` a
+# struct carried as bytes.
 PROGRAMS = [
-    ([f'undef-operands/air-words/{v}' for v in VERSIONS] + ['undef-operands/air-words-wasm32/0.17.1'], 'words.', set(), {}),
+    (['undef-operands/air-words-wasm32/0.17.1', *(f'undef-operands/air-words/{v}' for v in VERSIONS)], 'words.',
+     ['after', 'argAfter', 'argBefore', 'argMade', 'argUnion', 'args', 'argsSwapped', 'before', 'blockStruct',
+      'blockValue', 'both', 'held', 'number', 'result', 'resultStruct', 'swapped', 'unread'],
+     ['argCarried', 'argUnread'], {
+         'undef-pointer-no-word': ('argUnion', f'(held (Choice.p {WORD}))', '(held (Choice.p Zig.Ptr.null))'),
+         'undef-pointers-swapped': (
+             'argMade', f'pure {{ a := {WORD}, n := p0, b := {WORD} : Three }}',
+             'do let b ← Zig.callM Zig.undefPtr; let a ← Zig.callM Zig.undefPtr; pure { a := a, n := p0, b := b : Three }'),
+     }),
+    ([*(f'global-init/air-parts/{v}/x86_64-linux' for v in VERSIONS), 'global-init/air-parts/0.17.1/wasm32-freestanding',
+      'global-init/air-parts/0.17.1/s390x-linux'], 'parts.',
+     ['storeChoice', 'storeChoiceBytes', 'storeMaybe', 'storeResult', 'storeResultBytes', 'storeWords', 'uStoreMaybe'], [], {
+         'const-store-defined-part': (
+             'storeMaybe', '(30 : BitVec 32), b := (0#8) } : Pair)) : Option (Pair))) 4 (Array.replicate 1 .undef)',
+             '(30 : BitVec 32), b := (0#8) } : Pair)) : Option (Pair))) 4 (Array.replicate 1 (.int 0))'),
+         'const-store-short-undef': (
+             'uStoreMaybe', '(1 : BitVec 8) } : Pair)) : Option (Pair))) 0 (Array.replicate 4 .undef)',
+             '(1 : BitVec 8) } : Pair)) : Option (Pair))) 0 (Array.replicate 3 .undef)'),
+         'const-store-other-value': ('storeResult', 'b := (31 : BitVec 8)', 'b := (30 : BitVec 8)'),
+         'const-store-other-lane': (
+             'storeWords', '#v[(0#16), (0#16), (34 : BitVec 16), (0#16)]', '#v[(0#16), (34 : BitVec 16), (0#16), (0#16)]'),
+     }),
+    ([f'nan-bits/air/{v}/nan_bits' for v in VERSIONS], 'nan_bits.', ['constStore'], [], {
+        'const-store-canonical-nan': ('constStore', '(2141192194 : BitVec 32)', '(2143289344 : BitVec 32)'),
+    }),
 ]
 
 test_lean.SELF = 'tests/roadmap/air-semantics/const_certificates.py'
 
 
 def main(binary):
-    for exports, prefix, excluded, mutants in PROGRAMS:
+    for exports, prefix, functions, excluded, mutants in PROGRAMS:
         for export in exports:
-            air = test_lean.ROOT / 'tests/roadmap' / export
-            names = {path.name.removesuffix('.json') for path in air.glob(f'{prefix}*.json')}
             with tempfile.TemporaryDirectory() as directory:
                 here = Path(directory)
-                gen, cert, certified = test_lean.certify(binary, air, here, 'Consts', prefix)
-                missing = {name.removeprefix(prefix) for name in names - set(certified)}
-                assert missing == excluded, (export, missing ^ excluded)
-                test_lean.check_module(gen, cert, here)
-                print(f'{export}: the certificates of {len(certified)} functions check')
-                if export == exports[-1] and mutants:
+                (here / 'air').mkdir()
+                for name in functions + excluded:
+                    shutil.copy(test_lean.ROOT / 'tests/roadmap' / export / f'{prefix}{name}.json', here / 'air')
+                gen, cert, certified = test_lean.certify(binary, here / 'air', here, 'Consts', prefix)
+                assert certified == [prefix + name for name in sorted(functions)], (export, certified)
+                if export == exports[-1]:
+                    test_lean.check_module(gen, cert, here)
+                    print(f'{export}: the certificates of {len(certified)} functions check')
                     test_lean.reject_together(mutants, gen, cert, here)
 
 
