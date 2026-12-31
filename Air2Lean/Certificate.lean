@@ -339,7 +339,7 @@ interpreter has a 64-bit length on every target: `Sem.wideSlice` (`Air2Lean/SemW
 def narrowPtr (f : Func) : Bool := Sem.ptrWidth? f == some .w32
 
 /-- A slice of a target whose pointer width the model has. -/
-def sliceVal (f : Func) (t : TyId) : Bool := f.sliceTy t && (Sem.ptrWidth? f).isSome
+def plainSliceTy (f : Func) (t : TyId) : Bool := f.sliceTy t && (Sem.ptrWidth? f).isSome
 
 /-- A Lean identifier for the Zig name `n`, distinct for each name (a `'` for a dot, any other character of
 no identifier by its code between two `!`). -/
@@ -441,14 +441,14 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decT := fun t => s!"(Value.toPtr {t})", encF := "Value.ptr", decF := "Value.toPtr" }
     -- A slice of a function in `Zig.MemM` (a pure function's `[]const T` is an `Array`;
     -- `localReason` excludes it).
-    else if sliceVal f t && narrowPtr f then some {
+    else if plainSliceTy f t && narrowPtr f then some {
       lean := "Zig.Slice32", enc := fun v => s!"(Value.slice (wideSlice {v}))",
       dec := fun i => s!"((args.getD {i} .void).toSlice32)",
       decVar := fun i => s!"v{i}.toSlice32",
       decT := fun t => s!"(Value.toSlice32 {t})", encF := "(fun s => Value.slice (wideSlice s))", decF := "Value.toSlice32",
       -- The length is a `usize` of the target (`Sem.sliceFits`), which `valOk` does not say.
       ok := fun air v => argTest air t v, inv := fun _ h => s!"valOk_slice32 {h} rfl rfl" }
-    else if sliceVal f t then some <| valOk "valOk_slice" {
+    else if plainSliceTy f t then some <| valOk "valOk_slice" {
       lean := "Zig.Slice", enc := fun v => s!"(Value.slice {v})",
       dec := fun i => s!"((args.getD {i} .void).toSlice)",
       decVar := fun i => s!"v{i}.toSlice",
@@ -1057,7 +1057,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless f.ptrTy i.ty do throw s!"inst {i.id}: a payload pointer of a type outside the fragment"
   -- A slice operand: an instruction of a slice type.
   let sliceOf (v : Val) : Option TyId := match v with
-    | .inst x => (tyOfInst x).filter (sliceVal f)
+    | .inst x => (tyOfInst x).filter (plainSliceTy f)
     | _ => none
   let sliceVal (v : Val) : Except String Unit := do
     unless (sliceOf v).isSome do throw s!"inst {i.id}: a slice outside the fragment"
@@ -1276,7 +1276,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | _ => false
     -- A cast between slices, or one of errors (`Sem.optCast`, `Sem.errCast`).
     let valueCast := match a with
-      | .inst x => (tyOfInst x).any fun t => (sliceVal f t && sliceVal f i.ty && Sem.optCastOk f i.ty t) ||
+      | .inst x => (tyOfInst x).any fun t => (plainSliceTy f t && plainSliceTy f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).isSome
       | _ => false
     -- `@intFromBool` and its inverse, over one bit.
@@ -1331,13 +1331,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless f.ptrTy i.ty do throw s!"inst {i.id}: a slice pointer outside the fragment"
   | .arrayToSlice p => do
     let t ← ptrVal p
-    unless (Sem.countOf? f t).isSome && sliceVal f i.ty do
+    unless (Sem.countOf? f t).isSome && plainSliceTy f i.ty do
       throw s!"inst {i.id}: a slice of an array outside the fragment"
   -- The bounds that the translator checks here are those of Sema's own check (`boundsReason`).
   | .slice p n => do
     let _ ← ptrVal p
     vals [n]
-    unless typed (fun t => (Sem.usizeOf? f t).isSome) n && sliceVal f i.ty do
+    unless typed (fun t => (Sem.usizeOf? f t).isSome) n && plainSliceTy f i.ty do
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
@@ -2084,7 +2084,7 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
     s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
   match f.types[t]? with
   | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
-  | some (.ptr ..) => if sliceVal f t && narrowPtr f then some "toSlice32_wide" else none
+  | some (.ptr ..) => if plainSliceTy f t && narrowPtr f then some "toSlice32_wide" else none
   | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
   | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
   | some (.array _ p _) => wrap "toArr_ofArr" "enc" "dec" p

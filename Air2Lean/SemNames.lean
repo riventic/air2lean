@@ -146,7 +146,8 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
     (x : BitVec w) :
     tagNameIn first fields x = Value.slice <$> (match tr.find? (Zig.val false x) with
       | some s => pure s
-      | none => throw .illegal : Zig.Result Zig.Slice) := tagNameIn_treeOf id tr found only x
+      | none => throw .illegal : Zig.Result Zig.Slice) := by
+  rw [tagNameIn_treeOf id tr found only x]; rfl
 
 /-! ## Comparisons and conversions of enums -/
 

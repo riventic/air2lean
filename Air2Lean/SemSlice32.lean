@@ -18,9 +18,8 @@ theorem Typed.slice32 {f : Func} {n : Nat} {t : TyId} {c : Bool} {u : TyId}
     Typed f (n + 1) t (fun s => Value.slice (wideSlice s)) Value.toSlice32 where
   ok_of {v} hv := by
     rw [← hv]
-    simp only [valOkIn, h, sliceFits, hw, valOk, wideSlice_len, toNat_wide32, Bool.and_true, Bool.or_eq_true,
-      decide_eq_true_eq]
-    exact .inr v.toSlice32.len.isLt
+    simp only [valOkIn, h, sliceFits, hw, valOk, wideSlice_len, wide_fits, Nat.reduceMul, Nat.reducePow, decide_true,
+      Bool.or_true, Bool.true_and, beq_self_eq_true]
   inv _ hv := valOk_slice32 hv h hw
 
 end Air2Lean.Sem
