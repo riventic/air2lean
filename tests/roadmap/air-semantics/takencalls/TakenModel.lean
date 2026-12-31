@@ -70,7 +70,9 @@ theorem store_cases (p : Ptr) (v : BitVec 32) (m : Mem) :
       unfold raceCheck at hr
       split at hr
       · cases hr
-      · exact raceAt_illegal hr
+      · obtain ⟨entry, _, hentry⟩ := Array.exists_of_findSome?_eq_some hr
+        simp only [racePair] at hentry
+        split at hentry <;> (try split at hentry) <;> simp_all
     subst he
     simp [storeBytes, recordAccess, Mem.accessW, h, hK, hr, zig_unfold]
 
