@@ -65,15 +65,15 @@ def PumpStmt : Prop :=
     (fun _ => FAssn.ex fun c' => ⟪Ran c n.toNat c'⟫ ⋆ up (pts p 4 c') ⋆ plain)
 
 /-- What `seek` answers: a step hit 0 before the cap, or `cap` steps did not. -/
-inductive Sought (c : BitVec 32) (cap : Nat) : Bool → BitVec 32 → Prop
-  | hit {n c₁ c₂} : Sought c n false c₁ → n < cap → Try c₁ true c₂ → Sought c cap true c₂
-  | none : cap = 0 → Sought c cap false c
-  | more {n c₁ c₂} : Sought c n false c₁ → cap = n + 1 → Try c₁ false c₂ → Sought c cap false c₂
+inductive Sought (c : BitVec 32) : Nat → Bool → BitVec 32 → Prop
+  | none : Sought c 0 false c
+  | more {n c₁ c₂} : Sought c n false c₁ → Try c₁ false c₂ → Sought c (n + 1) false c₂
+  | hit {n cap c₁ c₂} : Sought c n false c₁ → n < cap → Try c₁ true c₂ → Sought c cap true c₂
 
-@[fsym] theorem Sought.zero {c : BitVec 32} {n : Nat} (hn : n = 0) : Sought c n false c := .none hn
+@[fsym] theorem Sought.zero {c : BitVec 32} {n : Nat} (hn : n = 0) : Sought c n false c := hn ▸ .none
 
 @[fsym] theorem Sought.succ {c c₁ c₂ : BitVec 32} {n m : Nat} {b : Bool} (h : Sought c n false c₁) (ht : Try c₁ b c₂)
-    (hb : ¬b = true) (hm : m = n + 1) : Sought c m false c₂ := .more h hm (Bool.eq_false_iff.2 hb ▸ ht)
+    (hb : ¬b = true) (hm : m = n + 1) : Sought c m false c₂ := hm ▸ .more h (Bool.eq_false_iff.2 hb ▸ ht)
 
 @[fsym] theorem Sought.found {c c₁ c₂ : BitVec 32} {n cap : Nat} (h : Sought c n false c₁) (ht : Try c₁ true c₂)
     (hn : n < cap) : Sought c cap true c₂ := .hit h hn ht
@@ -122,7 +122,7 @@ def PumpThenStmt : Prop :=
 /-- True, but it does not say what the state is after some of the iterations. -/
 def PumpAnyStmt : Prop :=
   ∀ (p : Ptr) (n c : BitVec 32), FTotalTriple (up (pts p 4 c) ⋆ plain) (pumpAny p n)
-    (fun _ => FAssn.ex fun c' => up (pts p 4 c') ⋆ plain)
+    (fun _ => FAssn.ex fun c' : BitVec 32 => up (pts p 4 c') ⋆ plain)
 
 /-- False: the loop does one step less. -/
 def PumpMoreStmt : Prop :=

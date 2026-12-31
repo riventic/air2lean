@@ -141,7 +141,6 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   if exits.isEmpty then throwError "a loop that never ends"
   -- The kept terms' values at the entry are parameters.
   let changed := go.changed.map (·.1)
-  let isChanged (e : Expr) : Bool := changed.any fun v => e.containsFVar v.fvarId!
   let keptNames := (Array.range go.kept.size).map fun i => Id.run do
     let mut n := Name.mkSimple s!"u{i}"
     while names.contains n do n := n.appendAfter "'"
