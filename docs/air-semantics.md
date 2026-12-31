@@ -2135,11 +2135,11 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-31: 22901 functions in 1549 translations, 716 of them rejected and 22185 accepted. `Sem` covers
-22106 of the accepted ones. The generator writes a certificate for 13496. That is an upper bound, not the number that
+22106 of the accepted ones. The generator writes a certificate for 13983. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
-13496 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 656 of the
+13983 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
@@ -2350,8 +2350,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   blocks that differ in their operands' names only, a fault (`blocks/blocks.zig`), memory operands and environment
   reads. Each mutant of a generated module fails its certificate, and so does a table of answers without a site's row or
   with another definition in it.
-* `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `mem.absorbSentinel`, which reads a slice
-  through a copy (§Locals), and two mutants of its generated code.
+* `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
+  `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
@@ -2416,9 +2416,9 @@ under each of its reasons; in parentheses: by this reason only): float `@divExac
 with safety 18 (18) and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1264,
+Missing certificates, by the first reason of each function: a callee outside the fragment 2410, an operand outside it 1264,
 a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
-the translator and the semantics place differently 613, a store of a type outside it 555. A block of inline assembly
+the translator and the semantics place differently 181, a store of a type outside it 555. A block of inline assembly
 keeps 9 outside: 6 by a memory region, 2 by a device contract and 1 by a spin hint.
 
 Certificates and proofs, by the functions they unlock in the committed examples:

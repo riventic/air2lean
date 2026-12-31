@@ -150,7 +150,7 @@ These runners also report kills of mutants that are not edits of a retained tran
   (`tests/roadmap/interfaces`): no call, two calls, another pointer, other arguments. The
   certificate must fail, first at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/copy_certificates.py` (V02): a changed local of a copied slice in the generated code of
-  `mem.absorbSentinel`; its certificate must fail at the step theorem.
+  `sliceContainsSlice` of `FixedBufferAllocator`; its certificate must fail at the step theorem.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.
