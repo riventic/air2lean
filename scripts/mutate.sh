@@ -631,8 +631,10 @@ translator_report() {
 # require_mutated <label>: a mutation that changed none of the sources it may edit (a sed whose
 # pattern stopped matching, an unchanged translation) would run the unmutated build and report a
 # survivor that proves nothing. Abort as a setup failure instead: never "survived" or "killed".
+# Sets mutated_pairs to the "<source>:<backup>" of each changed source.
 require_mutated() {
   local pair
+  mutated_pairs=()
   for pair in "$gen_file:$gen_backup" "$options_gen:$options_backup" "$variants_gen:$variants_backup" \
       "$layout_gen:$layout_backup" "$slices_gen:$slices_backup" "$basic_lean:$basic_backup" \
       "$lemmas_lean:$lemmas_backup" "$round_lean:$round_backup" "$mem_lean:$mem_backup" \
@@ -640,8 +642,9 @@ require_mutated() {
       "$lists_environment:$lists_environment_backup" "$asm_zig:$asm_backup" "$vec_lean:$vec_backup" \
       "$endian_lean:$endian_backup" \
       "$thread_lean:$thread_backup" "$sched_lean:$sched_backup" "$allowed_lean:$allowed_backup"; do
-    cmp -s "${pair%%:*}" "${pair#*:}" || return 0
+    cmp -s "${pair%%:*}" "${pair#*:}" || mutated_pairs+=("$pair")
   done
+  [ "${#mutated_pairs[@]}" -eq 0 ] || return 0
   echo "error: $1: the mutation changed no source file (its pattern no longer matches?)" >&2
   exit 1
 }
@@ -686,7 +689,16 @@ run_and_report() {
   # <dir>: the tree the test runs in; a mutation tree was checked by tree_mutated.
   local label=$1 ex=$2 dir=${3:-$repo_root}
   mutations_run=$((mutations_run + 1))
-  [ "$dir" != "$repo_root" ] || require_mutated "$1"
+  # A mutation of the example's generated module is declared to diff.sh, which refuses any other
+  # module that is not the translation (check-tree.py check-models).
+  local pair module mutant=""
+  if [ "$dir" = "$repo_root" ]; then
+    require_mutated "$1"
+    module="Proofs/$(printf '%s' "${ex:0:1}" | tr '[:lower:]' '[:upper:]')${ex:1}/Gen.lean"
+    for pair in "${mutated_pairs[@]}"; do
+      [ "${pair%%:*}" != "$module" ] || mutant="$module=${pair#*:}"
+    done
+  fi
   local out
   out=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-diff.XXXXXX")
   local status=0
@@ -703,7 +715,7 @@ run_and_report() {
   # preflight runs `lean-deps.py --runtime-root check`), so the differential build does not
   # elaborate the Mem/Conc lemmas that Lean-runtime mutants (e.g. k/n) correctly break.
   (cd -- "$dir" && AIR2LEAN_DIFF_REPORT="$report_dir/summary.json" AIR2LEAN_EXAMPLES=$ex \
-    bash scripts/diff.sh) >"$out" 2>&1 || status=$?
+    AIR2LEAN_DIFF_MUTANT=$mutant bash scripts/diff.sh) >"$out" 2>&1 || status=$?
   local total_line
   total_line=$(grep '^TOTAL:' "$out" || true)
   if [ -z "$total_line" ]; then

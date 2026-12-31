@@ -57,9 +57,9 @@ def binding_cases(exe, tmp, version):
     done, text = translate(exe, tmp, air, rows)
     assert done.returncode == 0, done.stderr
     for name in ("log", "logContract", "logEvidence", "panic", "panicContract", "panicEvidence"):
-        assert f"(_root_.Zig.Env.Boxhub.{name} Zig.PtrWidth.w32)" in text, (air, name)
+        assert f"(_root_.Zig.Env.HostLog.{name} Zig.PtrWidth.w32)" in text, (air, name)
     assert '"premise":"ENV-04"' in text and "PtrWidth.w64" not in text, air
-    assert set(unbound(exe, air)) == {"boxhub_log", "boxhub_panic"}, air
+    assert set(unbound(exe, air)) == {"host_log", "host_panic"}, air
     for symbol in SYMBOLS:
         # Without its row, the other import's row does not bind it.
         one = {**rows, "models": [m for m in rows["models"] if m["symbol"] != symbol]}
@@ -77,15 +77,15 @@ def binding_cases(exe, tmp, version):
 def rule_import_cases(exe, tmp, version):
     """A third import stays unbound beside a bound one, and its empty row is no registry."""
     air = f"{version}/rule-import"
-    assert set(unbound(exe, air)) == {"boxhub_log", "boxhub_rule_decide"}, air
+    assert set(unbound(exe, air)) == {"host_log", "host_rule_decide"}, air
     rows = fill(BINDINGS, template(exe, tmp, air))
     done, _ = translate(exe, tmp, air, rows)
-    assert done.returncode == 1, "the empty row of boxhub_rule_decide was accepted"
+    assert done.returncode == 1, "the empty row of host_rule_decide was accepted"
     rows["models"] = [m for m in rows["models"] if m["symbol"] in SYMBOLS]
-    assert [m["symbol"] for m in rows["models"]] == ["extern:boxhub_log"], rows["models"]
+    assert [m["symbol"] for m in rows["models"]] == ["extern:host_log"], rows["models"]
     done, _ = translate(exe, tmp, air, rows)
     assert done.returncode == 1 and "CALLEE_EXTERN_UNBOUND" in done.stderr and \
-        "boxhub_rule_decide" in done.stderr and "'boxhub_log'" not in done.stderr, done.stderr
+        "host_rule_decide" in done.stderr and "'host_log'" not in done.stderr, done.stderr
 
 
 def python_call_cases(exe, tmp, version):

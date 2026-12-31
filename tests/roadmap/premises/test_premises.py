@@ -2651,7 +2651,7 @@ class RepositoryTests(unittest.TestCase):
         host = "tests/roadmap/host-imports/HostProofs.lean"
         for name in ("logRecord_spec", "fail_spec", "logShort_spec", "logShort_long"):
             via = self.entries[(host, f"HostImports.Proofs.{name}")]["via"]
-            self.assertIn("runtime module ZigLean.Env.Boxhub", via["ENV-04"], name)
+            self.assertIn("runtime module ZigLean.Env.HostLog", via["ENV-04"], name)
         self.assertIn("EXT-03", self.premises_of("tests/roadmap/registry-width/WidthProofs.lean",
                                                  "RegistryWidth.Proofs.fillSlice_region"))
         registries = {m: r for f in self.repo.files.values() for m, r in f.gate_imports.items()}
