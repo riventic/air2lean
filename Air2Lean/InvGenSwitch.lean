@@ -330,7 +330,7 @@ def withMachine {α : Type} (body again : Name) (inner : Array Inner) (counts : 
   if counts then
     if (bitVecWidth? (← whnfR sel.ty)).isNone then return none
     let steps ← runsAt none
-    unless ← steps.anyM fun st => st.next?.anyM sel.computed do return none
+    unless ← (steps.filterMap (·.next?)).anyM sel.computed do return none
     readable steps
     let (up, mirrors, steps) ← counting structName inner s sel field steps
     return some (← k { xs, σ, ε, structName, pure_ := ty.isAppOf `Zig.M, s, sel, states := #[], steps,
