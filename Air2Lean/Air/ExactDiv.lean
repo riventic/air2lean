@@ -40,7 +40,8 @@ def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionChe
   let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
     | some (.cmp .eq a f) => match a, opOf a with
       -- The truncated quotient compared with its own floor.
-      | .inst r, some (.div .divTrunc ..) | .inst r, some (.div .divExactSafe ..) => if isFloorOf f r then .float r else .compare a
+      | .inst r, some (.div .divTrunc ..) | .inst r, some (.div .divExactSafe ..) =>
+        if isFloorOf f r then .float r else .compare a
       | _, _ => .compare a
     | _ => .unknown
   (safetyChecks "exactDivisionRemainder" insts).map fun check =>

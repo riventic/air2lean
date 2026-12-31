@@ -7029,7 +7029,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   -- Only a cast, `@intFromPtr` and a use as a value take a `volatile` pointer.
   let device (v : Val) : Bool := !(i.op matches .bitcast ..) && (valTy tyOf v).any f.volatileTy
   if i.op.effects.places.any device || i.op.effects.derives.any device || i.op.effects.access.any (device ·.1) then
-    ["an access or a projection through a `volatile` pointer: a device's (`Zig.vload`, `Zig.vstore`; not staged)"]
+    ["`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"]
   else match i.op with
   | .load p => if cell p || bitsVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
