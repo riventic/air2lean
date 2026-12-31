@@ -13,6 +13,8 @@ array (`evalPure_closed`).
 
 namespace Air2Lean.Sem.Cert
 
+open Zig (Result)
+
 /-- The bytes of a carried value that an instruction gives. -/
 def bytes? (r : Result Value) : Option (Array Zig.Byte) :=
   match r.run with
@@ -67,11 +69,11 @@ theorem operand_env {f : Func} {env env' : Env} {v : Val} (h : ∀ k, v = .inst 
       ∀ exact, carriedOperand f env exact v = carriedOperand f env' exact v := by
   have ho : operand f env v = operand f env' v := by
     cases v with
-    | inst k => unfold operand; rw [h k rfl]
+    | inst k => simp only [operand, h k rfl]
     | _ => rfl
   refine ⟨ho, ?_, fun exact => ?_⟩
   · cases v with
-    | inst k => unfold operandTy; rw [h k rfl]
+    | inst k => simp only [operandTy, h k rfl]
     | _ => rfl
   · unfold carriedOperand
     split <;> first | rfl | (rw [ho]) | exact ho
