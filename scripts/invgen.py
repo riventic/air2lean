@@ -166,6 +166,9 @@ FIRST = [
     ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
     ('Proofs/Shared/MutexCounter/ThreadInv.lean', '.', 'Proofs.Shared.MutexCounter.ThreadForms', 'Zig.MutexCounter'),
     ('Proofs/Threads/CounterInv.lean', '.', 'Proofs.Threads.CounterForms', 'Threads.Counter'),
+    ('Proofs/Atomics/StackLoopInv.lean', '.', 'Proofs.Atomics.StackForms', 'Atomics.Stack'),
+    ('Proofs/Threadsync/EventInv.lean', '.', 'ZigLean.Sep.Std.ThreadEvent', 'Zig'),
+    ('Proofs/Threadsync/CondInv.lean', '.', 'ZigLean.Sep.Std.ThreadCond', 'Zig'),
     *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
 
@@ -175,10 +178,13 @@ FIRST = [
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms',
               'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
               'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
-              'Counts.Forms'}
+              'Counts.Forms', 'Proofs.Atomics.StackForms', 'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
 
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
+
+# The place of a thread in a sync object's code that is set twice.
+PLACE_SET = 'Zig.FPlace.set_set'
 
 # The value of each flagged float operation that a loop may fold with, and the load of an item of a region of bytes:
 # with it the arrays that a loop only reads are owned as such regions (Air2Lean/InvGenDigest.lean).
@@ -201,6 +207,13 @@ FIRST_CONTRACTS = {
     'Proofs/Threads/CounterInv.lean': (
         'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
+    'Proofs/Atomics/StackLoopInv.lean': (
+        'Proofs.Atomics.StackInv', [f'Atomics.Stack.{step}' for step in ('wp_rload', 'wp_next', 'wp_cas')]),
+    'Proofs/Threadsync/EventInv.lean': (
+        'Proofs.Threadsync.EventSteps', ['Zig.ThreadEventCode.dwait_wp', 'Zig.FEvent.wp_load', 'Zig.FEvent.wp_cas',
+                                         'Zig.ThreadEventCode.gD_set', PLACE_SET]),
+    'Proofs/Threadsync/CondInv.lean': (
+        'ZigLean.Sep.Sync.Cond', ['Zig.FCond.wp_sload', 'Zig.FCond.wp_post', PLACE_SET]),
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
         'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
                                               'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
