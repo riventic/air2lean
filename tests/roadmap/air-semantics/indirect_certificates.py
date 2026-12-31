@@ -4,7 +4,7 @@
     python3 -B tests/roadmap/air-semantics/indirect_certificates.py BINARY [--jobs N]
 
 tests/roadmap/indirect-calls at every exported Zig version: the functions of `PARTS` have a certificate and
-those of `EXCLUDED` are refused with their reason; at the last version the certificates check. Then each
+no other function is there; at the last version the certificates check. Then each
 mutant of the generated module (a call of another function, of a function at another address, at an address
 that is no function) must fail the certificate, first at the function's step theorem.
 
@@ -29,12 +29,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
-# The functions of tests/roadmap/indirect-calls without a certificate, and why: a word of the reason.
-EXCLUDED = {'applyOp': 'an operand outside the fragment'}  # a constant array of function pointers
-# The certified ones in parts, each with every function that its calls can reach.
+# The functions of tests/roadmap/indirect-calls in parts, each with every function that its calls can reach.
 PARTS = [
     ['addPlain', 'addTwice', 'bump', 'bumpKind', 'getPlain', 'isOdd', 'oddPointer', 'testWith'],
-    ['apply', 'applyOr', 'applyTwice', 'callCurrent', 'compose', 'composeAt', 'countdown', 'double', 'down', 'pick',
+    ['apply', 'applyOp', 'applyOr', 'applyTwice', 'callCurrent', 'compose', 'composeAt', 'countdown', 'double', 'down', 'pick',
      'pickAndCall', 'pred', 'repeat', 'setCurrent', 'square', 'step'],
 ]
 # name -> (text of the first part's generated module, its replacement, the theorem that fails first).
@@ -49,20 +47,16 @@ MUTANTS = {
 
 CONVERSIONS = test_lean.ROOT / 'tests/roadmap/extern-abi/air-fnptr'
 CONVERSION_FLAG = '--assume-weak-exports'
-OPTIONAL = 'an operand outside the fragment: an optional constant'
+LENGTH = {'fnptr.length': 'item load', 'fnptr_lib.lib_text': 'can call `fnptr.length`', 'fnptr.text_case': 'calls `fnptr_lib.lib_text`'}
+# Version, target or both of the export -> its functions without a certificate, and why. 0.14.1 reads the table of
+# `ops_case` at a constant address.
 CONVERSION_EXCLUDED = {
-    'fnptr.apply_case': OPTIONAL, 'fnptr.get_case': OPTIONAL, 'fnptr.other_case': OPTIONAL,
-    'fnptr.same_case': OPTIONAL, 'fnptr.text_case': OPTIONAL, 'fnptr.withHalf': OPTIONAL,
-    'fnptr_lib.lib_nest': 'can call `fnptr.withHalf`', 'fnptr.nest_case': 'calls `fnptr_lib.lib_nest`',
-}
-# Version or target of the export -> its further ones. 0.14.1 reads the table of `ops_case` at a constant address.
-CONVERSION_EXCLUDED_AT = {
     '0.14.1': {'fnptr.ops_case': 'an access through a pointer outside the fragment: another constant'},
     'wasm32-wasi': {
         'fnptr.at_case': '(32-bit pointers)', 'fnptr.pick': '(32-bit pointers)', 'fnptr_lib.lib_at': '(32-bit pointers)',
-        'fnptr.length': 'item load', 'fnptr_lib.lib_text': 'can call `fnptr.length`',
         'fnptr.pick_case': 'calls `fnptr_lib.lib_pick`', 'fnptr_lib.lib_drop': 'can call `fnptr.pick`',
         'fnptr_lib.lib_pick': 'can call `fnptr.pick`'},
+    '0.16.0/wasm32-wasi': LENGTH, '0.17.1/wasm32-wasi': LENGTH,
 }
 # Arguments with an alignment (`lib_at`) and a sentinel (`lib_text`), and a result that is not null
 # (`lib_pick`, and `lib_drop`, which does not read it).
@@ -119,10 +113,9 @@ def check_conversions(binary, tmp):
         _, cert, certified = test_lean.certify(binary, air, here, 'Conversions', '', CONVERSION_FLAG)
         text = cert.read_text()
         names = {p.stem for p in air.glob('*.json')}
-        reasons = CONVERSION_EXCLUDED.copy()
-        for key in (air.parent.name, air.name):
-            reasons |= CONVERSION_EXCLUDED_AT.get(key, {})
-        excluded = {n: r for n, r in reasons.items() if n in names}
+        excluded = {}
+        for key in (air.parent.name, air.name, f'{air.parent.name}/{air.name}'):
+            excluded |= CONVERSION_EXCLUDED.get(key, {})
         assert set(certified) == names - set(excluded), (air, certified)
         for name, reason in excluded.items():
             assert re.search(rf'^\* `{re.escape(name)}`: .*{re.escape(reason)}', text, re.M), (air, name, reason)
@@ -133,7 +126,7 @@ def check_conversions(binary, tmp):
     for name in CONVERSION_PART:
         shutil.copy(CONVERSIONS / '0.17.1/x86_64-linux' / f'{name}.json', part)
     gen, cert, certified = test_lean.certify(binary, part, here, 'Conversions', '', CONVERSION_FLAG)
-    assert certified == [n for n in CONVERSION_PART if n not in CONVERSION_EXCLUDED], certified
+    assert certified == CONVERSION_PART, certified
     test_lean.check_module(gen, cert, here)
     print('conversions: the certificates check')
     return gen, cert, here
@@ -166,7 +159,7 @@ def main():
     args = parser.parse_args()
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
-        modules, here = test_lean.check_values(args.binary, Path(tmp), 'indirect_calls', PARTS, EXCLUDED)
+        modules, here = test_lean.check_values(args.binary, Path(tmp), 'indirect_calls', PARTS, {})
         test_lean.together([(test_lean.reject_generated_first, name, *modules[0], *mutation, here)
                             for name, mutation in MUTANTS.items()])
         gen, cert, here = check_conversions(args.binary, Path(tmp))
