@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Switch.wordsLeft","Switch.accepted","Switch.sumFrom","Switch.stringsLeft","Switch.stringLeft","Switch.doubleLeft"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","0da5e36a7c1b5e7e39fd8a725476441d43436ddfb48476d938869726e072887e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenCalls","f19cf8d89727aff8052c11015bcf130ff2945a15071861d30c2cab00fadfded9"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenContents","448ba748169bb86afb54b1ad5355045066e0d1e7b5caf5b366eff7d8f2895a68"],["Air2Lean.InvGenDigest","96b117bde5e31649cddd55a1231a07225b7080bf4f6859d29432f184129e311d"],["Air2Lean.InvGenHeap","030e78236978c2d5f7ee3845a6749fe1a5bcf143fb52e410f0000ae4055289f7"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","0c9177b1c16794a7309185a82eccad824a362de95c040331796f516df0959db0"],["Air2Lean.InvGenOffer","aca177c6f5ae71f344a758354173192edb3db0b72c9cf23d65a26b53a6a6467b"],["Air2Lean.InvGenProtocol","1a07d33e9fd76335647f972c23c3ba68ac36a82e94184e5c09b3586f66785895"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","0bf02c342b7e9dfef30c83d3dd9bef09ebfa51cdac141451f766f03b85b18433"],["Air2Lean.InvGenSwitch","6d3b710990a1809db08e5e95278a8fc714d48dbcf9bb0b1e97b39f9e2a724c8b"],["Air2Lean.InvGenValue","75c6ffa4cdc0dc5825e4afd5ec72d04d7662725a396503283a77ec1f9f4291c4"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"d5eae7c8c63d31ddbf626d0c22c5dbe6d56d574b23c6a2b62c7b440db5fe655c"},"inputs":[["tests/roadmap/loop-tactics/switch/Switch/Gen.lean","6a5346d0ee8c2eacc392d5ac0b9ac57129ac65e08c4eebbf7b57d6e3b81fca45"],["tests/roadmap/loop-tactics/switch/SwitchSpec.lean","5543544cb574d65b65afd647ab3ad19024789695fdcebb3052bc7131b3c2e899"]],"loops":[{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"aab47e636f927c762e662720b01b2773412bcff5738a2cdfd7b3bffc2cf5d2fb","function":"accepts","loop":"accepts.loop7","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"dd54f7c382426910dbe06748fa8408833bc790017ae6513d745d73e9282ba22c","function":"checksum","loop":"checksum.loop10","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"af1934d133c22bffe8ff68d9057ddbeb8cdc3ff6c1fdc8e83efa654929e6f3b5","function":"double","loop":"double.loop5","pruned":[]},{"fingerprint":"cbe40cdd14f99f80153efea8780e3f2e177f5cffb09b447a7e205c814e856fe9","function":"follow","loop":"follow.loop10","none":"the next state `?m.35` is computed: the states are no fixed ones"},{"fingerprint":"f03fc5505f588db5f153a2ed57ce0809597a00b824842292e28c7007e7661693","function":"spin","loop":"spin.loop8","none":"the states `look → wait → look` pass no item on the way: the loop may not end"},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"f6ea59bebbf0c4e4da4fce9d51832a60f8996bb66ff45a2c79725e2f773e7014","function":"strings","loop":"strings.loop10","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"f6ea59bebbf0c4e4da4fce9d51832a60f8996bb66ff45a2c79725e2f773e7014","function":"strings","loop":"strings.loop39","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"b720382e962466d891c4fdd184c4eb2c8137f1ded82d7988324375afb1648689","function":"words","loop":"words.loop10","pruned":[]}],"module":"Switch.Gen","namespace":"Switch","output":"ddb1a88b286a9b7814e9ce5bf23fe34054a5ac7722aa8fef5c4f1a942dd7f8b1","specs":["SwitchSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Switch.wordsLeft","Switch.accepted","Switch.sumFrom","Switch.stringsLeft","Switch.stringLeft","Switch.doubleLeft","Switch.followLeft","Switch.thriceLeft","Switch.climbLeft","Switch.lapLeft","Switch.lapsLeft"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","0da5e36a7c1b5e7e39fd8a725476441d43436ddfb48476d938869726e072887e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenCalls","f19cf8d89727aff8052c11015bcf130ff2945a15071861d30c2cab00fadfded9"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenContents","448ba748169bb86afb54b1ad5355045066e0d1e7b5caf5b366eff7d8f2895a68"],["Air2Lean.InvGenDigest","96b117bde5e31649cddd55a1231a07225b7080bf4f6859d29432f184129e311d"],["Air2Lean.InvGenHeap","030e78236978c2d5f7ee3845a6749fe1a5bcf143fb52e410f0000ae4055289f7"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","0c9177b1c16794a7309185a82eccad824a362de95c040331796f516df0959db0"],["Air2Lean.InvGenOffer","aca177c6f5ae71f344a758354173192edb3db0b72c9cf23d65a26b53a6a6467b"],["Air2Lean.InvGenProtocol","1a07d33e9fd76335647f972c23c3ba68ac36a82e94184e5c09b3586f66785895"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","0bf02c342b7e9dfef30c83d3dd9bef09ebfa51cdac141451f766f03b85b18433"],["Air2Lean.InvGenSwitch","9e624e62b2a0e9c0aee2fc9c143c53e1e730be823e40e3629bba4cede1d97e9a"],["Air2Lean.InvGenValue","75c6ffa4cdc0dc5825e4afd5ec72d04d7662725a396503283a77ec1f9f4291c4"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"31d4a0c9c31cda0ae2e6e40cbdd4e821d2ae93df849213db2ba2551fa1bca3dc"},"inputs":[["tests/roadmap/loop-tactics/switch/Switch/Gen.lean","184116a89fb09d44842730388e778e1f80513dff949855f6b25941449677f530"],["tests/roadmap/loop-tactics/switch/SwitchSpec.lean","8834df07a5327d96d5241d4d59477bd8f762dd567d585a49c12859c8fd7b6ee2"]],"loops":[{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"aab47e636f927c762e662720b01b2773412bcff5738a2cdfd7b3bffc2cf5d2fb","function":"accepts","loop":"accepts.loop7","pruned":[]},{"fingerprint":"1d13df652394f831283c2ed698ec401165d1d7d5e0b427482514e29362c17ae4","function":"bounce","loop":"bounce.loop6","none":"the state 5 goes to 9, and the others count down: the loop may not end; as a machine of fixed states: a next state that the iteration reads or computes, on a path that passes no item: the loop may not end"},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"dd54f7c382426910dbe06748fa8408833bc790017ae6513d745d73e9282ba22c","function":"checksum","loop":"checksum.loop10","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"6554e568c59d2b6aac5b354a5868f40af780b0c91ea6052eb0f2dfd780688030","function":"climb","loop":"climb.loop6","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"af1934d133c22bffe8ff68d9057ddbeb8cdc3ff6c1fdc8e83efa654929e6f3b5","function":"double","loop":"double.loop5","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"cbe40cdd14f99f80153efea8780e3f2e177f5cffb09b447a7e205c814e856fe9","function":"follow","loop":"follow.loop10","pruned":[]},{"fingerprint":"e7a401502ab707e069d3b01afb08638798a195307d13f06e95a4fd19471a1f23","function":"halve","loop":"halve.loop6","none":"a next state that the iteration reads or computes is not the state moved down by a number; as a machine of fixed states: a next state that the iteration reads or computes, on a path that passes no item: the loop may not end"},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"6387534e92144bb56b00832319a8168a7dc1a3447e8589928731dd5091f9c0ac","function":"laps","loop":"laps.loop5","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"6387534e92144bb56b00832319a8168a7dc1a3447e8589928731dd5091f9c0ac","function":"laps","loop":"laps.loop9","pruned":[]},{"fingerprint":"f03fc5505f588db5f153a2ed57ce0809597a00b824842292e28c7007e7661693","function":"spin","loop":"spin.loop8","none":"the states `look → wait → look` pass no item on the way: the loop may not end"},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"f6ea59bebbf0c4e4da4fce9d51832a60f8996bb66ff45a2c79725e2f773e7014","function":"strings","loop":"strings.loop10","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"f6ea59bebbf0c4e4da4fce9d51832a60f8996bb66ff45a2c79725e2f773e7014","function":"strings","loop":"strings.loop39","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"16e4b84791819848bda2dc3f18a06380ed7d45905d0b63afc30715aa53d8419e","function":"thrice","loop":"thrice.loop6","pruned":[]},{"credits":{"none":"the steps of a machine are not counted"},"family":"switch","fingerprint":"b720382e962466d891c4fdd184c4eb2c8137f1ded82d7988324375afb1648689","function":"words","loop":"words.loop10","pruned":[]}],"module":"Switch.Gen","namespace":"Switch","output":"d9576403d12a3f2dd3bbd8e580d844a56ad58bd93c478f7e355c5db1b2d3291b","specs":["SwitchSpec"],"version":3}
 import Switch.Gen
 import SwitchSpec
 import ZigLean.Sep.Inv.Switch
@@ -73,6 +73,25 @@ def checksum.loop10.rank : Sum → Nat
     up (arr i4.ptr xs) ⋆
     plain
 
+/-- The measure of `climb.loop6`: how far its state still counts. -/
+@[fsym_inv] def climb.loop6.meas (s : climbLocals) : Nat :=
+  100 - s.dispatchValue6.toNat
+
+/-- The invariant of `climb.loop6`, a machine whose state counts up, by what `climbLeft` says is left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def climb.loop6.inv (s0 s : climbLocals) : FAssn :=
+  ⟪s0.dispatchValue6.toNat ≤ s.dispatchValue6.toNat ∧
+      s.dispatchValue6.toNat ≤ 100 ∧
+      s.local3 = s.dispatchValue6 ∧
+      (s.total.toNat + climbLeft s.dispatchValue6) % 2 ^ 64 = (s0.total.toNat + climbLeft s0.dispatchValue6) % 2 ^ 64⟫
+
+/-- The exit of `climb.loop6`: nothing is left to compute. -/
+@[fsym_inv] def climb.loop6.post (s0 : climbLocals) (r : climbExit × climbLocals) : FAssn :=
+  ⟪s0.dispatchValue6.toNat ≤ r.snd.dispatchValue6.toNat ∧
+      r.snd.dispatchValue6.toNat ≤ 100 ∧
+      (match r.1 with
+      | .br5 v => v.toNat = (s0.total.toNat + climbLeft s0.dispatchValue6) % 2 ^ 64
+      | _ => False)⟫
+
 /-- The rank of a state of `double.loop5`: the longest way from it by transitions that pass no item. -/
 def double.loop5.rank : Phase → Nat
   | Phase.ask => 1
@@ -96,6 +115,71 @@ def double.loop5.rank : Phase → Nat
   ⟪r.snd.left.toNat ≤ s0.left.toNat ∧
       (match r.1 with
       | .ret v => v.toNat = (s0.sum.toNat + doubleLeft s0.dispatchValue5 s0.left.toNat) % 2 ^ 32
+      | _ => False)⟫
+
+/-- The rank of a state of `follow.loop10`: the longest way from it by transitions that pass no item. -/
+def follow.loop10.rank (k : BitVec 8) : Nat :=
+  if k = 0 then 0 else 1
+
+/-- The measure of `follow.loop10`: the items left, and among states that pass none their rank. -/
+@[fsym_inv] def follow.loop10.meas (i4 : Slice) (s : followLocals) : Nat :=
+  2 * (i4.len.toNat - s.i.toNat) + follow.loop10.rank s.dispatchValue10 % 2
+
+/-- The invariant of `follow.loop10`, a machine of 1 states, by what `followLeft` says is left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def follow.loop10.inv (i4 : Slice) (xs : List (BitVec 8)) (s0 s : followLocals) : FAssn :=
+  ⟪i4.len.toNat = xs.length ∧
+      s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ i4.len.toNat ∧
+      Pending (fun l => (s.count.toNat + followLeft s.dispatchValue10 l) % 2 ^ 32) xs ((s0.count.toNat + followLeft s0.dispatchValue10 (List.drop s0.i.toNat xs)) % 2 ^ 32) s.i.toNat⟫ ⋆
+    up (arr i4.ptr xs) ⋆
+    plain
+
+/-- The exit of `follow.loop10`: nothing is left to compute. -/
+@[fsym_inv] def follow.loop10.post (i4 : Slice) (xs : List (BitVec 8)) (s0 : followLocals) (r : followExit × followLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ r.snd.i.toNat ∧
+      r.snd.i.toNat ≤ i4.len.toNat ∧
+      r.1 = followExit.br9 ∧
+      Pending (fun l => r.snd.count.toNat) xs ((s0.count.toNat + followLeft s0.dispatchValue10 (List.drop s0.i.toNat xs)) % 2 ^ 32) r.snd.i.toNat⟫ ⋆
+    up (arr i4.ptr xs) ⋆
+    plain
+
+/-- The rank of a state of `laps.loop5`: the longest way from it by transitions that pass no item. -/
+def laps.loop5.rank : Lap → Nat
+  | Lap.count => 1
+  | Lap.done => 0
+
+/-- The measure of `laps.loop5`: the items left, and among states that pass none their rank. -/
+@[fsym_inv] def laps.loop5.meas (s : lapsLocals) : Nat :=
+  laps.loop5.rank s.dispatchValue5 % 2
+
+/-- The invariant of `laps.loop5`, a machine of 2 states, by what `lapsLeft` says is left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def laps.loop5.inv (s0 s : lapsLocals) : FAssn :=
+  ⟪laps.loop5.meas s = laps.loop5.rank s.dispatchValue5 % 2 ∧
+      (s.acc.toNat + lapsLeft s.dispatchValue5 s.remaining) % 2 ^ 8 = (s0.acc.toNat + lapsLeft s0.dispatchValue5 s0.remaining) % 2 ^ 8⟫
+
+/-- The exit of `laps.loop5`: nothing is left to compute. -/
+@[fsym_inv] def laps.loop5.post (s0 : lapsLocals) (r : lapsExit × lapsLocals) : FAssn :=
+  ⟪(match r.1 with
+      | .ret v => v.toNat = (s0.acc.toNat + lapsLeft s0.dispatchValue5 s0.remaining) % 2 ^ 8
+      | _ => False)⟫
+
+/-- The measure of `laps.loop9`: how far its state still counts. -/
+@[fsym_inv] def laps.loop9.meas (s : lapsLocals) : Nat :=
+  s.dispatchValue9.toNat
+
+/-- The invariant of `laps.loop9`, a machine whose state counts down, by what `lapLeft` says is left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def laps.loop9.inv (s0 s : lapsLocals) : FAssn :=
+  ⟪s.dispatchValue9.toNat ≤ s0.dispatchValue9.toNat ∧
+      s.dispatchValue5 = s0.dispatchValue5 ∧
+      s.remaining = s.dispatchValue9 ∧
+      (s.acc.toNat + lapLeft s.dispatchValue9) % 2 ^ 8 = (s0.acc.toNat + lapLeft s0.dispatchValue9) % 2 ^ 8⟫
+
+/-- The exit of `laps.loop9`: nothing is left to compute. -/
+@[fsym_inv] def laps.loop9.post (s0 : lapsLocals) (r : lapsExit × lapsLocals) : FAssn :=
+  ⟪r.snd.dispatchValue9.toNat ≤ s0.dispatchValue9.toNat ∧
+      r.2.dispatchValue5 = s0.dispatchValue5 ∧
+      (match r.1 with
+      | .dispatch5 v => (v = Lap.done) ∧ (r.snd.acc.toNat + lapsLeft v r.snd.remaining) % 2 ^ 8 = (s0.acc.toNat + lapLeft s0.dispatchValue9) % 2 ^ 8
       | _ => False)⟫
 
 /-- The rank of a state of `strings.loop10`: the longest way from it by transitions that pass no item. -/
@@ -160,6 +244,22 @@ def strings.loop39.rank : Str → Nat
       | _ => False)⟫ ⋆
     up (arr i4.ptr xs) ⋆
     plain
+
+/-- The measure of `thrice.loop6`: how far its state still counts. -/
+@[fsym_inv] def thrice.loop6.meas (s : thriceLocals) : Nat :=
+  s.dispatchValue6.toNat
+
+/-- The invariant of `thrice.loop6`, a machine whose state counts down, by what `thriceLeft` says is left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def thrice.loop6.inv (s0 s : thriceLocals) : FAssn :=
+  ⟪s.dispatchValue6.toNat ≤ s0.dispatchValue6.toNat ∧
+      s.local3 = s.dispatchValue6 ∧
+      (s.total.toNat + thriceLeft s.dispatchValue6) % 2 ^ 32 = (s0.total.toNat + thriceLeft s0.dispatchValue6) % 2 ^ 32⟫
+
+/-- The exit of `thrice.loop6`: nothing is left to compute. -/
+@[fsym_inv] def thrice.loop6.post (s0 : thriceLocals) (r : thriceExit × thriceLocals) : FAssn :=
+  ⟪r.snd.dispatchValue6.toNat ≤ s0.dispatchValue6.toNat ∧
+      r.1 = thriceExit.br5 ∧
+      r.snd.total.toNat = (s0.total.toNat + thriceLeft s0.dispatchValue6) % 2 ^ 32⟫
 
 /-- The rank of a state of `words.loop10`: the longest way from it by transitions that pass no item. -/
 def words.loop10.rank : Word → Nat

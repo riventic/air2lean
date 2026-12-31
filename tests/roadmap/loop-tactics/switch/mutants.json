@@ -110,5 +110,52 @@
   "in": [
    "checksum_total"
   ]
+ },
+ {
+  "name": "switch-mirror-forgotten",
+  "def": "laps.loop9.inv",
+  "old": "\n      s.remaining = s.dispatchValue9 ∧",
+  "new": "",
+  "in": [
+   "laps_total"
+  ]
+ },
+ {
+  "name": "switch-count-standing",
+  "def": "thrice.loop6.meas",
+  "old": "s.dispatchValue6.toNat",
+  "new": "1",
+  "in": [
+   "thrice_total"
+  ]
+ },
+ {
+  "name": "switch-count-unbounded",
+  "def": "climb.loop6.inv",
+  "old": "s.dispatchValue6.toNat ≤ 100",
+  "new": "True",
+  "in": [
+   "climb_total"
+  ]
+ },
+ {
+  "name": "switch-program-other-step",
+  "inv": "Switch/Gen.lean",
+  "def": "thrice.loop6",
+  "old": "(1 : BitVec 16)",
+  "new": "(2 : BitVec 16)",
+  "in": [
+   "thrice_total"
+  ]
+ },
+ {
+  "name": "switch-program-computed-state",
+  "inv": "Switch/Gen.lean",
+  "def": "follow.loop10",
+  "old": "(.dispatch10 i28)",
+  "new": "(.dispatch10 (2 : BitVec 8))",
+  "in": [
+   "follow_total"
+  ]
  }
 ]

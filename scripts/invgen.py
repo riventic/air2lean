@@ -103,6 +103,7 @@ FIRST = [
      'Switch.Gen', 'Switch'),
     ('tests/roadmap/loop-tactics/moves/Moves/Inv.lean', 'tests/roadmap/loop-tactics/moves', 'Moves.Gen', 'Moves'),
     ('tests/roadmap/dispatch-templates/Tok/Inv.lean', 'tests/roadmap/dispatch-templates', 'Tok.Gen', 'Tok'),
+    ('tests/roadmap/dispatch/Countdown/Inv.lean', 'tests/roadmap/dispatch', 'Countdown.Gen', 'Dispatch'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
@@ -223,7 +224,10 @@ FIRST_CONTRACTS = {
         'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
         'SwitchSpec', [f'Switch.{f}' for f in ('wordsLeft', 'accepted', 'sumFrom', 'stringsLeft', 'stringLeft',
-                                              'doubleLeft')]),
+                                              'doubleLeft', 'followLeft', 'thriceLeft', 'climbLeft', 'lapLeft',
+                                              'lapsLeft')]),
+    'tests/roadmap/dispatch/Countdown/Inv.lean': (
+        'CountdownSpec', ['Dispatch.CountdownSpec.result', 'Dispatch.CountdownSpec.counted']),
     'tests/roadmap/loop-tactics/moves/Moves/Inv.lean': (
         'MovesSpec', [f'Moves.{f}' for f in ('popSum', 'pushSum', 'closes', 'rankSum', 'fillRank')]),
     'tests/roadmap/dispatch-templates/Tok/Inv.lean': (

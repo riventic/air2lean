@@ -37,10 +37,20 @@ CHECK
   for source in "$work/generated/"*.lean; do
     lake env lean -R "$work/generated" -o "${source%.lean}.olean" "$source"
   done
-  # Invariant/measure proofs about the fresh generated nested dispatch machine.
-  # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: it is indexed (F2).
-  python3 -B scripts/theorem_universe.py gate tests/roadmap/dispatch/CountdownProof.lean \
-    --root tests/roadmap/dispatch --lean-path "$work/generated" --output-dir "$work/universe"
+  # The nested dispatch machine `countdown`: Emitter.lean still writes the committed AIR, the translator the committed
+  # translation, and air2lean-invgen the committed loop invariants (P09) from CountdownSpec.lean.
+  here=tests/roadmap/dispatch
+  cmp "$work/generated/countdown.json" "$here/air/countdown.json"
+  .lake/build/bin/air2lean "$here/air" -o "$work/CountdownGen.lean" --namespace Dispatch
+  cmp "$work/CountdownGen.lean" "$here/Countdown/Gen.lean"
+  python3 -B scripts/invgen.py check --offline "$here/Countdown/Inv.lean"
+  mkdir -p "$work/countdown/Countdown"
+  LEAN_PATH="$work/countdown:$PWD/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+  export LEAN_PATH
+  # (its modules are all committed, so the theorem universe audits CountdownProof.lean itself, F2)
+  for module in Countdown/Gen CountdownSpec Countdown/Inv CountdownProof; do
+    python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/countdown/$module.olean" "$here/$module.lean"
+  done
   python3 tests/roadmap/dispatch/mutations.py "$work/generated" "$work/mutants"
 fi
 if [ "$native" = 0 ]; then echo 'dispatch synthetic and kernel-proof regressions passed'; exit 0; fi
