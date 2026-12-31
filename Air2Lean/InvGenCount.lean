@@ -86,7 +86,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let some code ← codeOf? F | throwError "a function `{F}` without code"
   let text := show' ns
   let name := relName ns body
-  let out ← withStatement rule fun ps qs concl => do
+  Option.join <$> withStatement rule fun ps qs concl => do
   let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
   let triple := concl.getAppFn.constName!
   let (P, cmd, Q) := (← norm P, ← norm cmd, ← norm Q)
@@ -212,7 +212,6 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
       `{part "goal" "text"}` ({part "origin" "reason"})"
   return some { family := "count", text := defs, imports := #[], pruned := #[]
                 credits := Json.mkObj [("none", "the statement counts no steps")] }
-  return out.join
 
 end Count
 
