@@ -7313,28 +7313,28 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/taken_certificates.py"
       },
-      "entry_sha256": "6f45162842ba0990d095273a9a20673f609f04c3b09701eed3da33ffa13ab32a"
+      "entry_sha256": "b10548348577ae332fe9fc70167067828ad75f6a0a43041e7c8690f9b43cf368"
     },
     "tests/roadmap/air-semantics/taken_certificates.py#taken-model-other-address": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/taken_certificates.py"
       },
-      "entry_sha256": "6f9fbd38650951b11c3f53a495fcc0a51fcf73624fd83a33898d894163c1091c"
+      "entry_sha256": "6cf3197f0bd6fda11a34c08e57d453c04d756c7f3cf8c63363c790c93dd5ae1b"
     },
     "tests/roadmap/air-semantics/taken_certificates.py#taken-model-other-argument": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/taken_certificates.py"
       },
-      "entry_sha256": "708cd6da7b3ef47f89fbc66be856ec240f80aad364dbaadf6c49b16744e1b6b1"
+      "entry_sha256": "de75d655b3852fca1cc3e47fa05b5bc5db306674f7ca86f45a2258f4ffa69bf0"
     },
     "tests/roadmap/air-semantics/taken_certificates.py#taken-model-stuck": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/taken_certificates.py"
       },
-      "entry_sha256": "b2a446786ab89865b2d2a9799a82ec8302834dc74026c9bffcc0707c4cf418ac"
+      "entry_sha256": "97f4827fb605078ebf32d6c4c3e847940a8625cd8723927b3d03311cd4c2a60c"
     },
     "tests/roadmap/air-semantics/taken_certificates.py#taken-model-void-argument": {
       "killed_by": {
@@ -7348,7 +7348,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/taken_certificates.py"
       },
-      "entry_sha256": "38fae47a0a58fc6fd85e6b031ff2ef54247f7489d6f318e9bea8898b9cb6d0f2"
+      "entry_sha256": "8494107720be3eb4ad2bdabd7b1e56b4c5dbf6ccdf7fb8251528388a7cd36b93"
     },
     "tests/roadmap/air-semantics/test_lean.py#absdiff-gt-as-lt": {
       "killed_by": {
