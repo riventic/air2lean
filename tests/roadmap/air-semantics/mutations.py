@@ -579,7 +579,7 @@ SEM = {
     # A part without bits, to which Sema emits no store (`Value.withUnits`): the part itself, then one inside another.
     'cell-unit-unset': one('.undef => (unitVal? f (n + 1) t).getD .undef', '.undef => .undef',
                            'unit.field.load.cell unit.field.ret.cell unit.deep.load.cell unit.deep.ret.cell'),
-    'cell-unit-unspecified': one('.undef => (layoutOf f t).any fun (size, _) => size != 0', '.undef => true',
+    'cell-unit-unspecified': one('|| (layoutOf f t).any fun (size, _) => size != 0', '|| true',
                                  'unit.packed.load.cell unit.packed.ret.cell'),
     'cell-unit-top-only': one('(List.zipWith (Value.withUnits f n) cs.toList vs)', '(List.zipWith (fun _ v => v) cs.toList vs)',
                               'unit.field.load.cell unit.deep.load.cell'),

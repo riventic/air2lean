@@ -2129,12 +2129,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22849 functions in 1543 translations, 716 of them rejected and 22133 accepted. `Sem` covers
-21991 of the accepted ones. The generator writes a certificate for 13433. That is an upper bound, not the number that
+On 2026-12-31: 22865 functions in 1545 translations, 716 of them rejected and 22149 accepted. `Sem` covers
+22070 of the accepted ones. The generator writes a certificate for 13443. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
 with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
-13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+13443 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
@@ -2394,9 +2394,9 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-30 (a function counts
-under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47)
-and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
+under each of its reasons; in parentheses: by this reason only): float `@divExact`
+with safety 18 (18) and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1263,

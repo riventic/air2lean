@@ -282,7 +282,9 @@ def stuckChecks : List Check :=
   stuckOn "stuck.strict.cmp" (fn #[tF64] tBool #[leaf 1 e 0, ⟨2, tBool, .cmp .lt (.inst 1) (.inst 1)⟩, ret 3 2]) [d1],
   -- An expression has no bytes: a local whose address is a value (here stored) is a stack block.
   stuckOn "stuck.local.block" (fn #[tF64] tF64 #[⟨1, tPE, .alloc⟩, ⟨2, tPPE, .alloc⟩, ⟨3, tVoid, .store (.inst 2) (.inst 1)⟩,
-    leaf 4 e 0, ⟨5, tVoid, .store (.inst 1) (.inst 4)⟩, ⟨6, e, .load (.inst 1)⟩, observe 7 tF64 6, ret 8 7]) [d1]]
+    leaf 4 e 0, ⟨5, tVoid, .store (.inst 1) (.inst 4)⟩, ⟨6, e, .load (.inst 1)⟩, observe 7 tF64 6, ret 8 7]) [d1],
+  stuckOn "stuck.local.address" (fn #[tF64] tF64 #[⟨1, tPE, .alloc⟩, ⟨2, tPPE, .alloc⟩,
+    ⟨3, tVoid, .store (.inst 2) (.inst 1)⟩, ret 4 0]) [d1]]
 
 def checks : List Check :=
   strictChecks ++ cmpChecks ++ toIntChecks ++ wordChecks ++ laneChecks ++ flowChecks ++ stuckChecks

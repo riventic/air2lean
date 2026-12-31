@@ -91,12 +91,12 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 22,133 functions of the committed exports that the translator accepts, the semantics covers 21,991
-(2026-12-30), and the generator writes a certificate for 13,433 (11,914 not pinned as rejected, 950 pinned, and 569
+Of the 22,149 functions of the committed exports that the translator accepts, the semantics covers 22,070
+(2026-12-31), and the generator writes a certificate for 13,443 (11,924 not pinned as rejected, 950 pinned, and 569
 need compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
-at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is flagged float
-operations (63).
+at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is float
+`@divExact` with safety (18).
 | Step | What is left | Branch |
 |---|---|---|
 | 1 | Census of what is missing on both sides | done |
@@ -107,7 +107,7 @@ operations (63).
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
 | 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Inline assembly (#1667) and futures (#1671): semantics done, certificates open. A registry model behind a pointer: done (#1676). Open: the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
-| 9 | Remaining instruction arms: flagged floats and float `@divExact` with safety. Casts, comparisons, packed and union fields: #1621; operands with undefined parts: #1640; NaN constants: #1641 | - |
+| 9 | Remaining instruction arms: float `@divExact` with safety. Flagged floats (#1686): semantics done, certificates open. Casts, comparisons, packed and union fields: #1621; operands with undefined parts: #1640; NaN constants: #1641 | - |
 | 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642), packed structs as values, in memory, in atomic ops and compared (d, #1647, #1650, #1658), labelled switches (#1666) | `claude/v02-memory-rules` for c; handoff `claude/v02-arrays` for b |
 | 11 | Certificates for translations with a model registry (#1630) | done; what is left has reasons of its own ([air-certificate-registries](docs/engine-ledger.md#row-air-certificate-registries)) |
 | 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | `claude/v02-certs-accepted` |
@@ -132,7 +132,7 @@ None blocks a merge; each names the recommended answer.
 | Question | Recommended |
 |---|---|
 | SEM-06: name the calls the interpreter binds, and the two arms for a pointer to a vector lane and for the placeholder of a comptime-resolved local | yes |
-| Step 9: flagged floats run the lowered program (`FastMath.lower` becomes part of the trusted semantics) | yes |
+| Step 9: flagged floats run the lowered program (`FastMath.lower` becomes part of the trusted semantics) | yes; built that way in #1686 |
 | STD-10: boundary cases of `Io.Event.waitTimeout` through `IoTimeout.Expired`, not through a clock in the OS futex row | yes |
 | `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
 | ASM-07: the six AES instructions | yes |
