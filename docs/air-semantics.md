@@ -582,7 +582,7 @@ They are inverse on the values of the type, whose length is a `u32` (`sliceFits`
 `Typed.slice32` (`Air2Lean/SemSlice32.lean`) in a larger type, `Stored.slice32` in memory. The array that a pure function
 gets for a slice is the one that `Zig.readSlice` reads from the wide slice (`readSliceOf_wide`), so the rules of a view
 ([§Pure-function slices](#pure-function-slices)) are those of 64 bits. The names of tags and errors are compared through
-`wideSlice` too (`tagNameIn_treeOf`, `errorNameIn_idxOf32`).
+`wideSlice` too (`tagNameIn_tree32`, `errorNameIn_idxOf32`).
 
 ### Values with undefined parts
 

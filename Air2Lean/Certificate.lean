@@ -1850,7 +1850,7 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String Ã
       -- `isNamed` is `true` for every value of an exhaustive enum.
       if exhaustive then s!" {E}.{hn "isNamed"}" else "", ""]
   if let some (_, first) := f.nameBlocks.tags.find? (Â·.1 == n) then
-    let (enc, tree) := if narrowPtr f then ("(fun s => Value.slice (wideSlice s))", "tagNameIn_treeOf wideSlice")
+    let (enc, tree) := if narrowPtr f then ("(fun s => Value.slice (wideSlice s))", "tagNameIn_tree32")
       else ("Value.slice", "tagNameIn_tree")
     out := out ++ #[
       s!"theorem {e}.tagName (v : {e}) :",

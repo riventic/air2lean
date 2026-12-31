@@ -100,7 +100,8 @@ def namesFound {α : Type} (g : α → Zig.Slice) (w : Nat) (tr : Zig.TagTree α
     (tr.find? (Zig.val false (litBV w f.2))).map g == some (nameSlice first f.1) && namesFound g w tr (first + 1) fields
 
 /-- `@tagName` by a search tree of the names, when the tree and `fields` have the same. The tree has the slices of the
-target: `g` is `wideSlice` at 32-bit pointers. -/
+target: `g` is `wideSlice` at 32-bit pointers. A certificate uses the two instances below, as the `match` of its
+generated function is one on an option of that slice type. -/
 theorem tagNameIn_treeOf {α : Type} (g : α → Zig.Slice) {w : Nat} {first : Nat} {fields : List (String × Int)}
     (tr : Zig.TagTree α) (found : namesFound g w tr first fields = true)
     (only : (treeTags tr).all (fun t => fields.any fun f => Zig.val false (litBV w f.2) == t) = true)
@@ -148,6 +149,17 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
       | some s => pure s
       | none => throw .illegal : Zig.Result Zig.Slice) := by
   rw [tagNameIn_treeOf id tr found only x]
+  cases tr.find? (Zig.val false x) <;> rfl
+
+/-- `tagNameIn_treeOf` at 32-bit pointers. -/
+theorem tagNameIn_tree32 {w : Nat} {first : Nat} {fields : List (String × Int)}
+    (tr : Zig.TagTree Zig.Slice32) (found : namesFound wideSlice w tr first fields = true)
+    (only : (treeTags tr).all (fun t => fields.any fun f => Zig.val false (litBV w f.2) == t) = true)
+    (x : BitVec w) :
+    tagNameIn first fields x = (fun s => Value.slice (wideSlice s)) <$> (match tr.find? (Zig.val false x) with
+      | some s => pure s
+      | none => throw .illegal : Zig.Result Zig.Slice32) := by
+  rw [tagNameIn_treeOf wideSlice tr found only x]
   cases tr.find? (Zig.val false x) <;> rfl
 
 /-! ## Comparisons and conversions of enums -/

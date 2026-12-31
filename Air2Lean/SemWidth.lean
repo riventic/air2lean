@@ -166,6 +166,7 @@ end
 
 /-- A `usize` of a 32-bit target is no 64-bit integer: the first test of the interpreter's `slice_len`. -/
 @[air_sem] theorem usize32_ne : ((false, 32) == (false, 64)) = false := rfl
+@[air_sem] theorem some_usize32_ne : (some (false, 32) == some (false, 64)) = false := rfl
 
 /-! ## Slices of a 32-bit target
 
