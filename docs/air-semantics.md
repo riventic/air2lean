@@ -438,9 +438,10 @@ instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
 * a field whose kind is not a value of the fragment (a function pointer);
-* a parameter, and a store or a `@memset` in memory, of a value that holds an error of a declared set
-  (`Certificate.hasDeclaredErr`): the Lean type `Zig.ErrName` has every name, and a hypothesis per part would have
-  to pass through every call. A load, a local, an operand and a result of one are in the fragment;
+* a parameter, and an item of a `@memset`, that holds an error of a declared set (`Certificate.hasDeclaredErr`): the
+  Lean type `Zig.ErrName` has every name, and a hypothesis per part would have to pass through every call. A load, a
+  local, an operand and a result of one are in the fragment, and so is a store whose errors the step knows
+  ([§Stores of declared errors](#stores-of-declared-errors));
 * a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
   struct, a tuple, an `extern` or `packed` union, a struct without fields, a slice of a 32-bit target;
 * a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
@@ -452,9 +453,22 @@ One rule admits the constants with parts, pointers and slices (`Certificate.cons
 constant's type has values in the fragment, and `Sem.constAgg` gives it one. So the payload of an error union or an
 optional can be any value, also a pointer into a global, a comptime address (what `std.mem.Allocator` returns for an
 allocation without bytes) or a slice of either, in a return, a call, a block's value, a store, a field or an item.
-Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block. A
-store in memory of an error of a declared set stays outside (`Certificate.hasDeclaredErr`), a
-constant one too.
+Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block.
+
+### Stores of declared errors
+
+The interpreter's store is stuck at a value that is none of its type, an error outside the declared set for one, and
+the generated code writes any name. So the rule of a store (`Sem.Stored.storeEncOn`, `Air2Lean/SemErrStore.lean`) has
+a side condition for a type with such a set in it: a test of the value that asks for each error whether its set has it.
+`Sem.TypedOn` states, with a rule per kind of type, that a value which passes is one of the type (`Sem.valOkIn`); a part
+without a declared set has the law `Sem.Typed` and no test. The step computes the test on each path. It knows
+the error of a constant, that of a parameter by the hypothesis `e<i>`, and those in payloads, fields, items and values of
+blocks that are made of these.
+
+`Certificate.errStores` (`Air2Lean/CertErrStore.lean`) finds the stores where it does not, which stay outside the
+fragment with their reason: the error comes from a call or a load, was a parameter before the round of a loop, or is
+in a tagged union. The interpreter does not test the result of a function (`Sem.execFunc` tests the arguments only),
+so nothing in a caller's step says which errors a callee returns.
 
 ### Tagged unions
 
