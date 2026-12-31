@@ -12,6 +12,7 @@ import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
+import Air2Lean.SemUndefPtr
 import Air2Lean.ReifyShared
 import Air2Lean.PolicyCert
 
