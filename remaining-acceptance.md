@@ -1152,11 +1152,11 @@ operations on them, whatever they are. Loads and stores of 8 to 64 bit integers 
 `asm volatile` are events of the device (DEV-01), and `sched_getaffinity` has a meaning in a sequential function too. What
 a program is not given has no meaning and counts as not covered. No certificate is made for a function with a device's
 step or with `sched_getaffinity` yet (V02).
-A cast to a pointer to a function (PR **[BLANK: number of the stack's PR]**) checks the target's function alignment (`ptrAlign?`,
+A cast to a pointer to a function ([PR1720](https://github.com/riventic/air2lean/pull/1720)) checks the target's function alignment (`ptrAlign?`,
 `fnAlign?`), in the generated code and in the interpreter, where a cast that involves an optional pointer to a function without
 a stated alignment has no meaning yet; the checker rejects such a cast where the profile does not give the alignment.
-The interpreter covers **[BLANK: covered]** of **[BLANK: accepted]** accepted functions (**[BLANK: date of the census]**). Left:
-**[BLANK: functions without semantics, by reason]**.
+The interpreter covers 23,147 of 23,197 accepted functions (2026-12-31). Left:
+48 casts that involve an optional pointer to a function (`illegal-behavior/fnalign.zig`), a union without a stored tag and a spin hint.
 
 ## V02 — Normalization and emission preservation
 
