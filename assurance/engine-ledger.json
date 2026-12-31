@@ -3461,9 +3461,9 @@
   {
    "id": "premise-index-committed-fixtures",
    "title": "The compiled premises of the committed fixtures are not compared with the index",
-   "status": "open",
+   "status": "closed",
    "requester": "E03, claude/e03-compiled-premises (2026-12-26)",
-   "progress": "#1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Closes together with E03.",
+   "progress": "DONE. #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Passes again at 57ce7b71d7 (2026-12-31), which closes E03.",
    "request": "`premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file was audited by `theorem_universe.py audit`, whose report was not compared before #1613, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
