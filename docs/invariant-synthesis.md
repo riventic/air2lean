@@ -1422,8 +1422,8 @@ follows the loop starts at the place of that number.
 
 **A step whose operation is a parameter of the code.** A code structure can take an operation as a parameter, as the
 receiver of a hand-off takes its condition wait (`ReceiverCode`): any wait will do that leads `main` from its place to its
-place. The step is then a **statement** about an operation that is its variable (`Zig.Handoff.WaitStep`), the theorem
-over the structure has the statement as a hypothesis, and each implementation proves it. A command whose head is a part of the
+place. The step is then a theorem for **every operation that meets an obligation** (`Zig.Handoff.wp_wait`), the theorem
+over the structure has the obligation as a hypothesis, and each implementation proves it. A command whose head is a part of the
 code takes such a step only. The step says nothing of a name, so a code with a second operation of that type is refused.
 What the post says of the thread's part (`T rM'`) becomes a fact of the invariant:
 
@@ -1452,7 +1452,7 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 |---|---|---|---|
 | `Shared/Handoff/ThreadCode`, `IoCode`; `Shared/Late/Code` | `main` holds the mutex at `run` | the wait's post | yes (3) |
 | `Sync/Gate/IoCode` | waiter `t` holds the mutex at `wl` | the wait's post | yes |
-| `Shared/Handoff/CancelCode` (its clients: `cond-cancel`, `cond-timeout`, `io-threaded`) | the same place as `ThreadCode`, with a part in `T` | the post of the wait's step, a statement (`WaitStep`), since the wait is a parameter of the code | yes |
+| `Shared/Handoff/CancelCode` (its clients: `cond-cancel`, `cond-timeout`, `io-threaded`) | the same place as `ThreadCode`, with a part in `T` | the post of the wait's step (`wp_wait`, for every wait that meets the obligation), since the wait is a parameter of the code | yes |
 | `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | an instance of `CancelHandoffCode`, so the loop above | yes (2) |
 | `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the wait's post; the bound on the stops left from the function's own post | no: the family states no bound on the stops |
 | `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | yes |

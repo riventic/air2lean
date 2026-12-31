@@ -22,7 +22,7 @@ The family reads the loop and the code before it:
 
 A step may be any command: a call, a store that the thread makes under a mutex, an atomic operation, a spawn or a join.
 Its place may be the one of an earlier memory, as between a spawn and the store of the thread's handle. The command can
-be an operation that is a parameter of the code; its step is the statement that the proof has as a hypothesis.
+be an operation that is a parameter of the code; its step is a theorem for every operation that meets an obligation.
 
 The variables of the step's theorem that the invariant names are its parameters; the ones that the post quantifies
 are existentials. What the thread learns in its last iteration needs no statement: the loop's rule is
@@ -212,9 +212,9 @@ def rivals (code : Code) (x : Expr) : MetaM (Array Expr) := do
 
 /-- The step among `rules` that is about the command `c`: of the same operation, or of an implementation's operation
 that `c` is. Two of them that are is an error. The command can also run an **operation that is a part of the code** (a
-parameter of its structure, as the wait of a receiver): then the step is one that a statement gives for an operation
-that is its variable (`Zig.Handoff.WaitStep`), and which the theorem over the structure has as a hypothesis. Such a
-step says nothing of a name, so the code may have no second operation of that type. -/
+parameter of its structure, as the wait of a receiver): then the step is one for every operation that meets an
+obligation (`Zig.Handoff.wp_wait`), which the theorem over the structure has as a hypothesis. Such a step says nothing of a
+name, so the code may have no second operation of that type. -/
 def stepFor? (code : Code) (rules : Array Name) (c : Expr) : MetaM (Option Name) := do
   let head := c.getAppFn
   let part := head.isFVar && code.has head.fvarId!

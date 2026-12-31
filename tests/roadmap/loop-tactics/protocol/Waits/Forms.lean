@@ -8,7 +8,7 @@ A code structure (`Waits`) whose programs wait for the hand-off's `ready` (`Proo
 translation: `Proof.lean` walks `recv`, whose loop `yield` repeats by two paths that end with different steps. The other
 loops are outside the family (`Air2Lean/InvGenProtocol.lean`); the record of `Waits/Inv.lean` says why each one is.
 
-The wait of `Asks` and `Twins` is a parameter, with the hand-off's `WaitStep` for its step: `Proof.lean` walks `runAsk` for
+The wait of `Asks` and `Twins` is a parameter, with the hand-off's `wp_wait` for its step: `Proof.lean` walks `runAsk` for
 every such wait. `Asks.lose` and the loops of `Twins` are outside the family.
 -/
 
@@ -194,7 +194,7 @@ structure Asks {Tgt ω : Type} (M : MutexImpl Tgt) (wait : Ptr → Io → Ptr �
 
 attribute [instance] Asks.inh
 
-/-- Programs with two waits of the same type: nothing says which of them a `WaitStep` is about. -/
+/-- Programs with two waits of the same type: nothing says which of them `wp_wait` is about. -/
 structure Twins {Tgt : Type} (M : MutexImpl Tgt) (wait hold : Ptr → Io → Ptr → ConcM Tgt Unit) where
   eb : BoolEnc
   σ : Type

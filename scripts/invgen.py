@@ -193,7 +193,7 @@ FIRST_CONTRACTS = {
     **{f'Proofs/Shared/Handoff/{unit}Inv.lean':
            ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
     'Proofs/Shared/Handoff/CancelInv.lean': (
-        'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.WaitStep']),
+        'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_wait']),
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
     'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
@@ -202,7 +202,7 @@ FIRST_CONTRACTS = {
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
         'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
-                                              'Waits.SwapStep', 'Zig.Handoff.WaitStep']),
+                                              'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
     **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])

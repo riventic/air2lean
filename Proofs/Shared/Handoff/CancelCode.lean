@@ -13,8 +13,8 @@ translation with their equations over the normal forms `producerOf`, `receiveOf`
 sync objects as their contracts (`MutexImpl`, `CondImpl`, `EventImpl`). `run_spec` and `run_safe` are stated once: the result is 7
 under every schedule, and no schedule gives an error.
 
-**The wait of `receive`** is a parameter (`CancelHandoffCode.wait`) with one obligation (`WaitStep`):
-`main` comes back holding the mutex, with a result in `W`. `waitCancel_ok` is it for the cancelable wait of
+**The wait of `receive`** is a parameter (`CancelHandoffCode.wait`) with one obligation (`hw`): `main`
+comes back holding the mutex, with a result in `W`. `waitCancel_ok` is it for the cancelable wait of
 every `CondCancelImpl`, and `waitTimeout_ok` for the wait with a timeout of every `CondTimedImpl`.
 
 **The two receivers** are one form (`ReceiverCode`), over the wait that they call and what they do
@@ -57,7 +57,14 @@ variable {io : ι} (hM : (proto (X.lo b V tls) prodOf).Gives (M.env io)) {T : FA
   (hpl : ∀ r, T r → r.Plain) {W : ω → Prop}
   -- the obligation of the wait: `main`, which holds the mutex and read `ready = false`, holds it
   -- again, with a result in `W`
-  (hw : WaitStep (X.lo b V tls) prodOf wait io T W)
+  (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, T rM →
+    (proto (X.lo b V tls) prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
+    (G 1).2.ph.hasR = false →
+    (proto (X.lo b V tls) prodOf).WP 0
+      (wait ((X.lo b V tls).st.ptr.add 4) io (X.lo b V tls).st.ptr) (fun x G' m' d' =>
+        d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', T rM' ∧
+          (proto (X.lo b V tls) prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m')
+      G m d)
 
 include hM hpl hw
 
@@ -69,7 +76,6 @@ theorem receive_wp {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : N
       (fun r G' m' _ => (r = val 7 ∨ ∃ x, r = out x ∧ leave x = true ∧ W x) ∧ m'.current = 0 ∧
         ∃ rM', T rM' ∧ (proto (X.lo b V tls) prodOf).inv (upd G' 0 (gO rM' { ph := .run })) m')
       G m d := by
-  unfold WaitStep at hw
   rw [X.receive_eq, receiveOf]
   fsym [WP.liftMem_pure (projI (Lo := X.lo b V tls) (prodOf := prodOf) _ _) rfl,
     (fitsL (Lo := X.lo b V tls) (prodOf := prodOf)).wp_tick_plain,
@@ -207,7 +213,12 @@ omit hC hE
 mutex and of the condition, so it can wait again. -/
 theorem receive_wp {T : FAssn} (hpl : ∀ r, T r → r.Plain) {W : Except ErrName Unit → Prop}
     -- the obligation of the wait (`waitCancel_ok`, `waitTimeout_ok`)
-    (hw : WaitStep (K.lo b V) (argProd K.argOf io) K.wait io T W)
+    (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, T rM →
+      (K.P b V io).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
+      (G 1).2.ph.hasR = false →
+      (K.P b V io).WP 0 (K.wait ((K.lo b V).st.ptr.add 4) io (K.lo b V).st.ptr) (fun x G' m' d' =>
+        d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', T rM' ∧
+          (K.P b V io).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d)
     {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (K.P b V io).inv (upd G 0 (gO rM { ph := .run })) m) :
     (K.P b V io).WP 0 (K.X.receive (K.lo b V).st.ptr io) (fun r G' m' _ =>
@@ -235,7 +246,12 @@ theorem receiveU_wp {T : FAssn} (hpl : ∀ r, T r → r.Plain) {rM : Res} (hT : 
 
 variable {R : FAssn} {W : Except ErrName Unit → Prop}
   -- the obligation of the wait of `receive` (`waitCancel_ok`, `waitTimeout_ok`)
-  (hw : WaitStep (K.lo b V) (argProd K.argOf io) K.wait io (timed R) W)
+  (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, timed R rM →
+    (K.P b V io).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
+    (G 1).2.ph.hasR = false →
+    (K.P b V io).WP 0 (K.wait ((K.lo b V).st.ptr.add 4) io (K.lo b V).st.ptr) (fun x G' m' d' =>
+      d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', timed R rM' ∧
+        (K.P b V io).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d)
 
 include hE hw
 
@@ -287,7 +303,13 @@ variable {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
   {R : FAssn} (hR : (Mem.ofGlobals σ₀ gs).Has R)
   {W : Except ErrName Unit → Prop}
   -- the obligation of the wait of `receive` (`waitCancel_ok`, `waitTimeout_ok`)
-  (hw : WaitStep (K.lo gs.length V) (argProd K.argOf io) K.wait io (timed R) W)
+  (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, timed R rM →
+    (K.P gs.length V io).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
+    (G 1).2.ph.hasR = false →
+    (K.P gs.length V io).WP 0
+      (K.wait ((K.lo gs.length V).st.ptr.add 4) io (K.lo gs.length V).st.ptr) (fun x G' m' d' =>
+        d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', timed R rM' ∧
+          (K.P gs.length V io).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d)
   (all : Bool) (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
 
 include hfit hM hC hE hV hR hw henv

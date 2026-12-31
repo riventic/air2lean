@@ -6,7 +6,7 @@ import Proofs.Shared.Handoff.Ops
 
 The names of a translation with their equations over the normal forms `producerOf`, `receiveOf` and `mainOf`, and the
 sync objects as their contracts. The receivers (`ReceiverCode`) take the condition wait that they call as a parameter;
-`WaitStep` says what they need of it. The walks are in `Proofs/Shared/Handoff/CancelCode.lean`; the invariant of a
+`wp_wait` says what they need of it. The walks are in `Proofs/Shared/Handoff/CancelCode.lean`; the invariant of a
 receiver's `ready` loop is generated from this file (`Proofs/Shared/Handoff/CancelInv.lean`).
 -/
 
@@ -202,15 +202,24 @@ structure CancelHandoffCode (Tgt ι : Type) where
       (∀ v, fin (ret v) = pure v) ∧ ∀ p, bOf (init p) = p
 
 /-- **The step of a wait that is a parameter** (`ReceiverCode`), with `main`'s part in `T`: `main`, which holds the mutex
-and read `ready = false`, holds it again, with a result in `W`. `CancelHandoffCode.waitCancel_ok` is it for the cancelable
-wait of every `CondCancelImpl`, `CancelHandoffCode.waitTimeout_ok` for the wait with a timeout of every `CondTimedImpl`. -/
-abbrev WaitStep (Lo : Layout) {Tgt ι ω : Type} (prodOf : Tgt → Option Ptr) (wait : Ptr → ι → Ptr → ConcM Tgt ω)
-    (io : ι) (T : FAssn) (W : ω → Prop) : Prop :=
-  ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, T rM →
-    (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
-    (G 1).2.ph.hasR = false →
-    (proto Lo prodOf).WP 0 (wait (Lo.st.ptr.add 4) io Lo.st.ptr) (fun x G' m' d' =>
-      d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', T rM' ∧
-        (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d
+and read `ready = false`, holds it again, with a result in `W`. It is the wait's obligation `hw` as a rule of the
+protocol, for every operation `wait`; `CancelHandoffCode.waitCancel_ok` is that obligation for the cancelable wait of every
+`CondCancelImpl`, `CancelHandoffCode.waitTimeout_ok` for the wait with a timeout of every `CondTimedImpl`. -/
+theorem wp_wait {Lo : Layout} {Tgt ι ω : Type} {prodOf : Tgt → Option Ptr} {wait : Ptr → ι → Ptr → ConcM Tgt ω}
+    {io : ι} {T : FAssn} {W : ω → Prop}
+    (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, T rM →
+      (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m → m.current = 0 →
+      (G 1).2.ph.hasR = false →
+      (proto Lo prodOf).WP 0 (wait (Lo.st.ptr.add 4) io Lo.st.ptr) (fun x G' m' d' =>
+        d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL', T rM' ∧
+          (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d)
+    {p q : Ptr} (hp : p = Lo.st.ptr.add 4) (hq : q = Lo.st.ptr)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hT : T rM)
+    (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (hr : (G 1).2.ph.hasR = false) :
+    (proto Lo prodOf).WP 0 (wait p io q) (fun x G' m' d' => d' < d ∧ m'.current = 0 ∧ W x ∧
+      ∃ rM' rL', T rM' ∧ (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d := by
+  subst hp hq
+  exact hw hT hi hc hr
 
 end Zig.Handoff
