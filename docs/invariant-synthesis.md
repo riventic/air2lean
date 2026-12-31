@@ -1443,6 +1443,34 @@ What the post says of the thread's part (`T rM'`) becomes a fact of the invarian
     ReceiverCode.body.inv Lo prodOf T (_ : σ) G m _ =
       m.current = 0 ∧ ∃ rM' rL', T rM' ∧ (proto Lo prodOf).inv (upd G 0 (gH rM' rL' { ph := .run })) m
 
+**A place that the value read last gives** (`Air2Lean/InvGenFollow.lean`). A load of a futex word or a compare-exchange has more
+than one outcome, and each one leaves the thread at another place. Such a step is stated in continuation form, for every post `Q`:
+`(∀ …, facts → P.inv (upd G₁ t place) m' → Q (v, s) G₁ m' k) → P.WP t (cmd.run s) Q G m n`, with a case for each outcome
+(`FEvent.wp_load`, `FCond.wp_post`). The generator reads each outcome as a way of its own. Its value decides the tests that
+follow, so the outcomes with which the code leaves the loop fall away. The generator follows the place from step to step. The place at the
+end of a way that goes round again is a place of the loop:
+
+* a value of the outcome that a local holds is that local (`K.sst s`), any other is an existential. What the outcome says of
+  it is a fact, and so is what it says of the memory, if no command follows the step;
+* the place at which the loop is entered is one more place, if it is not an instance of the others. The invariant is then
+  `∃ g, (g = place₁ ∨ g = place₂) ∧ P.inv (upd G t g) m`.
+
+The signaller's loop of `Thread.Condition` and the loop of a pusher of the lock-free stack:
+
+    ThreadCondCode.sbody.inv K P t C g sh c (s : K.σs) G m _ =
+      m.current = t ∧ FCond.SOk (K.sst s) ∧ (… → ∀ all, C.SigPost sh c all m) ∧
+        P.inv (upd G t (C.set g (FCond.afterSRead sh c (K.sst s)))) m
+    StackCode.pbody.inv pushOf u (_ : σ) G m _ =
+      m.current = u ∧ ∃ g, ((∃ h, g = .cas h) ∨ g = .start u) ∧ (proto pushOf).inv (upd G u g) m
+
+The generator then follows the body again from each of these places: a step that is not from there, or an iteration that ends
+at none of them, refuses the loop. Two places are compared up to equations that are given with the steps
+(`FPlace.set_set`: `E.set (E.set g p) q = E.set g q`). A step's other premises (`E.ph g = .w0`) are not checked: an invariant that
+does not meet them fails in the proof, as for the other loops of the family.
+
+**A bound on the stops left.** A function whose post says `d' ≤ d` needs no such bound in the invariant:
+`Zig.Conc.Proto.WP.loop_within` is `WP.loop_on` that gives `d' ≤ d` at the exits (from `WP.depth`).
+
 **No exit post, no step theorem.** `Zig.Conc.Proto.WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) is the loop rule with the
 goal's own post: an iteration that ends the loop goes on with what follows it. So one `fsym` walks the function through
 the loop, and what the thread learns in its last iteration (`ready = true`) stays in the context.
@@ -1456,6 +1484,9 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 * a counting local that starts at a value which the code does not tell (`sinceArg`: an argument), or at another number than
   the thread's place (`ahead`);
 * a loop that is entered at another place (`late`), or that no step precedes (`bare`);
+* where the steps have several outcomes (`tests/roadmap/loop-tactics/outcomes`): no step on a path that repeats the loop
+  (`blind`) or before the loop (`bare`), a second iteration that starts with a step from another place than the first one ends
+  at (`leave`), and a loop entered at a place that its step is not from (`late`);
 * a loop in the body (`outer`), an exit that the equations do not tell, a call by two of the given steps;
 * a call of an operation that is a parameter, where the code has two of its type (`twin`).
 
@@ -1467,18 +1498,18 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 | `Sync/Gate/IoCode` | waiter `t` holds the mutex at `wl` | the wait's post | yes |
 | `Shared/Handoff/CancelCode` (its clients: `cond-cancel`, `cond-timeout`, `io-threaded`) | the same place as `ThreadCode`, with a part in `T` | the post of the wait's step (`wp_wait`, for every wait that meets the obligation), since the wait is a parameter of the code | yes |
 | `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | an instance of `CancelHandoffCode`, so the loop above | yes (2) |
-| `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the wait's post; the bound on the stops left from the function's own post | no: the family states no bound on the stops |
+| `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the posts of the wait and of the load, whose value says that the loop repeats; the loop's rule bounds the stops | yes |
 | `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | yes |
 | `Iogroup/Counter`, `Threads/CounterCode` (`bump`, the spawns, the joins) | the increments done, the threads spawned or joined so far | the steps' posts, and the local that counts | yes (4) |
 | `Shared/Counted/Loop` | the client's own fact `I k`, where a local is `k` | a parameter of the theorem, for every `I`; the walk of the body is a hypothesis (`hbody`) | no: no step of a protocol says what `I` is |
 | `Threads/CounterCode` (the contexts) | the slots below `i` are written, and no thread is spawned | the store's effect on the array | no: `main` runs alone before the protocol starts, so there is no place. It is a fill of an array, in a `WP` |
-| `Atomics/StackCode` | a place where the push is still to do (`g.pushing u`) | a property of the place, not a place; the steps are atomic operations, not calls | no |
-| `Threadsync/CondCode` | the place that the last read state gives (`afterSRead h c (st s)`) | a local | no: the place is a function of a local |
+| `Atomics/StackCode` | a place where the push is still to do (`g.pushing u`) | the outcomes of the `cmpxchg`, and the place at the loop's entry | yes |
+| `Threadsync/CondCode` (2 loops, one invariant) | the place that the last read state gives (`afterSRead h c (st s)`) | the outcome of the last read, whose value the local holds | yes (2) |
 | `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's specification | no |
 
 So the statement of the protocol is enough where each iteration ends at the place at which it started, or at one that a local
-counts, also for an operation that is a parameter. 12 of the 18 loops are generated. The next steps are a place that the
-value last read gives (`CondCode`, `EventCode`, `StackCode`) and a bound on the stops (`EventCode`, `CondCode`).
+counts, also for an operation that is a parameter. The same holds where the
+value read last gives the place. 15 of the 18 loops are generated.
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -2107,13 +2138,13 @@ one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Atomics`, `Shared`, `Threads`, `Threadsync` (2); `tests/roadmap/event-reuse` | 6 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
+| `WP.loop` over a protocol: `Proofs/Shared`, `Threads`; `tests/roadmap/event-reuse` | 3 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 10 loops keep a hand-written invariant: 6 concurrent and 4 sequential.
+So 7 loops keep a hand-written invariant: 3 concurrent and 4 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2121,7 +2152,8 @@ themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two en
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
 waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
-(4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10.
+(4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10. The
+loops whose place the value read last gives (3) make it 7.
 
 ### Engine ledger rows
 

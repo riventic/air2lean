@@ -88,15 +88,14 @@ theorem entry_wp {σ E : Type} [Inhabited σ] {st : σ → BitVec 32} {setSt : �
     fun k₁ hk₁ G₁ m₁ b hc₁ hb hsp hi₁ => ?_)
   rw [C.set_set] at hi₁
   simp only [StateT.run_modify, pure_bind]
-  refine WP.bind (WP.loop_within _ _ (inv h c) (fun s G₂ m₂ n hs => WP.mono ?_ (hbody h c s G₂ m₂ n hs))
-    (hinv hc₁ (by rw [st_set]; exact hb) (by rw [st_set]; exact hsp) (by rw [st_set]; exact hi₁)))
+  refine WP.loop_within _ _ (inv h c) (fun s G₂ m₂ n hs => WP.mono ?_ (hbody h c s G₂ m₂ n hs))
+    (hinv hc₁ (by rw [st_set]; exact hb) (by rw [st_set]; exact hsp) (by rw [st_set]; exact hi₁))
   rintro ⟨x, s'⟩ G₃ m₃ d₃ hq
   cases ha : again x
   · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hq ⊢
     obtain ⟨hx, hc₂, hi₂, hp₂⟩ := hq
     intro hd₂
     obtain rfl : x = ret := hx
-    refine WP.pure' ?_
     show P.WP t (fin _) _ G₃ m₃ d₃
     rw [hfin]
     exact WP.pure' ⟨by omega, hc₂, hi₂, hp₂⟩
