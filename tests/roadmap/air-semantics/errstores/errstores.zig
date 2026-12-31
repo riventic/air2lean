@@ -23,7 +23,7 @@ pub fn optional(p: *?E, e: E) void {
     p.* = e;
 }
 
-pub fn none(p: *?E) void {
+pub fn cleared(p: *?E) void {
     p.* = null;
 }
 
@@ -69,17 +69,17 @@ pub fn itemsConstant(p: *[2]E!u32) void {
     p.* = .{ error.Other, 7 };
 }
 
-pub fn reset(p: *E!u32) void {
+pub fn reset(p: *E) void {
     p.* = undefined;
 }
 
 /// The round of a loop, and a store after it.
-pub fn repeated(p: *E!u32, n: u32, e: E) void {
+pub fn repeated(p: *E!u32, n: u32) void {
     var i: u32 = 0;
     while (i < n) : (i += 1) {
         p.* = error.Bad;
     }
-    p.* = e;
+    p.* = n;
 }
 
 /// A concurrent function.
@@ -116,7 +116,7 @@ comptime {
     _ = &param;
     _ = &only;
     _ = &optional;
-    _ = &none;
+    _ = &cleared;
     _ = &failed;
     _ = &payload;
     _ = &done;
