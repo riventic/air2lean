@@ -536,8 +536,9 @@ once, by `rfl`, and the step normalizes.
 A `?*T` as the operand of a cast or a comparison is its value whatever it is (`Sem.match_asOptPtr`). A cast between
 an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
 
-Excluded, with its reason: a payload whose type has no rule in memory, and Zig 0.17's `@bitCast` between an array and
-a vector, which goes through their logical bits.
+A cast of a slice to a stricter alignment (`Sem.sliceCast`) checks the address on both sides.
+
+Excluded, with its reason: a payload whose type has no rule in memory.
 
 ### Arrays, bulk memory and slicings
 
@@ -1050,8 +1051,16 @@ text the translator writes for it (`Zig.Packed.bitCast`, `Zig.Packed.toBits` or 
 with an enum on the other side, Zig 0.17's composition of the two). The other side is an integer, a `bool`, a float, an
 enum or another such packed struct. Bits that a NaN leaves undetermined are `.unspecified` on both sides, and bits
 that are no value of a packed struct illegal behaviour; for an enum result the check of the tag decides, as for
-`@enumFromInt`. `Certificate.packedCastFacts` states it per pair of types of the function. Outside: a cast between a
-packed struct and an array or a vector.
+`@enumFromInt`. `Certificate.packedCastFacts` states it per pair of types of the function.
+
+From Zig 0.17 on a `@bitCast` of an array or a vector goes through the bits of its items, item 0 lowest. It is the same
+rule: the interpreter's dictionary is the one of `n` equal fields, and `Cert.PackedLaw.arr` and `.vec`
+(`Air2Lean/CertLogicalCast.lean`) give its law from the item's, for every count and at any nesting. Up to Zig 0.16 a
+`@bitCast` with an array, a vector or an `extern` struct on a side reads the value's bytes in memory:
+`Cert.reprCast_via` (`Air2Lean/CertReprCast.lean`) gives the interpreter's cast as `Zig.reprCast` from the memory rules
+(`Stored`) of the two types, a sentinel included, at every byte order. Outside: a part that is an optional or an error,
+whose dictionaries in such a cast are others, a union, a type without a rule in memory, and from Zig 0.17 on an array
+with a sentinel.
 
 `==`, `!=` and a `switch` on such a packed struct compare its bits in the semantics (`Air2Lean/CertPackedEq.lean`).
 With a float in it the generated code does the same (`Cert.packedEq_via`, `Zig.Packed.eq?`: a NaN makes the comparison
@@ -2406,6 +2415,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
+* `tests/roadmap/air-semantics/cast_certificates.py`: the certificates of `@bitCast`s of arrays, vectors and `extern`
+  structs at every version, 64-bit little- and big-endian, and of a slice's cast to a stricter alignment; each mutant of
+  a generated cast fails the step theorem of its function.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.

@@ -810,10 +810,32 @@ def packedTy (f : Func) (t : TyId) : Bool :=
 /-- Is `t` a packed struct, in the fragment or not? -/
 def packedStructTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.struct _ "packed" _)
 
-/-- Is a `@bitCast` from the type `s` to the type `t`, one of them a packed struct, a cast between bits that have a
-rule (`packedCastFacts`)? -/
+/-- Is the kind `p` that of the type `t` or of a part of its values? -/
+partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
+  (f.types[t]?).any fun ty => p ty || match ty with
+    | .struct _ _ fields | .union _ _ _ fields => fields.any fun (_, c) => hasKind f p c
+    | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c => hasKind f p c
+    | _ => false
+
+/-- `packedTy`, or an array or a vector of such items: the types whose bits have a rule in a `@bitCast`. -/
+partial def castTy (f : Func) (t : TyId) : Bool :=
+  packedTy f t || match f.types[t]? with
+    | some (.array _ c false) | some (.vector _ c) => (scalar? f t).isSome && castTy f c
+    | _ => false
+
+/-- Is a `@bitCast` from the type `s` to the type `t` a cast between bits that have a rule (`packedCastFacts`)? One of
+them is a packed struct, or from Zig 0.17 on an array or a vector. -/
 def packedCast (f : Func) (s t : TyId) : Bool :=
-  s != t && packedTy f s && packedTy f t && (Sem.packedCast? f s t).isSome
+  s != t && castTy f s && castTy f t && !Sem.reprApplies f s t && !Sem.coerces f s t && (Sem.packedCast? f s t).isSome
+
+/-- Is a `@bitCast` from the type `s` to the type `t` a cast of the bytes in memory (`Sem.reprCast`, up to Zig 0.16)
+that has a rule (`reprCastFacts`)? The dictionaries of an optional and of an error are others in such a cast. -/
+def reprCastOk (f : Func) (s t : TyId) : Bool :=
+  let ok (u : TyId) : Bool := storable f u && (scalar? f u).isSome && !hasUnion f u &&
+    !hasKind f (· matches .optional _ | .errorSet _ | .errorUnion .. | .ptr ..) u
+  Sem.hasDicts f && Sem.reprApplies f s t && !Sem.coerces f s t && ok s && ok t &&
+    -- Of one Lean type the generated cast has one dictionary for both sides.
+    ((scalar? f s).map (·.lean) != (scalar? f t).map (·.lean) || namedDict? #[] f s == namedDict? #[] f t)
 
 /-- Why an access of type `c` through a pointer of the type `t` that names a place (`Sem.place?`) is outside the
 fragment, or `none`. -/
@@ -902,6 +924,22 @@ def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
   | .errUnionOk .. | .errUnionErr .. | .err .. => "an error constant"
   | .enumTag .. => "an enum constant"
   | _ => "another constant"
+
+/-- The kind of the type `t` of an operand or result of a `bitcast` without a rule: for a reason. -/
+partial def castWord (f : Func) (t : TyId) : String := match f.types[t]? with
+  | some (.int ..) => "an integer"
+  | some .bool => "a `bool`"
+  | some (.float _) => "a float"
+  | some (.enum ..) => "an enum"
+  | some (.array _ c z) => s!"an array{if z then " with a sentinel" else ""} ({castWord f c})"
+  | some (.vector _ c) => s!"a vector ({castWord f c})"
+  | some (.struct _ layout _) => s!"a struct ({layout})"
+  | some (.union _ layout _ _) => s!"a union ({layout})"
+  | some (.tuple _) => "a tuple"
+  | some (.optional c) => s!"an optional ({castWord f c})"
+  | some (.errorUnion ..) | some (.errorSet _) => "an error"
+  | some (.ptr size ..) => if size == "slice" then "a slice" else if f.ptrTy t then "a pointer" else "a pointer of another kind"
+  | _ => "another type"
 
 /-- The value that an instruction reads a part of, for the instructions with a rule of `Air2Lean/SemCarried.lean`. -/
 def partOperand? : Op → Option Val
@@ -1229,10 +1267,9 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     if f.laneTy i.ty then return ← laneVal a .void
     -- `@bitCast` of a packed struct, from one or to one: through the bits (`Sem.packedBitCast`).
     if let some s := a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none) then
+      if packedCast f s i.ty || reprCastOk f s i.ty then return ← vals [a]
       if packedStructTy f s || packedStructTy f i.ty then
-        unless packedCast f s i.ty do
-          throw s!"inst {i.id}: a `@bitCast` between a packed struct and a type whose bits have no rule"
-        return ← vals [a]
+        throw s!"inst {i.id}: a `@bitCast` between a packed struct and a type whose bits have no rule"
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
     let width (t : TyId) : Option Nat := match f.types[t]? with | some (.int _ w) => some w | _ => none
     let enumWidth (t : TyId) : Option Nat := if isEnumTy f t then (Sem.enumTag? f t).map (·.2) else none
@@ -1257,6 +1294,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let valueCast := match a with
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).isSome
+      | _ => false
+    -- A slice or optional slice to one of a stricter alignment, which both sides check (`Sem.sliceCast`).
+    let sliceAlign := match a with
+      | .inst x => (tyOfInst x).any fun t => (Sem.sliceCast? f t i.ty).isSome && (scalar? f t).isSome && (scalar? f i.ty).isSome
       | _ => false
     -- `@intFromBool` and its inverse, over one bit.
     let boolCast := match a with
@@ -1284,8 +1325,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | _ => false
     if lanes && !itemCast f i.op ((match a with | .inst x => tyOfInst x | _ => none).getD 0) i.ty then
       throw s!"inst {i.id}: a `@bitCast` between an array and a vector through their logical bits"
-    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || lanes do
-      let t ← ptrVal a
+    unless intCast || floatBits || boolCast || valueCast || sliceAlign || addrCast || enumCast || optCast || ofOpt || lanes do
+      let some t := ptrOf a | throw s!"inst {i.id}: a bitcast of {castWord f ((a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none)).getD 0)} to {castWord f i.ty}"
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
     if f.laneTy i.ty && i.op matches .elemPtr .. then return ← laneVal p n
@@ -1652,13 +1693,6 @@ def enumCasts (f : Func) : Array TyId :=
     | .intCast .. | .bitcast .. => if isEnumTy f i.ty then some i.ty else none
     | _ => none).toList.eraseDups.toArray
 
-/-- Is the kind `p` that of the type `t` or of a part of its values? -/
-partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
-  (f.types[t]?).any fun ty => p ty || match ty with
-    | .struct _ _ fields | .union _ _ _ fields => fields.any fun (_, c) => hasKind f p c
-    | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c => hasKind f p c
-    | _ => false
-
 /-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. -/
 def partReads (f : Func) : Array (Inst × TyId) :=
   let tys := instTys f
@@ -1666,11 +1700,26 @@ def partReads (f : Func) : Array (Inst × TyId) :=
     | some (.inst a) => (tys[a]?.filter (isCarried f)).map (i, ·)
     | _ => none
 
+/-- The two types of each `@bitCast` of `f` through the bits (`packedCast`). -/
+def packedCasts (f : Func) : Array (TyId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
+    | _ => none).toList.eraseDups.toArray
+
+/-- The two types of each `@bitCast` of `f` through the bytes in memory (`reprCastOk`). -/
+def reprCasts (f : Func) : Array (TyId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .bitcast _ a => ((valTy? tys a).filter (reprCastOk f · i.ty)).map (·, i.ty)
+    | _ => none).toList.eraseDups.toArray
+
 /-- The types whose dictionaries `f` uses (`dictTys`): in memory, and for the parts that it decodes from a value
 carried as bytes. -/
 def storedTys (f : Func) : Array TyId :=
   (readTys f ++ writtenTys f ++ memsetTys f).flatMap (dictTys f) ++
-    (partReads f).filterMap fun (i, _) => if givesPart i.op && !isCarried f i.ty then some i.ty else none
+    ((partReads f).filterMap fun (i, _) => if givesPart i.op && !isCarried f i.ty then some i.ty else none) ++
+    (reprCasts f).flatMap fun (s, t) => #[s, t]
 
 /-- Has `f` a type in memory with a rule of `SemStored`? -/
 def hasStored (f : Func) : Bool :=
@@ -3589,8 +3638,8 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"      Value.ofVec {(lane c).encF} <$> {map} {lam}{if vs.length == 1 then "" else " " ++ vecs} :=",
       s!"  {law} {(lane c).decF} fun {" ".intercalate names} => by simp only [{k}, air_sem]"]
     post := post ++ [s!"{air}_v{i.id}", s!"{air}_w{i.id}", k]
-    -- The lanes of an operand that is an array's items (`laneCasts`): the same law.
-    unless (laneCasts f).isEmpty do
+    -- The lanes of an operand that is an array's items (`laneCasts`), or made of the bits of a cast: the same law.
+    unless (laneCasts f).isEmpty && !(packedCasts f).any fun (_, t) => (Sem.vecTy? f t).isSome do
       let args := " ".intercalate (names.map fun v => s!"⟨v{v}⟩")
       out := out ++ #[
         s!"theorem {air}_x{i.id} {" ".intercalate ((cs.zip names).map fun (c, v) => s!"(v{v} : Vector ({(lane c).lean}) {n})")} :",
@@ -3767,7 +3816,17 @@ partial def packedDict? (f : Func) (t : TyId) : Option String := do
     let (s, w) ← Sem.enumTag? f t
     some s!"(enumPacked {bool s} {w} {bool exhaustive} {arr (fun (a, v) => s!"({str a}, {v})") fields})"
   | .struct _ "packed" fields => some s!"(structPacked [{", ".intercalate (← fields.toList.mapM fun (_, c) => packedDict? f c)}])"
+  | .array n c false | .vector n c => some s!"(structPacked (List.replicate {n} {← packedDict? f c}))"
   | _ => none
+
+/-- The proof that no bit of a value of the type `t` is undetermined in the generated instance, where the interpreter's
+dictionary says so (`PackedDict.det`). -/
+partial def packedMask (f : Func) (t : TyId) : String :=
+  let rec all (t : TyId) : String := match f.types[t]? with
+    | some (.array _ c _) => s!"(Cert.mask_arr {all c})"
+    | some (.vector _ c) => s!"(Cert.mask_vec {all c})"
+    | _ => "(fun _ => rfl)"
+  if packedHasMask f.types t then "(fun h => nomatch h)" else s!"(fun _ => {all t})"
 
 /-- The proof that the generated instance of the bits of `t` is `packedDict?`'s (`Sem.Cert.PackedLaw`): one rule per
 kind of type, a packed struct from the theorems of its fields. -/
@@ -3795,25 +3854,21 @@ def packedLaw (c : StructCtx) (f : Func) (air : String) (t : TyId) : Option Stri
         let sure := if packedHasEnum f.types p then "nofun" else "(fun _ _ => rfl)"
         if ps.isEmpty then s!"(.last {chk} {air}_packed{p} {sure})" else s!"(.cons {chk} {air}_packed{p} {sure} {go ps})"
     some s!"Cert.PackedLaw.struct (toFields := {to}) (ofFields := {of})\n    {go (fields.toList.map (·.2))}\n    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)"
+  | .array _ c false => some s!"Cert.PackedLaw.arr {air}_packed{c} {packedMask f c} rfl"
+  | .vector _ c => some s!"Cert.PackedLaw.vec {air}_packed{c} {packedMask f c} rfl"
   | _ => none
 
-/-- The packed structs among the types `ts` and the types of their fields, a type after those of its fields. -/
+/-- The types with bits among the types `ts` and the types of their fields and items, a type after those of its parts. -/
 partial def packedIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
   let mut out : Array TyId := #[]
   for t in ts do
-    if packedTy f t then
+    if castTy f t then
       let inner : Array TyId := match f.types[t]? with
         | some (.struct _ _ fields) => packedIn f (fields.map fun (p : String × TyId) => p.2)
+        | some (.array _ c _) | some (.vector _ c) => packedIn f #[c]
         | _ => #[]
       for c in inner.push t do unless out.contains c do out := out.push c
   return out
-
-/-- The two types of each `@bitCast` of `f` from or to a packed struct. -/
-def packedCasts (f : Func) : Array (TyId × TyId) :=
-  let tys := instTys f
-  ((allInsts f.body).filterMap fun i => match i.op with
-    | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
-    | _ => none).toList.eraseDups.toArray
 
 /-- The packed structs that `f` compares: by `==` or `!=`, or as the selector of a `switch`. -/
 def packedEqTys (f : Func) : Array TyId :=
@@ -3857,7 +3912,83 @@ def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
   laws ++ facts.map (·.2) ++ if facts.isEmpty then #[] else
     #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map (·.1))}", ""]
 
-/-- What a step of `f` rewrites its `@bitCast`s of packed structs by (`Air2Lean/CertPackedCast.lean`): the two
+/-- An array or a vector. -/
+def lanedTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.array ..) | some (.vector ..)
+
+/-- The bits of a value `x` of the type `t` in a cast from or to an array or a vector, as the translator writes them
+(`FCtx.logicalBitCastExpr?`), and the proof that they are those of the generated instance. -/
+def castBits (f : Func) (t : TyId) : String × String :=
+  let det := "Cert.toBits?_det (fun _ => rfl)"
+  let lanes (n : Nat) (c : TyId) (x v : String) : String × String := match f.types[c]? with
+    | some (.int _ w) => (s!"pure (Zig.BitCast.ofLanes {x})", s!"Cert.bits_{v}lanes (n := {n}) (w := {w})")
+    | some .bool => (s!"pure (Zig.BitCast.ofBools {x})", s!"Cert.bits_{v}bools (n := {n})")
+    | _ => ("Zig.Packed.toBits? x", "fun _ => rfl")
+  match f.types[t]? with
+  | some .bool => ("pure (if x then 1#1 else 0#1)", det)
+  | some (.float w) => ("Zig.Float.toBits? x", s!"Cert.bits_float (fmt := .f{w})")
+  | some (.enum n ..) => (s!"pure ({enumName n}.bits x)", det)
+  | some (.struct ..) =>
+    if packedHasMask f.types t then ("Zig.Packed.toBits? x", "fun _ => rfl") else ("pure (Zig.Packed.toBits x)", det)
+  | some (.array n c _) => lanes n c "x" ""
+  | some (.vector n c) => lanes n c "x.lanes" "v"
+  | _ => ("pure x", det)
+
+/-- The value of the type `t`, `lean` in the generated code, that the bits `b` make in such a cast, and its proof. -/
+def castMake (f : Func) (t : TyId) (lean b : String) : String × String :=
+  let other := (s!"Zig.Packed.ofBits? (α := {lean}) {b}", "fun _ => rfl")
+  let width (c : TyId) : Option Nat := match f.types[c]? with | some (.int _ w) => some w | _ => none
+  match f.types[t]? with
+  | some (.int ..) => (s!"pure {b}", "fun _ => rfl")
+  | some .bool => (s!"pure ({b} == 1#1)", "fun _ => rfl")
+  | some (.float _) => (s!"pure (Zig.Float.ofBits {b})", "fun _ => rfl")
+  | some (.array n c _) => match width c, f.types[c]? with
+    | some w, _ => (s!"pure (Zig.BitCast.toLanes (n := {n}) (w := {w}) {b})", s!"Cert.make_lanes (n := {n}) (w := {w})")
+    | _, some .bool => (s!"pure (Zig.BitCast.toBools {b})", "Cert.make_bools")
+    | _, _ => other
+  | some (.vector n c) => match width c, f.types[c]? with
+    | some w, _ => (s!"pure ⟨Zig.BitCast.toLanes (n := {n}) (w := {w}) {b}⟩", s!"Cert.make_vlanes (n := {n}) (w := {w})")
+    | _, some .bool => (s!"pure ⟨Zig.BitCast.toBools {b}⟩", "Cert.make_vbools")
+    | _, _ => other
+  | _ => other
+
+/-- What a `bitcast` of `f` from the type `s` to the type `t` asks before its rule: `Sem.coerces` of an array. `simp`
+opens that before a fact about it applies, so the fact is about what is left of it. -/
+def noCoercion (f : Func) (air : String) (s t : TyId) : Array String :=
+  if !(f.types[s]? matches some (.array ..)) then #[] else
+    #[s!"theorem {air}_noCoercion{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = false := by decide +kernel",
+      s!"attribute [local air_sem high] {air}_noCoercion{s}_{t}"]
+
+/-- The meaning of a `@bitCast` of an array, a vector or an `extern` struct at the version of `f`: by the bits or the
+bytes. `simp` opens the tests of a `bitcast` (`Sem.reprApplies`, `Sem.packedCast?`) before their arguments are known, and
+this is what is left of them. -/
+def castMeaning (f : Func) (air : String) : Array String :=
+  let bits := (packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t
+  if (reprCasts f).isEmpty && !bits then #[] else
+    #[s!"theorem {air}_castMeaning : Sem.logicalCast {air} = {bool (Sem.logicalCast f)} := rfl",
+      s!"attribute [local air_sem high] {air}_castMeaning{if bits then " Cert.run_lift" else ""}", ""]
+
+/-- What a step of `f` rewrites its `@bitCast`s through the bytes in memory by (`Air2Lean/CertReprCast.lean`):
+`Zig.reprCast` at the generated dictionaries of the two types. -/
+def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  let mut names : List String := []
+  for (s, t) in reprCasts f do
+    let (some a, some b) := (scalar? f s, scalar? f t) | continue
+    let stored (u : TyId) := s!"((fun n : Nat => {storedTerm c f air (typeDepth f u) u}) {argFuel f u})"
+    let named (u : TyId) (e : String) := withStorageEnc c.structNames f.types f.errorSetBits u e f.layouts
+      (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (reprOpt := true) (order := f.dialect.orderTerm)
+    let cast := named s (named t s!"Zig.reprCast ({b.lean}) ({a.decF} w : {a.lean})")
+    let same (u : TyId) := s!"(Cert.reprEncOf_same _ {u} (by decide +kernel))"
+    names := names ++ [s!"{air}_noLaneCast{s}_{t}", s!"{air}_reprCast{s}_{t}"]
+    out := out ++ noCoercion f air s t ++ #[
+      s!"theorem {air}_noLaneCast{s}_{t} : Sem.laneCastTys {air} {s} {t} = false := rfl",
+      s!"theorem {air}_reprCast{s}_{t} (w : Value) (hw : Encodes {a.encF} {a.decF} w) :",
+      s!"    Sem.reprCast {air} {s} {t} w = {b.encF} <$> {cast} :=",
+      s!"  Cert.reprCast_via rfl {stored s} {stored t} {same s} {same t} ((fun n : Nat => {typedTerm c f air (typeDepth f s) s}) {argFuel f s}) hw"]
+  if names.isEmpty then return #[]
+  return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}", ""]
+
+/-- What a step of `f` rewrites its `@bitCast`s through the bits by (`Air2Lean/CertPackedCast.lean`): the two
 dictionaries of each (`Sem.packedCast?`), and the cast as the text that the translator writes for the two types
 (`Emit.lean`'s `.bitcast`): `Zig.Packed.bitCast`, `Zig.Packed.toBits?` or `toBits`, or `Zig.Packed.ofBits?`. To an
 enum (Zig 0.17) it is the bits and then the check of the tag, `enumCast` (`unionFacts`). -/
@@ -3868,6 +3999,8 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
   for (s, t) in packedCasts f do
     let (some D, some D') := (packedDict? f s, packedDict? f t) | continue
     let (some a, some b) := (scalar? f s, scalar? f t) | continue
+    let laned := lanedTy f s || lanedTy f t
+    if laned then out := out ++ noCoercion f air s t
     let det := !packedHasMask f.types s
     let (law, law') := (s!"{air}_packed{s}.via", s!"{air}_packed{t}.via")
     -- The bits as the generated code reads them: an enum's by its own function (`enumDecls`).
@@ -3882,24 +4015,42 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
     if let (some ty@(.enum n ..), some (sgn, width)) := (f.types[t]?, Sem.enumTag? f t) then
       let some (_, lean) := c.structNames.find? (·.1 == n) | continue
       let ofInt := s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) "ofInt?"}"
-      let (g, proof) := if det then (s!"pure {bits}", "Cert.toBits?_det (fun _ => rfl)")
+      let (g, proof) := if laned then castBits f s else if det then (s!"pure {bits}", "Cert.toBits?_det (fun _ => rfl)")
         else ("Zig.Packed.toBits? x", "fun _ => rfl")
       -- With the check (as `unionFacts` states it), since the two sides write the width of the bits in two ways.
       let check := s!"{b.encF} <$> Zig.enumOf ({ofInt} (Zig.val {bool sgn} b)) safe"
       out := out.push s!"theorem {air}_cast{s}_{t} (safe : Bool) {args} :\n    (packedBits? {D} w >>= fun b => {check}) =\n      (({at_ g} : Zig.Result (BitVec {width})) >>= fun b => {check}) :=\n  congrArg (· >>= _) (Cert.packedBits?_via {law} ({proof}) hw)"
       checks := checks ++ [s!"{air}_cast{s}_{t}"]
     else
-      let (g, proof) := match f.types[s]?, f.types[t]? with
+      let (g, proof) := if laned then
+          let ((g, hg), (m, hm)) := (castBits f s, castMake f t b.lean "bits")
+          match f.types[s]?, f.types[t]? with
+          | _, some (.int ..) => (g, s!"Cert.cast_bits ({hg}) rfl")
+          | some (.int ..), _ => ((castMake f t b.lean "x").1, s!"Cert.cast_make ({hm}) rfl")
+          | _, _ =>
+            let bits := ((Sem.packable? f s).map (·.bits)).getD 0
+            (s!"(({g} : Zig.Result (BitVec {bits})) >>= fun bits => {m})", s!"Cert.cast_both (n := {bits}) ({hg}) ({hm}) rfl")
+        else match f.types[s]?, f.types[t]? with
         | _, some (.int ..) =>
           if det then (s!"pure {bits}", "Cert.cast_toInt_det (fun _ => rfl) rfl") else ("Zig.Packed.toBits? x", "Cert.cast_toInt rfl")
         | some (.int ..), _ | some (.enum ..), _ =>
           (s!"Zig.Packed.ofBits? (α := {b.lean}) {bits}", "Cert.cast_ofDet (fun _ => rfl) rfl")
         | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
-      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via {law} {law'} rfl ({proof}) hw"
+      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via (g := fun x : {a.lean} => {g}) {law} {law'} rfl ({proof}) hw"
   if names.isEmpty then return #[]
   -- After the arguments, as the operand's type and value are known then.
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}"] ++
     (if checks.isEmpty then #[] else #[s!"attribute [local air_sem ↓] {" ".intercalate checks}"]) ++ #[""]
+
+/-- That the decoding of a vector undoes its encoding, for the vectors that `f` casts. -/
+def laneDecFacts (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  for t in ((packedCasts f ++ reprCasts f).map (·.1)).toList.eraseDups do
+    unless (Sem.vecTy? f t).isSome do continue
+    let some sc := scalar? f t | continue
+    out := out ++ #[s!"theorem {air}_decLanes{t} (v : {sc.lean}) : {sc.decT (sc.enc "v")} = v :=\n  toVec_ofVec (fun _ => by first | rfl | simp only [air_sem]) v",
+      s!"attribute [local air_sem ↓] {air}_decLanes{t}"]
+  return out
 
 /-- The proof that the bits of `packedDict? f t` give a value back (`Sem.PackedDict.Reads`), for a type without
 undetermined bits. -/
@@ -4061,7 +4212,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air ++ packedCastFacts c f air ++ packedEqFacts f air ++
+    bitPlaceFacts c f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++
     osFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
@@ -6350,6 +6501,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
       (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
+      (if frag.any fun f => (packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t then "\nimport Air2Lean.CertLogicalCast" else "") ++
+      (if frag.any fun f => !(reprCasts f).isEmpty then "\nimport Air2Lean.CertReprCast" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
