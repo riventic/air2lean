@@ -526,8 +526,8 @@ where
         let after := all.filter fun (_, _, _, m) => m == m'
         let places := if after.isEmpty then all.filter fun (_, _, _, m) => vs.contains m else after
         let #[(proto, thread, place, _)] := places
-          | return ← k { w with value?, trail := { w.trail with lost? := w.trail.lost? <|>
-              some s!"an outcome of the step `{rule}` gives {places.size} places of the thread, not one" } }
+          | let why := s!"an outcome of the step `{rule}` gives {places.size} places of the thread, not one"
+            return ← k { w with value?, trail := { w.trail with lost? := w.trail.lost? <|> some why } }
         let place ← normalPlace r.same place
         let vs := vs.filter fun v => v != d' && v != G' && v != m'
         let has (e : Expr) (x : Expr) : Bool := (e.find? (· == x)).isSome
