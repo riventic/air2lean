@@ -23,12 +23,8 @@
    {"volatile-effects": 2},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
-  "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
-   {"fast-math": 12},
   "fields of packed structs and unions (stage 4)":
    {"noreturn-variants": 1},
-  "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)":
-   {"fast-math": 63},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
   "optionals in memory (stage 4)":
@@ -36,9 +32,7 @@
   "the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)":
    {"air-semantics": 4},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
-   {"pointer-bytes": 6},
-  "vectors of lanes that are no integer, float or `bool` (not staged)":
-   {"fast-math": 4}},
+   {"pointer-bytes": 6}},
  "certificates": {
   "`aggregateInit` of a value carried as bytes":
    {"std-sha2": 8, "undef-operands": 32, "undef-values": 23},
@@ -117,9 +111,9 @@
   "a read-only copy, a value in the semantics and a local of the translator":
    {"big-endian": 24, "pointer-width": 4},
   "a register local inside a nested body":
-   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 20},
+   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 24},
   "a register local set after a loop":
-   {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "perf-budgets": 1},
+   {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "loop-tactics": 2, "perf-budgets": 1},
   "a register local set late in a function with a loop":
    {"env-boundaries": 2, "examples/slices": 4, "extern-abi": 8, "lang-long-tail": 4, "loop-tactics": 12, "perf-budgets": 1, "wasm-correspondence": 4},
   "a result of the packed struct `…`":
