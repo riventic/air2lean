@@ -28,7 +28,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "slices.none",
+ "name": "slices.noItems",
  "module": "root",
  "src": {
   "file": "slices.zig",

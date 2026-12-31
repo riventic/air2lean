@@ -1,7 +1,7 @@
 {
  "schema": 12,
- "zig_version": "0.17.1",
- "target_endian": "little",
+ "zig_version": "0.15.2",
+ "target_endian": "big",
  "unchecked_ib": [
   "for_len",
   "copy_len",
@@ -10,30 +10,15 @@
   "slice_nonnull"
  ],
  "profile": {
-  "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.5.10...6.16-musl",
   "pointer_bits": 64,
-  "endian": "little",
+  "endian": "big",
   "abi": "musl",
-  "zig_version": "0.17.1",
+  "zig_version": "0.15.2",
   "backend": "stage2_llvm",
-  "cpu": "x86_64",
-  "features": [
-   "64bit",
-   "cmov",
-   "cx8",
-   "fxsr",
-   "idivq_to_divl",
-   "macrofusion",
-   "mmx",
-   "nopl",
-   "slow_3ops_lea",
-   "slow_incdec",
-   "sse",
-   "sse2",
-   "vzeroupper",
-   "x87"
-  ],
+  "cpu": "arch8",
+  "features": [],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
@@ -43,7 +28,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "slices.none",
+ "name": "slices.noItems",
  "module": "root",
  "src": {
   "file": "slices.zig",
