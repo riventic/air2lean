@@ -341,7 +341,11 @@ theorem fastUnLane (f : Func) (fmt : FloatFmt) (op : FastUn) (d : TyId) (v : Val
   · exact (lift _).bind fun _ => .pure _
   · exact (lift _).bind fun _ => (fastObserve _).bind fun _ => .pure _
   · split
-    · exact (lift _).bind fun _ => (ReadCongr.ite (fastToIntSafe ..) (fastToInt ..)).bind fun _ => .pure _
+    · refine (lift _).bind fun _ => ?_
+      dsimp only
+      split
+      · exact (fastToIntSafe ..).bind fun _ => .pure _
+      · exact (fastToInt ..).bind fun _ => .pure _
     · exact .stuck
   · exact .stuck
 

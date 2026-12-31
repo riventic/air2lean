@@ -1006,6 +1006,13 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, indexOperand, h.1.1, h.1.2, h.2.1.1, storePlace_congr h.2.2]
+  case fastBin op a b =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    have hb : Agree ρ f E₁ E₂ b := h b (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastBin, ha.1, ha.2, hb.1, hb.2]
+  case fastUn op a =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastUn, ha.1, ha.2]
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1457,7 +1464,9 @@ theorem mok_evalFastUn (f : Func) (env : Env) (t : TyId) (op : FastUn) (a : Val)
     · exact mok_bind fun _ => mok_pure rfl
     · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
     · split
-      · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+      · refine mok_bind fun _ => ?_
+        dsimp only
+        split <;> exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
     · exact mok_lift rok_stuck
   unfold evalFastUn
