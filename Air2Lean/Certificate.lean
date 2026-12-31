@@ -341,6 +341,9 @@ def narrowPtr (f : Func) : Bool := Sem.ptrWidth? f == some .w32
 /-- A slice of a target whose pointer width the model has. -/
 def plainSliceTy (f : Func) (t : TyId) : Bool := f.sliceTy t && (Sem.ptrWidth? f).isSome
 
+/-- A slice of a target with 32-bit pointers. -/
+def slice32 (f : Func) (t : TyId) : Bool := f.sliceTy t && narrowPtr f
+
 /-- A Lean identifier for the Zig name `n`, distinct for each name (a `'` for a dot, any other character of
 no identifier by its code between two `!`). -/
 def nameText (n : String) : String := String.join (n.toList.map fun c =>
@@ -441,7 +444,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decT := fun t => s!"(Value.toPtr {t})", encF := "Value.ptr", decF := "Value.toPtr" }
     -- A slice of a function in `Zig.MemM` (a pure function's `[]const T` is an `Array`;
     -- `localReason` excludes it).
-    else if plainSliceTy f t && narrowPtr f then some {
+    else if slice32 f t then some {
       lean := "Zig.Slice32", enc := fun v => s!"(Value.slice (wideSlice {v}))",
       dec := fun i => s!"((args.getD {i} .void).toSlice32)",
       decVar := fun i => s!"v{i}.toSlice32",
@@ -2084,7 +2087,7 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
     s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
   match f.types[t]? with
   | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
-  | some (.ptr ..) => if plainSliceTy f t && narrowPtr f then some "toSlice32_wide" else none
+  | some (.ptr ..) => if slice32 f t then some "toSlice32_wide" else none
   | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
   | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
   | some (.array _ p _) => wrap "toArr_ofArr" "enc" "dec" p
@@ -3195,8 +3198,9 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
   out := out.push s!"{indent}obtain rfl := argsOk_nil h"
   for (p, i) in f.params.zipIdx do
     let some sc := scalar? f p | continue
-    -- `valOkIn` also bounds the length of a slice (`sliceFits`); the test is `valOk`'s by `rfl` at 64-bit pointers.
-    let bounded := f.dialect.ptrBytes != 8 && f.types[p]? matches some (.ptr ..)
+    -- `valOkIn` also bounds the length of a slice (`sliceFits`), which the test of a pointer (`valOk`) does not say; the
+    -- two are equal by `rfl` at 64-bit pointers.
+    let bounded := f.dialect.ptrBytes != 8 && f.types[p]? matches some (.ptr ..) && !slice32 f p
     out := out.push s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := {if bounded then s!"(Bool.and_eq_true_iff.mp h{i}).2" else s!"h{i}"}"
     if hasUnion f p then
       out := out.push s!"{indent}have u{i} := congrArg (fun v => {sc.decT "v"}) ({sc.inv air s!"h{i}"}).symm"
@@ -5292,10 +5296,10 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for a vector, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
+for a vector or a slice of a 32-bit target, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
 unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
-  if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains then "rfl"
+  if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f) then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`

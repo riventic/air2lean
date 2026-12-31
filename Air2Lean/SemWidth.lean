@@ -164,6 +164,9 @@ variable {α : Type}
 
 end
 
+/-- A `usize` of a 32-bit target is no 64-bit integer: the first test of the interpreter's `slice_len`. -/
+@[air_sem] theorem usize32_ne : ((false, 32) == (false, 64)) = false := rfl
+
 /-! ## Slices of a 32-bit target
 
 A `Zig.Slice32` of the generated code is `wideSlice` of it in the interpreter, whose length is always a `u32`
@@ -177,7 +180,7 @@ def Value.toSlice32 (v : Value) : Zig.Slice32 := ⟨v.toSlice.ptr, v.toSlice.len
 @[air_sem] theorem wideSlice_mk (p : Zig.Ptr) (n : BitVec 32) : wideSlice ⟨p, n⟩ = ⟨p, n.setWidth 64⟩ := rfl
 @[air_sem] theorem toSlice32_slice (s : Zig.Slice) : (Value.slice s).toSlice32 = ⟨s.ptr, s.len.setWidth 32⟩ := rfl
 /-- Decoding undoes the encoding. Before `toSlice32_slice`, which would leave a pair of the two parts. -/
-@[air_sem ↓ high] theorem toSlice32_wide (s : Zig.Slice32) : (Value.slice (wideSlice s)).toSlice32 = s := by
+@[air_sem high] theorem toSlice32_wide (s : Zig.Slice32) : (Value.slice (wideSlice s)).toSlice32 = s := by
   rw [toSlice32_slice, wideSlice_len, narrow_32]; rfl
 
 /-- The length of a slice of a 32-bit target is a `u32`: what `sliceFits` asks. -/
