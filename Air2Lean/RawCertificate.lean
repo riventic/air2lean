@@ -185,11 +185,13 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let tail := s!"end {ns}.AirCert\n"
   let some body := text.dropSuffix? tail | throw "the certificate has another end"
   let body := body.toString
-  -- `Sem.carryProgram` leaves every other function as it is, and so does this section its exported form.
+  -- The two passes leave every other function as it is, and so does this section its exported form.
   let carried (i : Nat) : Bool := (canonical.funcs[i]?.map (·.types.size)) != (program.funcs[i]?.map (·.types.size))
+  let words := Certificate.wordReaders canonical
+  let reads (i : Nat) : Bool := (canonical.funcs[i]?).any (words.contains ·.name)
   let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
   let bytes := (Certificate.carriedInput raw #[]).1
-  let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i then bytes.funcs[i]?.getD f else f }
+  let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i || reads i then bytes.funcs[i]?.getD f else f }
   let registry := !program.models.isEmpty
   -- What `rawAlike` states. The functions of the two programs are compared by name below.
   for f in program.funcs, g in raw.funcs do
@@ -234,6 +236,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
     status := status.push (e.steps.bind fun (steps, back) => do
       if carried i then throw "values with undefined parts, which `Sem.carryProgram` writes into the AIR without a theorem"
+      if reads i then throw "an `undefined` pointer in an operand, whose word `Sem.undefPtrProgram` reads by an instruction without a theorem"
       unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
       if concFuncs.contains f.name then
         unless sameOpens do throw "other calls of the environment before the rewrites"
@@ -282,7 +285,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let quoted ← quote g f s!"source_{i}"
     let depth := Certificate.nesting quoted
     let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
-    let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)" else ""
+    let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)"
+      else if reads i then ", with a word read for each `undefined` pointer (`Sem.undefPtrProgram`)" else ""
     lines := lines ++ #[s!"{deep}/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite{after}. -/",
       s!"noncomputable def raw_{i} : Func :=\n  {quoted}", ""]
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"

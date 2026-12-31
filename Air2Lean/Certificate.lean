@@ -1227,6 +1227,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .bitcast _ a => do
     -- Zig 0.17.1's `&v[k]`.
     if f.laneTy i.ty then return ← laneVal a .void
+    -- An `undefined` pointer: both sides read a word (`Sem.undefPtrProgram`).
+    if Sem.readsUndefPtr f i then return
     -- `@bitCast` of a packed struct, from one or to one: through the bits (`Sem.packedBitCast`).
     if let some s := a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none) then
       if packedStructTy f s || packedStructTy f i.ty then
@@ -1702,6 +1704,11 @@ def pointerFacts (f : Func) : Array (String × String × String) :=
         | some none => #[(s!"parent{c}", s!"Sem.parentCheck? · {c}", "some none")]
         | some (some (n, a)) => #[(s!"parent{c}", s!"Sem.parentCheck? · {c}", s!"some (some ({n}, {a}))")]
         | none => #[]
+      | none => #[]
+    -- The cast that reads the word of an `undefined` pointer (`Sem.castPtr`).
+    | .bitcast _ (.undef t) => match Sem.castAlign? f (some t) i.ty with
+      | some b => if !Sem.readsUndefPtr f i then #[] else
+        #[(s!"undefCast{t}_{b}", s!"Sem.undefCast · (.undef {t}) {b}", "true")]
       | none => #[]
     | .runtimeNavPtr g => match Sem.navKey? f g i.ty with
       | some k => #[(s!"nav{g}_{i.ty}", s!"Sem.navKey? · {g} {i.ty}", s!"some {k}")]
@@ -2739,15 +2746,22 @@ def withBlocks (program : Program) (ids : Array (String × Array Nat)) : Program
   | .error _ => program
 
 /-- The program that the certificates are of, and the emitter's shapes of its functions: `program` with its values
-with undefined parts carried as bytes (`Sem.carryProgram`; the theorems about the AIR are about its result), and a
-block that gives such a value with the carried type. A function without one stays as it is. An argument that no
+with undefined parts carried as bytes (`Sem.carryProgram`; the theorems about the AIR are about its result), a word
+read for each `undefined` pointer in an operand (`Sem.undefPtrProgram`, before it, as for the interpreter), and a
+block that gives a carried value with the carried type. A function without one stays as it is. An argument that no
 function reads (`Zig.undefArg`) stays an `undefined` constant, which no certificate has. -/
 def carriedInput (program : Program) (shapes : Array (String × CertShape)) : Program × Array (String × CertShape) :=
-  let p := Sem.carryProgram program (closed := false)
+  let p := Sem.carryProgram (Sem.undefPtrProgram program) (closed := false)
   let shape (f : Func) (sh : CertShape) : CertShape :=
     let tys := instTys f
     { sh with blockTys := sh.blockTys.map fun (k, t) => (k, (tys[k]?.filter (isCarried f)).getD t) }
   (p, shapes.map fun (n, sh) => (n, ((p.funcs.find? (·.name == n)).map (shape · sh)).getD sh))
+
+/-- The functions of `canonical` that read a word for an `undefined` pointer in an operand, by an instruction that
+`Sem.undefPtrProgram` writes. -/
+def wordReaders (canonical : Program) : Array String :=
+  ((canonical.funcs.zip (Sem.undefPtrProgram canonical).funcs).filter fun (f, g) =>
+    (allInsts f.body).size != (allInsts g.body).size).map (·.1.name)
 
 /-- A registry model that a certified function calls (`Sem.modelCall`): its index in the registry
 (`air2lean_model_<index>`) and its signature as a function without a body, over the types of the function
@@ -6385,6 +6399,12 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ #["", "Values with undefined parts, carried as bytes: the certificates of these functions are over the",
       "AIR that `Sem.carryProgram` writes for them, so this pass is trusted (docs/air-semantics.md",
       "§Values with undefined parts):", ""] ++ carried.map (s!"* `{·.name}`")
+  -- `Sem.undefPtrProgram` leaves every other function as it is.
+  let words := (frag.map (·.name)).filter (wordReaders canonical).contains
+  unless words.isEmpty do
+    lines := lines ++ #["", "`undefined` pointers in operands: the certificates of these functions are over the AIR with an",
+      "instruction that reads a word for each, which `Sem.undefPtrProgram` writes, so this pass is trusted",
+      "(docs/air-semantics.md §Values with undefined parts):", ""] ++ words.map (s!"* `{·}`")
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not",
     "by a theorem about an exported function (`_raw`).",
