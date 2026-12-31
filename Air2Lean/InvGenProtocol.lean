@@ -682,7 +682,8 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
 follows it.) -/
 def conjunct (text : Expr → MetaM String) (e : Expr) : MetaM String := do
   let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
-  return if bare then ← text e else s!"({← text e})"
+  let e ← text e
+  return if bare then e else s!"({e})"
 
 /-- `k` where the variables `xs` have no names, so that they do not shadow the ones that a text has. -/
 def nameless {α : Type} (xs : Array Expr) (k : MetaM α) : MetaM α := do
@@ -844,12 +845,10 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   for m in msgs.toList do
     if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
 
-/-- The rules that are steps of a protocol, for a loop of the function `F`: what is said of `F` itself is no step of
-its loop (`Air2Lean/InvGenCountProtocol.lean`). -/
-def steps (F : Name) (rules : Array Name) : MetaM (Array Name) :=
+/-- The rules that are steps of a protocol. -/
+def steps (rules : Array Name) : MetaM (Array Name) :=
   rules.filterM fun r => do
-    forallTelescope (← statementOf r) fun _ concl =>
-      return (stepOf? concl).any fun (cmd, _) => !cmd.getAppFn.isConstOf F
+    forallTelescope (← statementOf r) fun _ concl => return (stepOf? concl).isSome
 
 /-- `k` with the equations of the code structure `S`, its fields as local variables. -/
 def withStructure {α : Type} (module S : Name) (k : Code → MetaM α) : MetaM α := do

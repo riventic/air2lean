@@ -465,7 +465,8 @@ def contractOf (rule : Name) : MetaM Name := do
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && concl.isAppOf ``Eq then return rule
     -- (a step of a protocol: `Air2Lean/InvGenProtocol.lean` finds the calls that make it)
-    if info.isTheorem && concl.isAppOf `Zig.Conc.Proto.WP then return rule
+    -- (and the start of one: `Air2Lean/InvGenCountProtocol.lean`)
+    if info.isTheorem && [`Zig.Conc.Proto.WP, `Zig.Conc.Proto.inv].any concl.isAppOf then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     -- (a pure function's call is lifted into the triple's monad)
     let cmd := unlift cmd

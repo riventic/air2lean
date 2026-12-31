@@ -160,8 +160,8 @@ structure AtCount where
   mapped : Array (Expr × Expr)
   given : Array (Expr × Expr)
 
-/-- The terms of a statement with the variables `vars` and the hypotheses `props` at the count of the loop `L`. -/
-def Loop.atCount (L : Loop) (vars props : Array Expr) : MetaM AtCount := do
+/-- The terms of a statement with the hypotheses `props` at the count of the loop `L`. -/
+def Loop.atCount (L : Loop) (props : Array Expr) : MetaM AtCount := do
   let { xs, args, i, bound, .. } := L
   -- The bound, over the statement's variables, and the lists whose length it is.
   let n ← norm (bound.replaceFVars xs args)
@@ -195,12 +195,13 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let triple := concl.getAppFn.constName!
   let (P, cmd, Q) := (← norm P, ← norm cmd, ← norm Q)
   withLoop ns body again (ps ++ qs) cmd fun L => do
-  let { xs, σ, ε, s, index, starts, rets, last := (l, v?), .. } := L
+  let { xs, σ, ε, s, index, starts, rets, last, .. } := L
+  let (l, v?) := last
   let unit := Expr.const ``Unit.unit []
   let vars := ps ++ qs
   let props ← vars.filterM fun v => do isProp (← inferType v)
   let vars := vars.filter (!props.contains ·)
-  let { n, iN, nN, sub, mapped, given } ← L.atCount vars props
+  let { n, iN, nN, sub, mapped, given } ← L.atCount props
   let fact (e : Expr) : MetaM String := do
     text (← norm (e.replaceFVars (mapped.map (·.1)) (mapped.map (·.2))))
   -- (an operand of a connective: in parentheses if it is one that binds less)
