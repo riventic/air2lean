@@ -80,6 +80,14 @@ PACKED_REJECTED = {
     ('stage2_c', '0.17.1'): STRUCTS}
 
 
+# union-tag.zig's exports of the C backend, whose rule for padding bits the model does not state: the
+# functions with a union of a 2-bit tag in memory, alone and as a part of each kind of aggregate.
+UNION_TAG = ROOT / 'tests/roadmap/build-modes/union-tag-air'
+UNION_TAG_REJECTED = ('direct', 'switched', 'inStruct', 'inArray', 'inOptional', 'inErrorUnion')
+UNION_TAG_OK = ('okFull', 'okValue')
+PADDED = 'an integer with padding bits in memory'
+
+
 # stage2-error-width.zig's self-hosted exports per error width: every function with an error type is
 # rejected where the error code is not 2 bytes.
 ERROR_WIDTH = ROOT / 'tests/roadmap/build-modes/stage2-air-error-width'
@@ -354,6 +362,27 @@ class Stage2Rules(unittest.TestCase):
                     doc['profile']['backend'] = 'stage2_llvm'
                     gen, err = translate(doc)
                     self.assertIsNotNone(gen, err)
+
+    def test_padded_union_tag_rejected(self):
+        """The tag of a union in memory is an integer like any other: where no rule states what a load
+        makes of its padding bits (`Dialect.intPadding` `unknown`: the C and wasm backends, a legacy
+        profile), a union with a 2-bit tag behind a pointer is rejected, as an `enum(u2)` is
+        (`Check.storesPaddedInt`). A tag that fills its byte and a union outside memory are not, nor
+        is any under stage2_llvm and stage2_x86_64, whose rule is known."""
+        self.assertEqual(sorted(p.name for p in UNION_TAG.iterdir()), ['0.14.1', '0.15.2', '0.16.0', '0.17.1'])
+        for version in sorted(UNION_TAG.iterdir()):
+            for name in (*UNION_TAG_REJECTED, *UNION_TAG_OK):
+                doc = export(version, name, 'union-tag')
+                self.assertEqual(doc['profile']['backend'], 'stage2_c')
+                for backend in ('stage2_c', 'stage2_wasm', 'stage2_llvm', 'stage2_x86_64'):
+                    with self.subTest(version=version.name, function=name, backend=backend):
+                        doc['profile']['backend'] = backend
+                        gen, err = translate(doc)
+                        if name in UNION_TAG_REJECTED and backend in ('stage2_c', 'stage2_wasm'):
+                            self.assertIsNone(gen)
+                            self.assertIn(PADDED, err)
+                        else:
+                            self.assertIsNotNone(gen, err)
 
     def test_error_width_rejected(self):
         """The self-hosted backends write a constant error's code as 2 bytes at every

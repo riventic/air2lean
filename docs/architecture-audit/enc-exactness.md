@@ -76,7 +76,7 @@ is sound for `unknown`: `intEncOf` is wrong where the backend reads the whole AB
 counterexample above), `intEncExt` is wrong where it writes undefined padding (LLVM ≤ 0.16 then
 reads a value the model calls `.unspecified`, and a store's padding bytes differ). So
 `Check.checkPaddedStorage` rejects, on an `unknown` backend, every pointer to a storage type that
-holds such an integer (fail closed; a bit-pointer accesses its whole host integer and is exempt).
+holds such an integer, the tag of a union included (`Check.storesPaddedInt`; §Union tags) (fail closed; a bit-pointer accesses its whole host integer and is exempt).
 Counterexample of the old behaviour: `enc_exactness.i10ZeroPad` under `--profile legacy-abi64-le`
 was translated with the LLVM ≤ 0.16 encoding; a Debug x86_64 build of the same source returns
 `512`, the model `-512`. Now it is rejected (`check.sh`: the fixture relabelled legacy and as
@@ -224,6 +224,30 @@ value. One committed translation changed, `packed_eq016.eqPadding`
 `scripts/mutate.sh` keeps the union in a local. Upstream draft:
 [packed-union-padded-field-poison.md](../upstream/packed-union-padded-field-poison.md) (row for
 #131).
+
+## Union tags
+
+**Fixed 2026-12-31, `unknown` backends.** The tag of a tagged union is stored as an integer of its
+own width, so a `union(enum)` of 3 or 4 fields has a tag of 2 bits with 6 padding bits.
+`Check.storesPaddedInt` looked at a union's fields only, so such a union behind a pointer was
+translated where no padding rule is known (C, wasm, a legacy profile) with the ≤ 0.16 LLVM
+encoding. Counterexample, `union-tag.zig` (`tests/roadmap/build-modes/reproducers/`): `direct`
+returns `@intFromEnum` of a `*const U` whose tag byte is `0xfc`. The model gave 0; the program that
+the C backend of 0.14.1, 0.15.2 and 0.16.0 makes returns `0xfc` in all four build modes (x86_64-linux).
+On 0.17.1 it returns 0, but `switched` on the tag byte `0x06`, 12 in the model, panics (Debug,
+ReleaseSafe) or returns no field's value (ReleaseFast, ReleaseSmall). Now the
+rule holds for every type that stores such an integer: `stage2_rules.py`, mutant
+`padded-union-tag-accepted`.
+
+**Open, LLVM ≤ 0.16 (`loose`).** There a load of a scalar `u2` truncates the ABI integer
+(`loadTruncate`), but a load of a union's tag is a plain `load i2` (`airGetUnionTag`, the by-ref arm),
+which is undefined where the byte was not written by a `store i2` (LLVM LangRef, `load`). The model
+reads the tag modulo 4 for any byte. Natively (x86_64-linux) `direct` on the byte `0xfc` returns `0xfc` in
+Debug on all three versions and in ReleaseSmall on 0.14.1 and 0.15.2, and 0 in ReleaseSafe and ReleaseFast. A union that the program stored itself is not affected: its
+tag byte was written by such a store. Proposed fix: a union's tag at `loose` gets an encoding of its
+own, whose store marks the bits that the store wrote (as `boolEncLoose` marks `store i1`) and whose
+load gives `.unspecified` for any other byte. It changes the instance of every tagged union with a
+padded tag in the ≤ 0.16 translations.
 
 ## Regression rows
 
