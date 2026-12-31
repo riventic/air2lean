@@ -242,7 +242,7 @@ theorem sync_resumed (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Ora
       resumed (execFunc prog o syncAfter syncArgs) (memAt 4096) (memAt 16384) = some none := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
     simp only [resumed, execFunc, syncBefore, syncAfter, check, syncArgs, fn, argsOk, ht, hf, air_sem,
-      types, layouts, ptrLayout, layouts] <;>
+      types, layouts, ptrLayout] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- Dropping a duplicate pointer comparison past an atomic op is in no relation. -/
