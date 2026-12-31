@@ -97,6 +97,18 @@ theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} 
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ :=
   LoopMonad.returns_congr hx h
 
+/-- The rest of a tree after a pure step, for the results of the step (`bind_congr_result`). -/
+theorem bind_congr_pureC [SpawnTargets Tgt] {α β : Type} {x : Result α} {k₁ k₂ : α → ConcM Tgt β}
+    (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
+    ConcM.liftMem (StateT.lift x) >>= k₁ = ConcM.liftMem (StateT.lift x) >>= k₂ :=
+  bind_congr_returns (LoopMonad.returns_lift (M := ConcM Tgt) fun _ hr => hr) h
+
+/-- `memcpy_count` in a tree. -/
+theorem memcpy_countC {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr)
+    (rest : Unit → ConcM Tgt β) :
+    ConcM.liftMem (Zig.memcpy size da sa d s k k) >>= rest = ConcM.liftMem (Zig.memcpy size da sa d s k l) >>= rest := by
+  rw [BitVec.eq_of_toNat_eq h]
+
 /-- What the mapped results of a run satisfy, its results satisfy through the map. -/
 theorem returns_of_map [SpawnTargets Tgt] {α β : Type} {P : β → Prop} {f : α → β} {x : ConcM Tgt α}
     (h : Returns P (f <$> x)) : Returns (fun a => P (f a)) x := by

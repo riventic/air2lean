@@ -1183,7 +1183,7 @@ family, `Cert.osRun_pure`: the call is the row's definition at the operands' val
 ([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
 assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
 names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
-operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a call, a load or a loop gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

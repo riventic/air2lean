@@ -77,13 +77,15 @@ where
   pair {α : Type} (p : α → String) (xs : List (InstId × α)) : String :=
     list (fun (i, x) => s!"({i}, {p x})") xs.toArray
 
-/-- The exported function: the canonical one with another body, where nothing else differs and the compact
-printer has every operation; else quoted whole. -/
+/-- The exported function: the canonical one with another body, where nothing else differs (`Reify.body` where the
+compact printer lacks an operation); else quoted whole. -/
 private def quote (raw canon : Func) (source : String) : Except String String := do
   if CanonCertificate.sameFunction raw canon then return source
   if CanonCertificate.sameFunction { raw with body := canon.body } canon then
-    if let some body := Certificate.printBody raw.body then
-      return s!"\{ {source} with body :=\n    {body} }"
+    let body ← match Certificate.printBody raw.body with
+      | some body => pure body
+      | none => Reify.body raw.body
+    return s!"\{ {source} with body :=\n    {body} }"
   (Reify.func raw).mapError (s!"source-program quotation for {raw.name}: " ++ ·)
 
 /-- How a final theorem of the certificate relates a function's AIR run to the generated definition's. -/
