@@ -3428,6 +3428,18 @@ def capFacts (f : Func) (air : String) : Array String :=
       s!"attribute [local air_sem ↓] {air}_cap",
       s!"attribute [local air_sem] {air}_cap'", ""]
 
+/-- The pointers to functions among the types of `f`, if a cast reads the alignment of one (`fnPtrAlign?_table`):
+of the AIR's types and of the table itself, as `capFacts`. -/
+def fnAlignFacts (f : Func) (air : String) : Array String :=
+  if !castsFnPtr f then #[] else
+    let ts := (List.range f.types.size).filter fun t => (fnPtrTyName? f.types t).isSome
+    let rhs := s!"alignIn (fnAlign? arch) {ts} t"
+    #[s!"theorem {air}_fnAlign (arch : String) (t : Nat) : fnPtrAlign? {air}.types arch t = {rhs} :=",
+      "  fnPtrAlign?_table (by decide +kernel) arch t",
+      s!"theorem {air}_fnAlign' (arch : String) (t : Nat) : fnPtrAlign? {arr printTy f.types} arch t = {rhs} :=",
+      s!"  {air}_fnAlign arch t",
+      s!"attribute [local air_sem ↓] {air}_fnAlign", s!"attribute [local air_sem] {air}_fnAlign'", ""]
+
 /-- What the float operations of `f` read from its dialect (`Air2Lean/SemFloat.lean`): the build's float
 semantics, the target's rules, the version's compiler_rt, and per format which operations have several
 routes. `↓`: a fact applies to the test as it stands, before `simp` rewrites the dialect in it. -/
@@ -4001,7 +4013,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   let packed := packedFacts c f air
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
-    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
+    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ packedCastFacts c f air ++ packedEqFacts f air ++
     osFacts c f air
 
@@ -6368,7 +6380,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         lines := lines ++ (← decls structs f t)
     lines := lines ++ (← openFacts structs f (airName f))
     lines := lines ++ (← localFacts f (airName f))
-    lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++ fnAlignFacts f (airName f) ++
+    lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
