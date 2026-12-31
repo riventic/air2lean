@@ -2049,16 +2049,6 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
       s!"{alts (fields.toList.map (·.2))} {x}.enc_ofSum {x}.of_count {each} {each} (fun g _ => by cases g <;> rfl))"
   | _ => "?"
 
-/-- The proof term of `StoredAll air.noBody (n + k) t _ _`, for a type that is `awaitable`. -/
-partial def storedAllTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
-  if hasDeclaredErr f t then match f.types[t]? with
-    | some (.errorUnion _ p) =>
-      let w16 := if f.errorSetBits == 16 then "16" else ""
-      s!"(StoredAll.errUnion{w16} (f := {air}.noBody) (n := n + {k - 1}) (t := {t}) rfl rfl (by decide) (by decide) (by decide) (by decide) " ++
-        s!"{storedAllTerm c f air (k - 1) p})"
-    | _ => "?"
-  else s!"(StoredAll.of_typed {storedTerm c f air k t} {typedTerm c f s!"{air}.noBody" k t} {(leftInverse? c f t).getD "(fun _ => rfl)"})"
-
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
 certificate unfolds both; a structure rebuilt from its own fields is itself by `rfl`. -/
 def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := do
@@ -2792,7 +2782,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     | .join | .detach | .futexWake | .groupAwait | .groupCancel | .checkCancel =>
       pure ()
     | .futureAwait | .futureCancel =>
-      unless (futureResultTy? f tys args[0]?).any fun (_, c) => awaitable f c do
+      unless (futureResultTy? f tys args[0]?).any fun ((_, c) : TyId × TyId) => awaitable f c do
         throw s!"calls `{n}` on a future whose result has no rule in memory"
 
 /-- The certificate's program: with the blocks of the memory at program start (`Sem.withGlobals`), where
@@ -4164,6 +4154,16 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
 
 /-- Has `f` an atomic op on an enum, a packed struct or an optional pointer (`Air2Lean/SemPackedAtomic.lean`)? -/
 def hasPackedAtomic (f : Func) : Bool := (atomicTys f).any fun t => atomicBits f t || atomicOpt f t
+
+/-- The proof term of `StoredAll air.noBody (n + k) t _ _`, for a type that is `awaitable`. -/
+partial def storedAllTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
+  if hasDeclaredErr f t then match f.types[t]? with
+    | some (.errorUnion _ p) =>
+      let w16 := if f.errorSetBits == 16 then "16" else ""
+      s!"(StoredAll.errUnion{w16} (f := {air}.noBody) (n := n + {k - 1}) (t := {t}) rfl rfl (by decide) (by decide) (by decide) (by decide) " ++
+        s!"{storedAllTerm c f air (k - 1) p})"
+    | _ => "?"
+  else s!"(StoredAll.of_typed {storedTerm c f air k t} {typedTerm c f s!"{air}.noBody" k t} {(leftInverse? c f t).getD "(fun _ => rfl)"})"
 
 /-- The facts of the awaits and cancels of `f`, by the type of a future's result and of the pointer to the future
 (`Air2Lean/CertFuture.lean`), and their names. -/
