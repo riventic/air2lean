@@ -1527,8 +1527,11 @@ def payloadOf? (f : Func) (t : TyId) : Option TyId := match f.types[t]? with
   | some (.optional p) | some (.errorUnion _ p) => some p
   | _ => none
 
-/-- The struct and tagged union types of `f`'s values, and of the payloads behind its pointers (`payloadPtrs`). -/
-def structTys (f : Func) : Array TyId := structsIn f (valueTypes f ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u)
+/-- The types of the payloads behind `f`'s pointers (`payloadPtrs`). -/
+def payloadTys (f : Func) : Array TyId := (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+
+/-- The struct and tagged union types of `f`'s values, and of the payloads behind its pointers (`payloadTys`). -/
+def structTys (f : Func) : Array TyId := structsIn f (valueTypes f ++ payloadTys f)
 
 /-- The array types among the values of the types `ts` of `f`, through every other type: a type after those
 of its items. -/
@@ -1628,10 +1631,10 @@ def factTys (f : Func) : Array TyId :=
 def hasAggregates (f : Func) : Bool :=
   !(factTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
 
-/-- Has `f` a value, a type with facts (`factTys`) or an instruction with rules in `SemArray`: an array, a
-`@memset`, `@memcpy` or `@memmove`, or a slicing? -/
+/-- Has `f` a value, a type with facts (`factTys`), a payload behind a pointer or an instruction with rules in
+`SemArray`: an array, a `@memset`, `@memcpy` or `@memmove`, or a slicing? -/
 def hasArrays (f : Func) : Bool :=
-  !(arraysIn f (factTys f)).isEmpty ||
+  !(arraysIn f (factTys f ++ payloadTys f)).isEmpty ||
     (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
 
 /-- The formats of the floats among `f`'s values: of its parameters, its result, its instructions and its
@@ -1759,7 +1762,7 @@ def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
     let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++
-      bitsTys f ++ atomicTys f ++ (osFlagVals f).filterMap (·.constTy?) ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+      bitsTys f ++ atomicTys f ++ (osFlagVals f).filterMap (·.constTy?) ++ payloadTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
