@@ -10,6 +10,7 @@ import Air2Lean.CertConst
 import Air2Lean.CertErrStore
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
+import Air2Lean.CertTaken
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
 import Air2Lean.ReifyShared
@@ -2751,7 +2752,8 @@ def carriedInput (program : Program) (shapes : Array (String × CertShape)) : Pr
 
 /-- A registry model that a certified function calls (`Sem.modelCall`): its index in the registry
 (`air2lean_model_<index>`) and its signature as a function without a body, over the types of the function
-with the program's first direct call (`Program.callRet?`), at the index `source` of the program. -/
+with the program's first direct call, or with the signature of its address (`Program.callRet?`), at the index `source`
+of the program. -/
 structure CertModel where
   index : Nat
   source : Nat
@@ -2761,14 +2763,14 @@ structure CertModel where
 parameter's type and of the result's type must be one of the call's. -/
 def certModel (program : Program) (name : String) : Except String CertModel := do
   let some index := program.models.findIdx? (·.symbol == name) | throw "which is outside the fragment"
-  let some (f, ret) := program.callRet? name | throw "a registry model without a direct call"
-  let some source := program.funcs.findIdx? (·.name == f.name) | throw "a registry model without a direct call"
+  let some (f, ret) := program.callRet? name | throw "a registry model without a direct call and without a signature"
+  let some source := program.funcs.findIdx? (·.name == f.name) | throw "a registry model whose caller the program does not have"
   let insts := allInsts f.body
-  let some args := insts.findSome? fun i => match i.op with
+  let params ← match insts.findSome? fun i => match i.op with
       | .call (.func n ..) as => if n == name then some as else none
-      | _ => none
-    | throw "a registry model without a direct call"
-  let params ← ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types insts) args
+      | _ => none with
+    | some args => ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types insts) args
+    | none => takenParams program f name
   let func := { f with name, params, ret, body := #[] }
   for p in params do
     unless (scalar? f p).isSome do throw "a registry model with a parameter type outside the fragment"
@@ -5626,7 +5628,7 @@ def openStem (index : Nat) : String := s!"air2lean_open_{index}"
 /-- The registry models that the certified functions call: the oracle `Sem.Models.ext` of the program from the
 generated definitions, stuck for any other name, and for each model the equation `<d>_call` for all arguments
 (a stuck run satisfies an inequality trivially, `Air2Lean/SemModels.lean`). -/
-def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Array String := Id.run do
+def modelsCert (program : Program) (models : Array CertModel) (gen air stem : Func → String) : Array String := Id.run do
   if models.isEmpty then return #[
     "/-- No certified function calls a registry model, and every such call is stuck. -/",
     "def models : Oracle := fun _ _ => StateT.lift stuck", "instance : Models program := ⟨models⟩", ""]
@@ -5634,6 +5636,8 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
   let mut arms := #[]
   let mut equations := #[]
   for { func := f, source, .. } in models do
+    let typeProof := if calledDirectly program f.name then
+        s!"callRet?_of (i := {source}) (by decide +kernel) rfl (by decide +kernel)" else takenType program f.name source
     let d := stem f
     let s := sig f
     let res (args : String) := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args}"
@@ -5646,7 +5650,7 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
     if typed_{d} args then {res (" ".intercalate (s.ps.toList.map fun (i, sc) => sc.dec i))} else StateT.lift stuck"
     equations := equations ++ #[
       s!"theorem {d}_isModel : program.isModel {str f.name} = true := by decide +kernel",
-      s!"theorem {d}_type : program.callRet? {str f.name} = some (source_{source}, {f.ret}) :=\n  callRet?_of (i := {source}) (by decide +kernel) rfl (by decide +kernel)",
+      s!"theorem {d}_type : program.callRet? {str f.name} = some (source_{source}, {f.ret}) :=\n  {typeProof}",
       s!"theorem models_{d} {s.binders} : models {str f.name} [{s.encArgs}] = {res s.argNames} := {byDecode f [] ["models", s!"typed_{d}_ok"]}", "",
       s!"/-- **The equation of the registry model `{f.name}`**: a call of the AIR semantics is the call of `{gen f}`",
       "that the generated code makes, for all arguments. -/",
@@ -6348,6 +6352,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
+      (if models.any (!calledDirectly program ·.func.name) then "\nimport Air2Lean.CertTaken" else "") ++
       (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
@@ -6427,7 +6432,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let asm := if blocks.isEmpty then "" else ", asm := .table asmRows"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}{asm}, models := {bindings} }\n"
   unless blocks.isEmpty do lines := lines ++ AsmCert.rowFacts printDialect ns blocks
-  lines := if registry then lines ++ modelsCert models genName airName stem else
+  lines := if registry then lines ++ modelsCert program models genName airName stem else
     lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
   -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone. In a program
   -- whose functions call a model, `fragment` leaves out those that need it.
