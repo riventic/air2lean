@@ -154,7 +154,7 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/copy_certificates.py` (V02): a changed local of a copied slice in the generated code of
   `sliceContainsSlice` of `FixedBufferAllocator`; its certificate must fail at the step theorem.
 - `tests/roadmap/air-semantics/width_certificates.py` (V02): changes of the generated item pointers and bounds checks at
-  32-bit pointers (`tests/roadmap/pointer-width`, `tests/roadmap/c-ptr-arith`): an unsigned for a signed index, the
+  32-bit pointers (`tests/roadmap/pointer-width`, `tests/roadmap/extern-abi`): an unsigned for a signed index, the
   other direction, another item size, another count. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,

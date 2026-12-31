@@ -571,9 +571,10 @@ The interpreter has every `usize` index and count in 64 bits (`indexOperand`: a 
 generated code has them in the target's width (`Ptr.elemOf`, `Ptr.elemSigned`, `Zig.vindexOf`, `Zig.memsetOf`,
 `Zig.memcpyOf` of `ZigLean/Mem/Width.lean`, and `Zig.checkIndex` at that width). `Air2Lean/SemWidth.lean` proves for
 every width `w ≤ 64` that an operation on an index of `w` bits is the 64-bit one on the widened index, signed or not
-(`elemOf_wide`, `elemSigned_wide`, …). At 64 bits each law is the identity, so the certificate of a 64-bit function does not import the
-module; that of a 32-bit one has the instances at 32 bits in its simp set. The laws read no byte, so they hold for
-both byte orders; pointers in memory still have no dictionary at a 32-bit big-endian target (`hasDicts`).
+(`elemOf_wide`, `elemSigned_wide`, …). At 64 bits each law is the identity, so the certificate of a 64-bit
+function does not import the module; that of a 32-bit one has the instances at 32 bits in its simp set. The laws
+read no byte, so they hold for both byte orders; pointers in memory still have no dictionary at a 32-bit big-endian
+target (`hasDicts`).
 
 ### Values with undefined parts
 
