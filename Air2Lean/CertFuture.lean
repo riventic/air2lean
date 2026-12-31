@@ -9,10 +9,10 @@ The rules for a program with futures (docs/futures.md), which its certificate im
 
 * an `Io.Future` as a value and in memory (`Typed.future`, `Stored.future`), as an optional or an array has them;
 * `Io.async` (`futureTask`), `Future.await` and `Future.cancel`: the operation on `Value`s through the interpreter's
-  dictionary is the generated one through the generated dictionary (`futureTask_via`, `awaitTree_via`,
-  `cancelTree_via`). As for the other rows (`Air2Lean/SemSync.lean`), a step rewrites both sides to the tree of
+  dictionary is the generated one through the generated dictionary (`futureTask_via`, `awaitC_via`,
+  `cancelC_via`). As for the other rows (`Air2Lean/SemSync.lean`), a step rewrites both sides to the tree of
   the call and does not unfold it;
-* the child of an `Io.async`: the task and the write of its result (`runTask_future_le`).
+* the child of an `Io.async`: the task and the write of its result (`futureChild_le`).
 
 `Future.await` stores the result that it read from the runtime record, so the two dictionaries must agree on every
 value, not only on those of the type (`StoredAll`).
