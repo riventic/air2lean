@@ -1512,6 +1512,62 @@
       },
       "entry_sha256": "be0f74418f65ff045221e59bf7d9758d3457226d5f68f58f76a0a250ecf58a8b"
     },
+    "tests/roadmap/air-semantics/future_certificates.py#future-awaits-other": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "6fb7b46bf19cb468bc5ec0b8d1ea2e0614c8c47f49a0cf0906b1d094141c5ea9"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-caller-other-argument": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "c1cb3aa27992d15ee8c6184bb493cc639e41f32f608ff2dbd0720c4737ef34bc"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-cancel-for-await": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "6f15c6bc316cd36368a505e16054c0474eb4b5bc036cc864ab826a786065a049"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-other-argument": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "47d05233b55fd7fc5e4a1f8f6db01cf81a49d1d8a36c035939610a4030c1f77a"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-other-worker": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "9aa5d07e829c36812fd07c1cb084c98a7b918ab652867de17502d4df353a7da8"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-record-lost": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "23269704ebd0daa1ae16d8fe8518f899c5daaf88514076a48a9c24f6f62c7062"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-result-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "bf1d0f76b6c5d057b6aef67cfd1b719d9e02b3bca31d398e5bc04a9e2627aeeb"
+    },
+    "tests/roadmap/air-semantics/future_certificates.py#future-worker-other-type": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_certificates.py"
+      },
+      "entry_sha256": "8c02025dea7860c0078c90f111f7946c83c909ccdb264106db687a43f177d10d"
+    },
     "tests/roadmap/air-semantics/future_mutations.py#future-async-eager-result-dropped": {
       "killed_by": {
         "kind": "check",
