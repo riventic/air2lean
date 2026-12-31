@@ -70,6 +70,9 @@ theorem unwrapPayload_ok_of {g : α → Value} {d : Value → α} {o : Except Zi
   | error _ => cases h
   | ok a => cases h; exact Except.ok.inj e
 
+theorem noPtr_ofExcept (g : α → Value) (o : Except Zig.ErrName α) :
+    (Value.ofExcept g o).noPtr = o.toOption.all fun a => (g a).noPtr := by cases o <;> rfl
+
 /-- An item of an array of defined values. -/
 theorem index_ok {Q : α → Prop} {a : Array α} (h : ∀ x ∈ a, Q x) {i : BitVec 64} {r : α}
     (hr : (Zig.index a i).run = some (.ok r)) : Q r := by

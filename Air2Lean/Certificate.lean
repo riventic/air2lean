@@ -2132,6 +2132,7 @@ def noPtrSetOf (f : Func) (tys : Array TyId) : String :=
     | some (.union n ..) => if noPtrTy f t then some s!"{unionName n}.enc_noPtr" else none
     | _ => none
   ", ".intercalate <| "Value.noPtr" :: (if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs) ++
+    (if tys.any fun t => f.types[t]? matches some (.union ..) then ["noPtr_ofExcept"] else []) ++
     if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]
 
 def noPtrSet (f : Func) : String := noPtrSetOf f (structTys f)
@@ -3601,22 +3602,22 @@ def payloadSteps (f : Func) : Array DefinedStep := Id.run do
     if v.unions then out := out.push ⟨.pure, [], s!"index_ok ho{v.idx}"⟩
   return out
 
-/-- The alternative of `closeAlts` at the step `s`: each case of the optionals and error unions of its result is a goal
-of its own, and that of the union rewrites by the equation `h`. -/
+/-- The alternative of `closeAlts` at the step `s`: `h` says that its result `r` is defined, each case of the optionals
+and error unions around the union is a goal of its own, and that of the union rewrites by `h`. -/
 def DefinedStep.alt (s : DefinedStep) (set opt : String) (conc : Bool) : String :=
-  let pat := s.wraps.foldr (fun _ p => s!"(_ | {p})") "_"
-  let h := s.wraps.foldl (fun h w => s!"({if w then "Option.some" else "Except.ok"}.inj {h})")
-    (if s.run == .conc || conc && s.run == .mem then "h" else s!"({s.rule} h)")
   let start := match s.run, conc with
-    | .pure, false => s!"refine bind_congr_result ?_; rintro {pat} h"
-    | .mem, false => s!"refine bind_congr_result ?_; rintro ⟨{pat}, _⟩ h"
-    | .pure, true => s!"refine bind_congr_pureC ?_; rintro {pat} h"
-    | .mem, true => s!"refine bind_congr_memC (fun _ ⟨_, _⟩ h => {s.rule} h) ?_; rintro {pat} h"
-    | .conc, _ => s!"refine bind_congr_returns ({s.rule}) ?_; rintro {pat} h"
+    | .pure, false => s!"refine bind_congr_result ?_; intro r h; replace h := {s.rule} h"
+    | .mem, false => s!"refine bind_congr_result ?_; rintro ⟨r, _⟩ h; replace h := {s.rule} h"
+    | .pure, true => s!"refine bind_congr_pureC ?_; intro r h; replace h := {s.rule} h"
+    | .mem, true => s!"refine bind_congr_memC (fun _ ⟨_, _⟩ h => {s.rule} h) ?_; intro r h"
+    | .conc, _ => s!"refine bind_congr_returns ({s.rule}) ?_; intro r h"
   let simp (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{hyp}{set}]"
-  let known := s!"(replace h := {h}; try dsimp only at h); {simp "↓h, "}"
-  -- The other cases have no union: `replace` fails there.
-  s!"    | ({start}{if s.wraps.isEmpty then "; " ++ known else s!" <;> first | ({known}) | {simp ""}"})"
+  let known (h : String) := s!"replace h := {h}; try dsimp only at h; {simp "↓h, "}"
+  if s.wraps.isEmpty then s!"    | ({start}; {known "h"})" else
+    let pat := s.wraps.foldr (fun _ p => s!"(_ | {p})") "_"
+    let h := s.wraps.foldl (fun h w => s!"({if w then "Option.some" else "Except.ok"}.inj {h})") "h"
+    -- The other cases have no union: `replace` fails there.
+    s!"    | ({start}; rcases r with {pat} <;> first | ({known h}) | {simp ""})"
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two

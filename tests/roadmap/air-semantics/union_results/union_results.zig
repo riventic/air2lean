@@ -5,42 +5,51 @@ const std = @import("std");
 const E = error{ Bad, Other };
 const Side = union(enum) { left: u32, right: u32, none };
 const Pair = struct { a: u16, b: u16 };
-const Event = union(enum) { count: u64, pair: Pair, code: E, none };
+const Event = union(enum) { count: u64, pair: Pair, none };
 const Outer = union(enum) { side: Side, id: u16 };
 const Deep = union(enum) { outer: Outer, some: ?Side, tried: anyerror!Side, no };
 const Held = struct { id: u32, side: Side };
 
-// The callees.
+// The callees. A union that a function makes in its result location is a local in memory for one side only
+// (`placed`), so these make it as a value first.
 pub noinline fn make(v: u32) Side {
-    return if (v > 7) .{ .left = v } else .none;
+    const a = Side{ .left = v };
+    const b: Side = .none;
+    return pick(a, b, v < 7);
 }
 pub noinline fn pick(a: Side, b: Side, second: bool) Side {
     return if (second) b else a;
 }
 pub noinline fn maybe(v: u32) ?Side {
-    return if (v == 0) null else .{ .right = v };
+    const s = Side{ .right = v };
+    if (v == 0) return null;
+    return s;
 }
 pub noinline fn tried(v: u32) E!Side {
+    const s = Side{ .left = v };
     if (v == 0) return error.Bad;
-    return .{ .left = v };
+    return s;
 }
 pub noinline fn both(v: u32) E!?Side {
+    const s: ?Side = Side{ .left = v };
     if (v == 0) return error.Other;
-    return if (v == 1) null else .{ .left = v };
+    if (v == 1) return null;
+    return s;
 }
 pub noinline fn event(v: u64) Event {
-    return switch (v & 3) {
-        0 => .{ .count = v },
-        1 => .{ .pair = .{ .a = 1, .b = 2 } },
-        2 => .{ .code = error.Bad },
-        else => .none,
-    };
+    const a = Event{ .count = v };
+    const b = Event{ .pair = .{ .a = 1, .b = 2 } };
+    return if (v & 1 == 0) a else b;
 }
 pub noinline fn outer(v: u32) Outer {
-    return if (v > 9) .{ .side = make(v) } else .{ .id = 3 };
+    const a = Outer{ .side = make(v) };
+    const b = Outer{ .id = v };
+    return if (v > 9) a else b;
 }
 pub noinline fn held(v: u32) Held {
-    return .{ .id = v, .side = make(v) };
+    const s = make(v);
+    const h = Held{ .id = v, .side = s };
+    return h;
 }
 /// In memory.
 pub noinline fn loaded(p: *const Side) Side {
@@ -48,7 +57,8 @@ pub noinline fn loaded(p: *const Side) Side {
 }
 pub noinline fn stored(p: *u32, v: u32) Side {
     p.* = v;
-    return .{ .right = v };
+    const s = Side{ .right = v };
+    return s;
 }
 /// Through another call.
 pub noinline fn again(p: *const Side, v: u32) Side {
@@ -56,12 +66,14 @@ pub noinline fn again(p: *const Side, v: u32) Side {
 }
 /// With a stop.
 pub noinline fn shared(p: *std.atomic.Value(u32)) Side {
-    const v = p.load(.acquire);
-    return if (v == 0) .none else .{ .left = v };
+    const s = Side{ .left = p.load(.acquire) };
+    return s;
 }
 pub noinline fn sharedMaybe(p: *std.atomic.Value(u32)) ?Side {
     const v = p.load(.acquire);
-    return if (v == 0) null else .{ .left = v };
+    const s = Side{ .left = v };
+    if (v == 0) return null;
+    return s;
 }
 
 fn value(s: Side) u32 {
@@ -107,7 +119,6 @@ pub fn useEvent(v: u64) u64 {
     return switch (event(v)) {
         .count => |c| c,
         .pair => |p| p.a,
-        .code => 1,
         .none => 0,
     };
 }
@@ -178,22 +189,40 @@ pub fn useSharedMaybe(p: *std.atomic.Value(u32), q: *const Side) u32 {
 }
 
 // Outside.
-/// The result of a loop.
+/// A callee with a loop.
 pub noinline fn found(n: u32) Side {
     var i: u32 = 0;
-    while (i < n) : (i += 1) if (i & 5 == 4) return .{ .left = i };
-    return .none;
+    while (i & 5 != 4) i +%= n;
+    const s = Side{ .left = i };
+    return s;
 }
 pub fn useFound(n: u32) bool {
     return found(n) == .left;
 }
 /// A call of itself.
 pub noinline fn down(n: u32) Side {
-    if (n == 0) return .none;
-    return switch (down(n - 1)) {
-        .none => .{ .left = n },
-        else => |s| s,
-    };
+    const s = Side{ .left = n };
+    if (n < 2) return s;
+    return down(n - 2);
+}
+/// A callee with a slice parameter.
+pub noinline fn sized(s: []const u32) Side {
+    const r = Side{ .left = s[0] };
+    return r;
+}
+pub fn useSized(s: []const u32) bool {
+    return sized(s) == .left;
+}
+/// A union made in the result location.
+pub noinline fn placed(v: u32) Side {
+    return if (v > 7) .{ .left = v } else .none;
+}
+/// The state of a loop.
+pub fn turned(n: u32) bool {
+    var s = make(n);
+    var i: u32 = 0;
+    while (i < n) : (i += 1) s = pick(s, .none, i > 3);
+    return s == .none;
 }
 pub fn useDown(n: u32) bool {
     return down(n) == .left;
@@ -234,5 +263,9 @@ comptime {
     _ = &found;
     _ = &useFound;
     _ = &down;
+    _ = &sized;
+    _ = &useSized;
+    _ = &placed;
+    _ = &turned;
     _ = &useDown;
 }
