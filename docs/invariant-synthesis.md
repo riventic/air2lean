@@ -2209,10 +2209,9 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | Loops | Count | Family | Why |
 |---|---|---|---|
 | `WP.loop` over a protocol: `Proofs/Shared`, `Threads`; `tests/roadmap/event-reuse` | 3 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
-| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call. The statement is for every queue and every logic `L` with `L.Pushes`, and it pays for each step. `fsym` has no loop rule for a variable `FLogic` and a counted rule for total and concurrent triples only, so the walk that would check an invariant stops at the loop |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 
-So 5 loops keep a hand-written invariant: 3 concurrent and 2 sequential.
+So 4 loops keep a hand-written invariant: 3 concurrent and 1 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2222,7 +2221,7 @@ waits of the hand-off (2), of `late` and of the gate are generated since, which 
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
 (4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10. The
 loops whose place the value read last gives (3) make it 7, and the counted statement (`solveUntil`) and the wait (`putc`)
-make it 5.
+make it 5. The counted statement that pays for each step (`pushAll`) makes it 4.
 
 ### Engine ledger rows
 

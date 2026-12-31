@@ -17,8 +17,8 @@
 #   "shift-pop-steps-short"             the shifting array's pop is stated for one credit fewer
 #                                       than its items (Shift.lean): its loop is not paid,
 #                                       QueueAdt.Shift fails.
-#   "pushall-final-test-unpaid"         pushAll's count (`pushAllSteps`, Bounds.lean) pays no
-#                                       credit for the loop's final test: one short, the
+#   "pushall-final-test-unpaid"         pushAll is stated for a credit per item pushed and none
+#                                       for the loop's last run (Bounds.lean): one short, the
 #                                       count of every outcome fails, QueueAdt.Bounds fails.
 #   "pushall-failed-push-unpaid"        the push that fails on a full queue is not paid its
 #                                       declared count (Bounds.lean): the full-queue run is
@@ -83,12 +83,13 @@ python3 -B scripts/fixtures.py mutant "ring-pop-no-wrap" --src "$work/pop" --fai
 echo "queue-adt mutant: ring-pop-no-wrap rejected (the ring's pop_spec fails for a pop that does not wrap)"
 
 # 3. the bound of pushAll without its capacity premise
-mkdir -p "$work/room/QueueAdt"
-mutate "$here/QueueAdt/Bounds.lean" "" '(hroom : xs.length + ys.length ≤ C)' '(hroom : xs.length ≤ C)' \
-  "$work/room/QueueAdt/Bounds.lean"
-cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Clients.lean" "$work/room/QueueAdt/"
-python3 -B scripts/fixtures.py mutant "pushall-capacity-premise-dropped" --src "$work/room" \
-  --fails QueueAdt.Bounds
+bounds_mutant() {  # NAME OLD NEW: Bounds.lean with every OLD replaced by NEW must fail
+  mkdir -p "$work/$1/QueueAdt"
+  mutate "$here/QueueAdt/Bounds.lean" "" "$2" "$3" "$work/$1/QueueAdt/Bounds.lean"
+  cp "$here"/QueueAdt/{Gen,Clients,PushSpec,PushInv}.lean "$work/$1/QueueAdt/"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails QueueAdt.Bounds
+}
+bounds_mutant pushall-capacity-premise-dropped '(hroom : xs.length + ys.length ≤ C)' '(hroom : xs.length ≤ C)'
 echo "queue-adt mutant: pushall-capacity-premise-dropped rejected (pushAll's step count needs the capacity premise)"
 
 # 4. pop of the shifting array without its moves
@@ -110,25 +111,19 @@ python3 -B scripts/fixtures.py mutant "shift-pop-steps-short" --src "$work/steps
   --fails QueueAdt.Shift
 echo "queue-adt mutant: shift-pop-steps-short rejected (the shifting array's pop is not paid by one credit fewer than its items)"
 # 6.-8. pushAll's count for every implementation and on every outcome (QueueAdt/Bounds.lean)
-bounds_mutant() {  # NAME OLD NEW: Bounds.lean with every OLD replaced by NEW must fail
-  mkdir -p "$work/$1/QueueAdt"
-  mutate "$here/QueueAdt/Bounds.lean" "" "$2" "$3" "$work/$1/QueueAdt/Bounds.lean"
-  cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Clients.lean" "$work/$1/QueueAdt/"
-  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails QueueAdt.Bounds
-}
-bounds_mutant pushall-final-test-unpaid '| _, [] => 1' '| _, [] => 0'
+bounds_mutant pushall-final-test-unpaid 'pushAllSteps S C xs ys))' \
+  'min ys.length (C - xs.length) + ranSteps S C xs ys))'
 echo "queue-adt mutant: pushall-final-test-unpaid rejected (pushAll's count must pay the loop's final test)"
 bounds_mutant pushall-failed-push-unpaid \
-  '1 + S.pushSteps C xs y + if xs.length < C then pushAllSteps C (xs ++ [y]) ys else 0' \
-  '1 + if xs.length < C then S.pushSteps C xs y + pushAllSteps C (xs ++ [y]) ys else 0'
+  'pushAllSteps S C xs ys))' \
+  'min ys.length (C - xs.length) + 1 + pushesSteps S C xs (ys.take (C - xs.length))))'
 echo "queue-adt mutant: pushall-failed-push-unpaid rejected (the push that fails on a full queue is paid its declared count)"
-bounds_mutant pushall-pushes-past-full 'r.2.n.toNat = min ys.length (C - xs.length)⟫' \
-  'r.2.n.toNat = ys.length⟫'
+bounds_mutant pushall-pushes-past-full 'r.toNat = min ys.length (C - xs.length)⟫' \
+  'r.toNat = ys.length⟫'
 echo "queue-adt mutant: pushall-pushes-past-full rejected (on a queue that fills pushAll pushes only as many items as there is room for)"
 # 9.-11. The declared stack needs: an implementation above its need, a client below its callees'.
-bounds_mutant pushall-room-short \
-  'Max.max (S.pushRoom C xs y) (if xs.length < C then pushAllRoom C (xs ++ [y]) ys else 0)' \
-  'S.pushRoom C xs y'
+bounds_mutant pushall-room-short '(hneed : pushAllRoom S C xs ys ≤ k)' \
+  '(hneed : ∀ y ∈ ys.head?, S.pushRoom C xs y ≤ k)'
 echo "queue-adt mutant: pushall-room-short rejected (the first push's stack need does not cover the later ones)"
 room_mutant() {  # NAME MODULE OLD NEW: MODULE.lean with every OLD replaced by NEW must fail
   mkdir -p "$work/$1/QueueAdt"
