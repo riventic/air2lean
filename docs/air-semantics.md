@@ -2285,6 +2285,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   compare-exchange as a strong one, with `Air2Lean/Renumber.lean` built again.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault.
+* `tests/roadmap/air-semantics/copy_mutations.py`: the same for the read-only copies that a certificate has a rule for
+  (`Certificate.localsReason`, §Locals), with `CopyReasons.lean`.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
   undefined parts*), in the arms and in the passes `Air2Lean/SemCarry.lean` and `Air2Lean/SemUndefPtr.lean` (the
   words of `undefined` pointers: their number, order and value). `indirect_mutations.py`: the same for

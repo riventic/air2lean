@@ -38,8 +38,6 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   The mutated module must not build: its own proof needs the hypothesis, and fails in the
   declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
   is the counterexample that makes it necessary.
-- `copies`: which read-only copies a certificate has a rule for (`Certificate.localsReason`); `CopyReasons.lean`
-  has the functions.
 - `reads`: a condition of `Mem.ReadsWf`, the hypothesis of the congruence of a run up to its
   thread's reads (`Air2Lean/SemReads.lean`), weakened to a triviality; as for `view`, the module's
   own proof fails. `ReadCongr.lean` is the counterexample per condition.
@@ -83,7 +81,6 @@ GROUPS = {
     'bool': ('Air2Lean/CanonBoolOps.lean', LINES),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
-    'copies': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/CopyReasons.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC, SCHED]))
@@ -1926,16 +1923,8 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-# Which read-only copies a certificate has a rule for.
-COPIES = {
-    'copy-certificate-in-loop': one('  if hasLoop then if let some a := copies[0]? then', '  if false then if let some a := copies[0]? then',
-                                    'copy.loop'),
-    'copy-certificate-as-block': one('if (regs.contains a || copies.contains a) == sh.escaping.contains a then',
-                                     'if regs.contains a == sh.escaping.contains a then', 'copy.whole copy.items copy.parts copy.escaping'),
-}
-
 FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
-            'view': VIEWS, 'reads': READ_CONGR, 'copies': COPIES}
+            'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 

@@ -132,6 +132,8 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/asm_mutations.py` (V01): mutants of the interpreter's assembly blocks
   (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
   names.
+- `tests/roadmap/air-semantics/copy_mutations.py` (V02): mutants of the read-only copies that a certificate has a
+  rule for (`Certificate.localsReason`). Each must fail the checks of `CopyReasons.lean` that it names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`), and of the
   words that `undefined` pointers read (`Air2Lean/SemUndefPtr.lean`). Each must fail the `carried.*`, `carry.*`,

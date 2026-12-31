@@ -1215,6 +1215,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/chain_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/asm_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/copy_mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
