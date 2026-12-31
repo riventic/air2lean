@@ -1,0 +1,80 @@
+import Air2Lean.SemArray
+import Air2Lean.SemConc
+
+/-!
+# Defined results, in certificates
+
+The generated type of a tagged union has values with an undefined payload, which no AIR value is
+(`Air2Lean/SemUnion.lean`). So a certificate has to know of a union that a step gives that its payload is defined:
+that the value `r` is the decoding of its encoding, `f r = r` for `f := dec ∘ enc`. For a called function it states this
+once, as an equation of the generated definition: mapping its results by `f` changes nothing (`<g>_defined`). The
+equation has the form of a certificate's step, and the same tactic lines prove it. Here is what it says of a single
+result, in a run (`map_ok`) and in a tree (`returns_of_map_eq`), and how the payloads of a defined value are defined.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig
+
+variable {α β : Type}
+
+/-- Every result of a run that `f` leaves as it is is a fixed point of `f`. -/
+theorem map_ok {x : Result α} {f : α → α} (e : f <$> x = x) {r : α} (h : x.run = some (.ok r)) : f r = r := by
+  have := congrArg ExceptT.run e
+  rw [ExceptT.run_map, h] at this
+  exact Except.ok.inj (Option.some.inj this)
+
+/-- `map_ok` for the value of a run in memory. -/
+theorem map_run_ok {x : MemM α} {m : Zig.Mem} {f : α → α}
+    (e : (fun r : α × Zig.Mem => (f r.1, r.2)) <$> x.run m = x.run m) {r : α × Zig.Mem}
+    (h : (x.run m).run = some (.ok r)) : f r.1 = r.1 := congrArg Prod.fst (map_ok e h)
+
+/-- `map_ok` for a tree: every result after every schedule. -/
+theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f : α → α} (e : f <$> x = x) :
+    Returns (fun r => f r = r) x := by
+  intro n m
+  have h : Zig.CoN.bind (x n m) (fun r => .leaf (some (.ok (f r.1, r.2)))) = x n m := congrFun (congrFun e n) m
+  revert h
+  generalize x n m = y
+  intro h
+  induction y with
+  | leaf r =>
+    rcases r with _ | _ | r
+    · trivial
+    · trivial
+    · simp only [Zig.CoN.bind, Zig.CoN.leaf.injEq, Option.some.injEq, Except.ok.injEq] at h
+      exact congrArg Prod.fst h
+  | sync op m₀ k ih =>
+    simp only [Zig.CoN.bind, Zig.CoN.sync.injEq, heq_eq_eq, true_and] at h
+    exact fun r m => ih r m (congrFun (congrFun h r) m)
+
+/-- The rest of a tree after a step in memory, for the results of the step (`bind_congr_result`). -/
+theorem bind_congr_memC {Tgt : Type} [SpawnTargets Tgt] {x : MemM α} {Q : α → Prop}
+    (hx : ∀ m r, (x.run m).run = some (.ok r) → Q r.1) {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) :
+    ConcM.liftMem x >>= k₁ = ConcM.liftMem x >>= k₂ :=
+  bind_congr_returns (LoopMonad.returns_mem (M := ConcM Tgt) hx) h
+
+/-! The payload of a defined optional or error union. -/
+
+theorem optPayload_ok {g : α → Value} {d : Value → α} {o : Option α} (e : (Value.ofOpt g o).toOpt d = o) {r : α}
+    (h : (Zig.optPayload o).run = some (.ok r)) : d (g r) = r := by
+  cases o with
+  | none => cases h
+  | some a => cases h; exact Option.some.inj e
+
+theorem unwrapPayload_ok_of {g : α → Value} {d : Value → α} {o : Except Zig.ErrName α}
+    (e : (Value.ofExcept g o).toExcept d = o) {r : α} (h : (Zig.unwrapPayload o).run = some (.ok r)) :
+    d (g r) = r := by
+  cases o with
+  | error _ => cases h
+  | ok a => cases h; exact Except.ok.inj e
+
+/-- An item of an array of defined values. -/
+theorem index_ok {Q : α → Prop} {a : Array α} (h : ∀ x ∈ a, Q x) {i : BitVec 64} {r : α}
+    (hr : (Zig.index a i).run = some (.ok r)) : Q r := by
+  unfold Zig.index at hr
+  split at hr
+  · cases hr; exact h _ (Array.getElem_mem _)
+  · cases hr
+
+end Air2Lean.Sem
