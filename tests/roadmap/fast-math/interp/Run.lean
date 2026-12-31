@@ -45,10 +45,10 @@ def mixed (s k : Nat) : BitVec 64 :=
   if x % 3 == 0 then 0 else .ofNat 64 (x >>> (x % 16))
 
 /-- Sequences of words: none, ones that change only the last bits, ones that give the float below 3 or 7 (`f64`) and
-below 1 or 3 (`f32`), and some that change more. -/
+below 1 or 3 (`f32`), and some that change more. No call reads as many as 512. -/
 def oracles : List (Array (BitVec 64)) :=
-  [#[], .replicate 64 1, .replicate 64 2, .replicate 64 0x000FFFFFFFFFFFFF, .replicate 64 0x0007FFFFFFFFFFFF,
-    .replicate 64 0x00FFFFFF, .replicate 64 0x007FFFFF] ++ (List.range 13).map fun s => ((List.range 64).map (mixed s)).toArray
+  [#[], .replicate 512 1, .replicate 512 2, .replicate 512 0x000FFFFFFFFFFFFF, .replicate 512 0x0007FFFFFFFFFFFF,
+    .replicate 512 0x00FFFFFF, .replicate 512 0x007FFFFF] ++ (List.range 13).map fun s => ((List.range 512).map (mixed s)).toArray
 
 def f64 (bits : Nat) : Zig.Float .f64 := ⟨BitVec.ofNat _ bits⟩
 def f32 (bits : Nat) : Zig.Float .f32 := ⟨BitVec.ofNat _ bits⟩
