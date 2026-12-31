@@ -79,18 +79,19 @@ def asmEntryIs (arch : String) (op : Op) (sem : AsmSemantics) (regions : List As
   (op.asmAllowEntry? arch).any fun e => e.semantics == sem && (e.regions == regions && e.os == os)
 
 /-- `evalAsm` with the entry's three fields. -/
-def evalAsmAs (run : AsmRun) (f : Func) (env : Env) (ty : TyId) (sem : AsmSemantics) (regions : List AsmRegion)
-    (os : List String) (source : String) (clobbers : Array String) (outputs inputs : Array AsmOperand) : MemM Value := do
-  let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env ty))
+def evalAsmAs (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (ty : TyId)
+    (sem : AsmSemantics) (regions : List AsmRegion) (os : List String) (source : String)
+    (clobbers : Array String) (outputs inputs : Array AsmOperand) : MemM (Value × List Value) := do
+  let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env cells ty))
   let ins ← StateT.lift (inputs.toList.mapM (asmInput f env))
   runAsm (asmOps f) run f.types f.dialect (asmEntryOf sem regions os) source clobbers outs ins
 
 theorem evalAsm_entry {f : Func} {ty : TyId} {source : String} {vol : Bool} {clobbers : Array String}
     {outputs inputs : Array AsmOperand} (sem : AsmSemantics) (regions : List AsmRegion) (os : List String)
     (h : asmEntryIs f.dialect.arch (.asm source vol clobbers outputs inputs) sem regions os = true)
-    (run : AsmRun) (env : Env) (id : InstId) :
-    evalAsm run f env ⟨id, ty, .asm source vol clobbers outputs inputs⟩ =
-      evalAsmAs run f env ty sem regions os source clobbers outputs inputs := by
+    (run : AsmRun) (env : Env) (cells : InstId → Option Value) (id : InstId) :
+    evalAsm run f env cells ⟨id, ty, .asm source vol clobbers outputs inputs⟩ =
+      evalAsmAs run f env cells ty sem regions os source clobbers outputs inputs := by
   unfold asmEntryIs at h
   simp only [evalAsm, evalAsmAs]
   cases he : (Op.asm source vol clobbers outputs inputs).asmAllowEntry? f.dialect.arch with
@@ -152,6 +153,11 @@ theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = matc
       · rfl
     | _ => rfl
 
+/-! ## The outputs that are locals -/
+
+theorem cellOf?_cell (k : InstId) (pt : TyId) (path : List Nat) : cellOf? (pure (.cell k pt path)) = some (k, pt, path) := rfl
+theorem cellOf?_ptr (p : Zig.Ptr) : cellOf? (pure (.ptr p)) = none := rfl
+
 /-- A block that writes no memory location or one has nothing to compare. -/
 theorem guard_nil : Zig.Asm.guard [] = pure () := rfl
 theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
@@ -160,7 +166,8 @@ theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
 theorem setWidth_register {w : Nat} (x : BitVec w) (h : decide (w ≤ 128) = true) : (x.setWidth 128).setWidth w = x := by
   rw [BitVec.setWidth_setWidth_of_le _ (of_decide_eq_true h), BitVec.setWidth_eq]
 
-attribute [air_sem] evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmFinish asmGuard asmOld asmNew asmStore
+attribute [air_sem] asmStep asmCells asmCell? cellOf?_cell cellOf?_ptr asmApart pathsMeet asmWrites AsmPlace.loc?
+  AsmPlace.isResult evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmFinish asmGuard asmOld asmNew asmStore
   asmRegionAt asmWriteRegions asmEnv asmTyBits asmOps_load asmOps_ptr? asmOps_ofPtr asmOps_void asmOps_nat?_int
   asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register guard_nil guard_one ptrOf?
   List.filter_cons List.filter_nil List.map_cons List.map_nil List.zip_cons_cons List.zip_nil_right List.zip_nil_left

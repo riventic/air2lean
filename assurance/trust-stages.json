@@ -112,6 +112,15 @@
       "evidence": ["tests/roadmap/air-semantics/SemArms.lean", "tests/roadmap/air-semantics/carry_mutations.py", "tests/roadmap/air-semantics/conformance.py", "docs/air-semantics.md"]
     },
     {
+      "id": "fast-math-lowering",
+      "name": "Regions of flagged float operations",
+      "components": ["Air2Lean/FastMath.lean"],
+      "class": "unverified-assumption",
+      "premises": ["TRU-02", "SEM-06", "MTH-09"],
+      "summary": "FastMath.lower gives each region of @setFloatMode(.optimized) operations the expression that MTH-09 speaks of, and rejects what MTH-09 does not cover. The generated code and the AIR semantics (Air2Lean/Sem.lean) both run the lowered program, so the pass is a part of the trusted semantics of a program with a flagged operation: no other definition states what that program means, and no certificate checks the pass. A program without one is unchanged. Evidence is the fixture of the pass with its mutation tests and the membership of native observations in the model's set.",
+      "evidence": ["tests/roadmap/fast-math/check.sh", "tests/roadmap/fast-math/Membership.lean", "docs/air-semantics.md", "docs/research/F03.md"]
+    },
+    {
       "id": "normalization",
       "name": "Per-version tag normalization",
       "components": ["Air2Lean/Air/Normalize.lean", "Air2Lean/Air/Compat.lean"],

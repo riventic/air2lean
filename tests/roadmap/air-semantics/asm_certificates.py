@@ -27,15 +27,15 @@ import test_lean  # noqa: E402
 
 FIXTURES = test_lean.ROOT / 'tests/roadmap'
 RUNTIME = json.loads((test_lean.ROOT / 'assurance/premises.json').read_text())['runtime_modules']
-PLACED = 'a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics'
+REGION = 'an assembly block is a pointer to a memory region'
 # namespace -> (the exports of a fixture, its certified functions, the others with their reason, the translator's flags).
 PARTS = {
     'Pack': ('asm-identity/air/pack/*', ['pack.bgr565', 'pack.rgb565'], {}, []),
     'Blocks': ('air-semantics/fixtures/blocks/*', ['blocks.copy', 'blocks.divide', 'blocks.divideTwice'], {}, []),
-    'Effects': ('asm-effects/air/*', ['asm_effects.barrier', 'asm_effects.incm', 'asm_effects.setm', 'asm_effects.swapm'],
-                {'asm_effects.addr': PLACED, 'asm_effects.incLocal': PLACED}, ['--allow-unqualified-build-mode']),
-    'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.random', 'asm_env.ticks'],
-            {'asm_env.copy': PLACED, 'asm_env.fill': PLACED, 'asm_env.rand64': PLACED}, []),
+    'Effects': ('asm-effects/air/*', ['asm_effects.addr', 'asm_effects.barrier', 'asm_effects.incLocal', 'asm_effects.incm',
+                                         'asm_effects.setm', 'asm_effects.swapm'], {}, ['--allow-unqualified-build-mode']),
+    'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.rand64', 'asm_env.random', 'asm_env.ticks'],
+            {'asm_env.copy': REGION, 'asm_env.fill': REGION}, []),
 }
 # The halves of ASM-07 that the certificates rest on. `Clock` has the functions of `Env` that only read the environment.
 PREMISES = {

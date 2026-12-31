@@ -8,6 +8,8 @@
 #     translator's output, the loop's invariant is the generator's (scripts/invgen.py), and every proof is the
 #     0.17.1 one renamed;
 #   - the other admitted programs, which use every flagged operation, elaborate;
+#   - interp/: the AIR interpreter gives what these programs' generated code gives, for several sequences of the
+#     oracle's words (docs/air-semantics.md, flagged floats);
 #   - mutations.py: the analysis, the model, a rule or the translation with one change is rejected;
 #   - Membership.lean: each recorded native result of a region is permitted by the model.
 # Run it under scripts/build-guard.py.
@@ -43,6 +45,34 @@ python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}"
 for export in ops/0.14.1 ops/0.15.2 ops/0.16.0 ops/0.17.1 convert/0.15.2 convert/0.17.1 ceil/0.17.1; do
   "$translator" "$here/air/$export" -o "$work/Program.lean" --namespace Program
   lake env lean "$work/Program.lean"
+done
+# The AIR interpreter on the lowered program against the generated code (interp/): every admitted export of regions.zig
+# with a function of its own per operation, the loop, and ceil.zig.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  src=$work/interp-$version
+  mkdir -p "$src/FastInterp/Gen"
+  cp "$here/interp/FastInterp/Run.lean" "$here/interp/FastInterp/Ops.lean" "$src/FastInterp/"
+  mains=(FastInterp.Ops:FastInterp.Ops.main)
+  programs=(Ops:ops:regions.ops. Dot:dot:regions.dot.)
+  if [ "$version" != 0.14.1 ]; then
+    cp "$here/interp/FastInterp/Convert.lean" "$src/FastInterp/"
+    mains+=(FastInterp.Convert:FastInterp.Convert.main) programs+=(Convert:convert:regions.convert.)
+  fi
+  if [ "$version" = 0.17.1 ]; then
+    cp "$here/interp/FastInterp/Ceil.lean" "$src/FastInterp/"
+    mains+=(FastInterp.Ceil:FastInterp.Ceil.main) programs+=(Ceil:ceil:ceil.)
+  fi
+  for program in "${programs[@]}"; do
+    IFS=: read -r name export prefix <<< "$program"
+    "$translator" "$here/air/$export/$version" -o "$src/FastInterp/Gen/$name.lean" --namespace "FastInterp.Gen.$name" \
+      --prefix "$prefix"
+  done
+  python3 -B scripts/fixtures.py workspace "fast-math-interp-${version//./_}" --src "$src"
+  FAST_OPS=$repo_root/$here/air/ops/$version FAST_DOT=$repo_root/$here/air/dot/$version \
+    FAST_CONVERT=$repo_root/$here/air/convert/$version FAST_CEIL=$repo_root/$here/air/ceil/$version \
+    python3 -B scripts/fixtures.py run --workspace "fast-math-interp-${version//./_}" "$work/interp-out-$version" \
+    "${mains[@]}"
+  cat "$work/interp-out-$version"/*.txt
 done
 python3 -B "$here/mutations.py"
 lake env lean --run "$here/Membership.lean" "$here/operands.json" "$here"/records/*.json

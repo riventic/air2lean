@@ -49,7 +49,7 @@ EXCLUDED = {
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
-    'asm': ['asm.bswap32', 'asm.lzcnt64', 'asm.popcnt64'],
+    'asm': ['asm.bswap32', 'asm.divmod', 'asm.lzcnt64', 'asm.popcnt64'],
     'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
                 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
                 'atomics.twoPlusTwoW', 'atomics.ww'],
@@ -501,11 +501,11 @@ def check_coverage():
     examples = sorted(p.parent.name for p in (ROOT / 'examples').glob('*/*.zig') if p.stem == p.parent.name)
     assert sorted([*EXAMPLES, *EXCLUDED]) == examples, (examples, 'an example without a certificate or a reason')
     round_trip = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text()
-    evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views|concTable) \2\.AirCert\.program$', round_trip, re.M)
+    evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views|concTable) ``\2\.AirCert\.program$', round_trip, re.M)
     listed = [(ns.lower(), table) for _, ns, table in evals]
     assert all(air == golden(ns.lower()) for air, ns, _ in evals), (evals, 'RoundTrip.lean')
     assert sorted({ex for ex, _ in listed}) == sorted(CERTIFIED), (listed, 'RoundTrip.lean')
-    raws = re.findall(r'^#eval checkRaw "([^"]+)" (\w+)\.AirCert\.rawProgram$', round_trip, re.M)
+    raws = re.findall(r'^#eval checkRaw "([^"]+)" ``(\w+)\.AirCert\.rawProgram$', round_trip, re.M)
     assert raws == [(golden(ex), ex.capitalize()) for ex in sorted(CERTIFIED)], (raws, 'RoundTrip.lean')
     # Every table of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
     # slice parameter, `concTable`: concurrent functions) is checked.

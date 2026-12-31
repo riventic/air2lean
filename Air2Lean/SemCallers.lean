@@ -1,4 +1,4 @@
-import Air2Lean.SemReads
+import Air2Lean.SemFastReads
 
 /-!
 # Callers in `Zig.MemM` of functions of slices (V02)
@@ -315,6 +315,65 @@ theorem libmLanes (f : Func) (op : Air2Lean.LibmOp) (c : TyId) (vs : List Value)
   · exact (lift _).bind fun _ => (lift _).bind fun _ => (mapM (fun _ => libmCall ..) _).bind fun _ => .pure _
   · exact .stuck
 
+theorem onLanes (n : Option Nat) (v : Value) {k : Value → MemM Value} (hk : ∀ v, ReadCongr (k v)) :
+    ReadCongr (Sem.onLanes n v k) := by
+  unfold Sem.onLanes
+  split
+  · exact hk _
+  · exact (lift _).bind fun _ => (mapM hk _).bind fun _ => .pure _
+
+theorem onLanes₂ (n : Option Nat) (v w : Value) {k : Value → Value → MemM Value} (hk : ∀ v w, ReadCongr (k v w)) :
+    ReadCongr (Sem.onLanes₂ n v w k) := by
+  unfold Sem.onLanes₂
+  split
+  · exact hk _ _
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (mapM (fun _ => hk _ _) _).bind fun _ => .pure _
+
+theorem fastBinLane (fmt : FloatFmt) (op : FastBin) (v w : Value) : ReadCongr (Sem.fastBinLane fmt op v w) := by
+  refine (lift _).bind fun _ => (lift _).bind fun _ => (fastBin ..).bind fun r => ?_
+  cases r <;> exact .pure _
+
+theorem fastUnLane (f : Func) (fmt : FloatFmt) (op : FastUn) (d : TyId) (v : Value) :
+    ReadCongr (Sem.fastUnLane f fmt op d v) := by
+  unfold Sem.fastUnLane
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => .pure _
+  · exact (lift _).bind fun _ => .pure _
+  · exact (lift _).bind fun _ => (fastObserve _).bind fun _ => .pure _
+  · split
+    · refine (lift _).bind fun _ => ?_
+      dsimp only
+      split
+      · exact (fastToIntSafe ..).bind fun _ => .pure _
+      · exact (fastToInt ..).bind fun _ => .pure _
+    · exact .stuck
+  · exact .stuck
+
+theorem fastReduce (fmt : FloatFmt) (op : ReduceOp) (n : Nat) (v : Value) : ReadCongr (Sem.fastReduce fmt op n v) := by
+  refine (lift _).bind fun es => ?_
+  split
+  · exact .stuck
+  · split
+    · exact (fastReduce? ‹_›).bind fun _ => .pure _
+    · exact .stuck
+
+theorem evalFastBin (f : Func) (env : Env) (t : TyId) (op : FastBin) (a b : Val) :
+    ReadCongr (Sem.evalFastBin f env t op a b) := by
+  unfold Sem.evalFastBin
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => onLanes₂ _ _ _ (fastBinLane _ _)
+  · exact .stuck
+
+theorem evalFastUn (f : Func) (env : Env) (t : TyId) (op : FastUn) (a : Val) :
+    ReadCongr (Sem.evalFastUn f env t op a) := by
+  unfold Sem.evalFastUn
+  split
+  · refine (lift _).bind fun _ => ?_
+    split
+    · exact fastReduce ..
+    · exact onLanes _ _ (fastUnLane _ _ _ _)
+  · exact .stuck
+
 theorem lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
     ReadCongr (Sem.lanePtrAt f env p rt idx) := by
   unfold Sem.lanePtrAt
@@ -368,6 +427,8 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact returnAddressOf ..
       | with_reducible exact libmScalar ..
       | with_reducible exact libmLanes ..
+      | with_reducible exact evalFastBin ..
+      | with_reducible exact evalFastUn ..
       | with_reducible exact ptrIsNull ..
       | with_reducible exact ptrRequireNonNull ..
       | with_reducible exact optPtrEqAddr ..
@@ -395,6 +456,7 @@ theorem asmOld (f : Func) (o : AsmSlot Value) : ReadCongr (Air2Lean.asmOld (asmO
   refine .ite ?_ (.pure _)
   split
   · exact (loadAs f ..).map _
+  · exact (lift _).map _
   · exact asmStuck
 
 theorem asmEnv : ∀ ws, ReadCongr (Air2Lean.asmEnv ws)
@@ -434,7 +496,8 @@ theorem asmFinish (f : Func) (outs : List (AsmSlot Value)) (olds : List (Option 
   .ite ((asmWriteRegions _).bind fun _ => (lift _).bind fun _ => (asmStore ..).bind fun _ => .pure _) asmStuck
 
 /-- So does the step of an assembly block. -/
-theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalAsm run f env i) := by
+theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
+    ReadCongr (Sem.evalAsm run f env cells i) := by
   unfold Sem.evalAsm
   split
   · refine (lift _).bind fun _ => (lift _).bind fun _ => ?_
@@ -660,6 +723,24 @@ theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
     · exact agreesS_pure _
     · exact agreesS_liftR _
 
+/-- An assembly block, with its writes of locals. -/
+theorem agreesS_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
+    AgreesS E l r (asmStep run f env i) (asmStep run f env i) := by
+  have hwrites : ∀ vs, AgreesS E l r (asmWrites f vs) (asmWrites f vs) := by
+    intro vs
+    induction vs with
+    | nil => exact agreesS_pure _
+    | cons p vs ih =>
+      obtain ⟨_ | ⟨k, pt, path⟩, v⟩ := p
+      · exact ih
+      · exact agreesS_bind (agreesS_bind agreesS_get fun _ => agreesS_liftR _) fun _ =>
+          agreesS_bind (agreesS_modify _) fun _ => ih
+  unfold asmStep
+  split
+  · exact agreesS_bind agreesS_get fun _ => agreesS_bind (agreesS_liftMem (ReadCongr.evalAsm ..).agrees) fun _ =>
+      agreesS_bind (hwrites _) fun _ => agreesS_pure _
+  · exact agreesS_liftR _
+
 /-- Two rounds of a loop agree when their bodies do: the tick does not read the oracle. -/
 theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
     (slots : List (InstId × Zig.Ptr)) {b₁ b₂ : SM α} (h : AgreesS E l r b₁ b₂) :
@@ -751,7 +832,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
-      | with_reducible exact agreesS_liftMem (ReadCongr.ite (.evalAsm ..) (.evalMem ..)).agrees
+      | with_reducible exact agreesS_asmStep ..
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)
