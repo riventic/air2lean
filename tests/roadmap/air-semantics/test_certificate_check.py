@@ -83,7 +83,7 @@ class Output(unittest.TestCase):
             stand_in.chmod(0o755)
             with mock.patch.dict(os.environ, AIR2LEAN_LEAN_BIN=str(stand_in)):
                 status, errors, output, stopped, _ = check.lean(Path(tmp), 1000)
-        self.assertEqual((status, errors, stopped), (1, [], None))
+        self.assertEqual((status, errors, stopped), (1, [[0, 'status 1: \ufffd']], None))
         self.assertIn('first', output)
 
 
