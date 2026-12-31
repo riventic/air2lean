@@ -2966,6 +2966,7 @@ structure LoopOut where
   imports : Array Name
   /-- Why the walk of the loop's step is left to the module's proofs (`none`: the generator walked it). -/
   unwalked? : Option String := none
+  deriving Inhabited
 
 /-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
 credit-mode definitions. -/
