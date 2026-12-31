@@ -51,15 +51,15 @@ done
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   src=$work/interp-$version
   mkdir -p "$src/FastInterp/Gen"
-  cp "$here/interp/Run.lean" "$here/interp/Ops.lean" "$src/FastInterp/"
+  cp "$here/interp/FastInterp/Run.lean" "$here/interp/FastInterp/Ops.lean" "$src/FastInterp/"
   mains=(FastInterp.Ops:FastInterp.Ops.main)
   programs=(Ops:ops:regions.ops. Dot:dot:regions.dot.)
   if [ "$version" != 0.14.1 ]; then
-    cp "$here/interp/Convert.lean" "$src/FastInterp/"
+    cp "$here/interp/FastInterp/Convert.lean" "$src/FastInterp/"
     mains+=(FastInterp.Convert:FastInterp.Convert.main) programs+=(Convert:convert:regions.convert.)
   fi
   if [ "$version" = 0.17.1 ]; then
-    cp "$here/interp/Ceil.lean" "$src/FastInterp/"
+    cp "$here/interp/FastInterp/Ceil.lean" "$src/FastInterp/"
     mains+=(FastInterp.Ceil:FastInterp.Ceil.main) programs+=(Ceil:ceil:ceil.)
   fi
   for program in "${programs[@]}"; do
