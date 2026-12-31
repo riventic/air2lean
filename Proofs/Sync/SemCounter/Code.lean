@@ -116,9 +116,9 @@ def workAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) :
 `fsym` in its `WP` mode, with the protocol's steps and the semaphore's contract as rules. -/
 theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ)
     (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : K.W.Inv t (workAt (K := K) rp t) s G m d) :
+    (m : Mem) (d : Nat) (h : Counted.Code.body.inv K.W t (workAt (K := K) rp t) s G m d) :
     (proto K.semOf).WP t ((K.W.body sPtr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (workAt (K := K) rp t) r.2 G' m' d' ∧
+      if K.W.again r.1 then Counted.Code.body.inv K.W t (workAt (K := K) rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (workAt (K := K) rp t) r G' m' d') G m d := by
   obtain ⟨hc, k, (hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m), hk, hle⟩ := h
@@ -131,7 +131,7 @@ theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : 
     wp_ownN (semOf := K.semOf), wp_own (semOf := K.semOf), hold_le (semOf := K.semOf),
     wp_postN (semOf := K.semOf) K.S hS.c_eq rfl _ _ hp (io := ⟨⟩) (hgv := hS.gives),
     K.W.kB_mid, K.W.kB_stop, Counted.stepOf, K.W.cnt_setCnt, K.W.again_rep, K.W.again_stop,
-    Counted.Code.Inv, Counted.Code.Post, workAt]
+    Counted.Code.body.inv, Counted.Code.Post, workAt]
 
 /-- **`semWork`**: two runs of its loop (`Counted.Code.work_wp`). -/
 theorem At.work_wp (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem)

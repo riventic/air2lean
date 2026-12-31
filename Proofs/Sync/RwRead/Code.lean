@@ -166,9 +166,9 @@ def writerAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem)
 Walked by `fsym` in its `WP` mode, with the protocol's steps and the lock's contract as rules. -/
 theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain)
     (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.W.Inv t (writerAt (K := K) rp t) s G m d) :
+    (h : Counted.Code.body.inv K.W t (writerAt (K := K) rp t) s G m d) :
     (proto K.wOf).WP t ((K.W.body cPtr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (writerAt (K := K) rp t) r.2 G' m' d' ∧
+      if K.W.again r.1 then Counted.Code.body.inv K.W t (writerAt (K := K) rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (writerAt (K := K) rp t) r G' m' d') G m d := by
   obtain ⟨hc, k, (hi : (proto K.wOf).inv (upd G t (gO rp (.wr k))) m), hk, hle⟩ := h
@@ -182,7 +182,7 @@ theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain)
     wp_ownN (wOf := K.wOf), wp_own (wOf := K.wOf),
     wp_unlockN (wOf := K.wOf) K.Lk hS.c_eq hS.gives rfl _ _ hp,
     K.W.kB_mid, K.W.kB_stop, Counted.stepOf, K.W.cnt_setCnt, K.W.again_rep, K.W.again_stop,
-    Counted.Code.Inv, Counted.Code.Post, writerAt]
+    Counted.Code.body.inv, Counted.Code.Post, writerAt]
 
 /-- **`writer`**: two runs of its loop (`Counted.Code.work_wp`). -/
 theorem At.writer_wp (hS : K.At) (rp : Res) (hp : rp.Plain)

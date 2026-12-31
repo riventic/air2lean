@@ -275,7 +275,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     throwError "the walk of `{relName ns F}` with the postcondition of `{rule}` at the count leaves \
       `{part "goal" "text"}` ({part "origin" "reason"})"
   return { family := "count", text := defs, imports := #[], pruned := #[]
-                credits := Json.mkObj [("none", "the statement counts no steps")] }
+           credits := Json.mkObj [("none", "the statement counts no steps")] }
 
 end Count
 

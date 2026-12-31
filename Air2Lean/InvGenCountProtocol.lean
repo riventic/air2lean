@@ -239,7 +239,7 @@ def defineShared (ns : Name) (name : String) (code : Code) (b a runner : Expr) (
     MetaM (Option LoopOut) := do
   -- the definitions by the facts `facts` at the bound: `K` is the code structure
   let define (K : Expr) (what : String) (before : Bool) (params exs facts : Array Expr) (G m : Expr) :
-      MetaM (Option LoopOut) := withCount code rules b a runner fun s count n kept =>
+      MetaM (Option LoopOut) := withCount code (if before then rules else #[]) b a runner fun s count n kept =>
     withLocalDeclD `k (mkConst ``Nat) fun v => do
       let facts ← atNumber rule n v facts
       let fields ← (getStructureFields (← getEnv) code.struct).mapM (mkProjection K)

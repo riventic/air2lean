@@ -1996,6 +1996,13 @@ theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
     rw [hr]; exact ⟨rfl, rfl, rfl⟩
   · rw [ht, Array.getElem?_eq_none (show 1 ≤ u from hu)] at hr; cases hr
 
+/-- **`main` starts the protocol**: the counter reads 0 and the 4 contexts are filled. The invariant of the loop that fills
+them is generated from this (`CounterInv.lean`). -/
+theorem start_ok (bumpOf : Tgt → Option Ptr) {m : Mem} (hpa : PreA m) (hpb : PreB m)
+    (hcnt : (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0))
+    (hctx : ∀ blk, m.blocks[1]? = some blk → ∀ k < 4, SlotOk n blk.bytes k) : (proto n bumpOf).inv G0 m :=
+  ⟨inv_start n hpa hcnt hctx, ex_start hpa hpb⟩
+
 /-! ## Non-vacuity witnesses -/
 
 /-- The counter's location with its first message, `0`, as `main` leaves it before the
