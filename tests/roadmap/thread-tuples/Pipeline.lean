@@ -171,6 +171,33 @@ private def nestedPointerSignature : IO Unit := do
     #[node 0 "arg" 5 #[] [("param", num 0)], node 1 "ret" 2 #[lit 1 "{}"]])
   require (!(sameSpawnTy source target 2 5)) "implicitly weakened nested pointer constness"
 
+/-- The alignment that a pointer to a function asserts (`ptrAlign?`), at a captured value (`sameSpawnTy`) and in
+the C-ABI conversion (`abiPtrConv`): an explicit `align(1)` promises less than the target's function alignment,
+which a pointer without one has; a legacy profile has no known one. -/
+private def functionPointerAlignment : IO Unit := do
+  let fnPtr (align : Option Nat) (constant : Bool) := obj ([("k", .str "ptr"), ("size", .str "one"),
+    ("const", .bool constant), ("child", num 0), ("abi_size", num 8), ("abi_align", num 8)] ++
+    (align.toList.map fun a => ("ptr_align", num a)))
+  -- 1: `*const fn () void`; 2: `*align(1) const fn () void`; 3: `*align(4) const fn () void`; 4: `*fn () void`.
+  let legacy ← parse (file "functionPointers" #[obj [("k", .str "other"), ("name", .str "fn () void")],
+      fnPtr none true, fnPtr (some 1) true, fnPtr (some 4) true, fnPtr none false, voidTy, nrTy] #[1] 5
+    #[node 0 "arg" 1 #[] [("param", num 0)], node 1 "ret" 6 #[lit 5 "{}"]])
+  let at' (arch : String) : Func := { legacy with dialect := { legacy.dialect with arch } }
+  let arm := at' "aarch64"
+  let x86 := at' "x86_64"
+  let spawns (f : Func) (a b : TyId) := sameSpawnTy f f a b (allowPtrCoercion := true)
+  let refused (f : Func) (a b : TyId) (expected : String) : IO Unit := match abiPtrConv f f a b with
+    | .ok _ => throw (IO.userError s!"accepted a function pointer conversion: {expected}")
+    | .error e => require ((e.splitOn expected).length > 1) s!"wrong rejection: {e}; expected {expected}"
+  for (a, b) in [(1, 1), (1, 2), (1, 3), (3, 1), (4, 1), (2, 2)] do
+    require (spawns arm a b) s!"aarch64: refused the capture of type {a} as {b}"
+    require (abiPtrConv arm arm a b).toOption.isSome s!"aarch64: refused the conversion of type {a} to {b}"
+  require (!spawns arm 2 1) "aarch64: captured an `align(1)` function pointer as an aligned one"
+  refused arm 2 1 "the target type asserts the function alignment 4 and the source type only 1"
+  -- Functions of x86_64 have no alignment, so there the two types promise the same.
+  require (spawns x86 2 1 && (abiPtrConv x86 x86 2 1).toOption.isSome) "x86_64: refused an `align(1)` function pointer"
+  refused legacy 1 1 "has no exported alignment"
+
 def main (args : List String) : IO Unit := do
   let [output] := args | throw (IO.userError "usage: Pipeline.lean OUTPUT")
   for callee in #["Thread.spawn", "Io.Group.async", "Io.Group.concurrent"] do
@@ -203,6 +230,7 @@ def main (args : List String) : IO Unit := do
   rejected "invalid group result" "Io.Group.async" #[0] #[lit 0 "1"] #[0]
     "spawn: Io.Group.async worker 'worker' has an unsupported result; supported workers return void or noreturn, and Thread.spawn also accepts u8; error-return handling is outside the model"
   nestedPointerSignature
+  functionPointerAlignment
   pointerSignature false false 4 4 true
   pointerSignature false true 4 1 true
   pointerSignature true false 4 4 false
