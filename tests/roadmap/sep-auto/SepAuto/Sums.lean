@@ -105,6 +105,20 @@ example (R : FAssn) (a b : Nat) : True := by
     have : EUpd R (R ⋆ spent (a - b)) := by fsym_entail
   trivial
 
+/-- **An unknown in a count** is the number that a fact of the postcondition gives it, here through a second fact (the
+runs left of a counted loop after one more run): the counts are split at that number. -/
+theorem count_by_fact (R : FAssn) {f : Nat → Nat} {N i : Nat} (hi : i < N) (h : N ≤ f i) :
+    EUpd (R ⋆ credits (f i)) (FAssn.ex fun n : Nat => ⟪N - i = n + 1 ∧ n = N - (i + 1)⟫ ⋆ R ⋆
+      credits (f i - (n + 1)) ⋆ credits (n + 1)) := by
+  fsym_entail
+
+/-- Rejected: at the number that the fact gives, the credits held are too few. -/
+example (R : FAssn) (N : Nat) : True := by
+  fail_if_success
+    have : EUpd (R ⋆ credits N) (FAssn.ex fun n : Nat => ⟪n = N⟫ ⋆ R ⋆ credits (n + 1) ⋆ credits (N - (n + 1))) := by
+      fsym_entail
+  trivial
+
 /-- Rejected: one credit does not pay two steps. -/
 example (R : FAssn) : True := by
   fail_if_success
