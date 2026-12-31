@@ -89,7 +89,7 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     else if unrendered f (f.types.size + 1) f.ret then
       ["result: harness: an array, a tuple or an untagged union has no rendering"]
     else []
-  harness ++ Census.semReasons p none f
+  harness ++ Census.semReasons p f
 
 /-- The functions of `p` that `f` reaches by calls and spawns, `f` first; a call through a pointer
 reaches every function of its type whose address the program has. -/

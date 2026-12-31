@@ -853,20 +853,20 @@ theorem sameModels_renumber (p q : Prog) [Models p] [Models q] (σ : Func → In
 `q` is `p` with each function `f` renamed by an injective `σ f`. -/
 theorem run_renumber (p q : Prog) [Models p] [Models q] (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f))
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (hm : q.models = p.models)
-    (hext : Models.ext q = Models.ext p := by rfl) (hasm : q.asm = p.asm := by rfl) :
+    (hext : Models.ext q = Models.ext p := by rfl) (hgiven : q.toProgramEnv = p.toProgramEnv := by rfl) :
     run q = run p :=
   run_map p q _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnLookup_map p q _ hq hm hasm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm hgiven (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (run_cellFree _) f args
 
 /-- `run_renumber` for a certified subprogram's semantics. -/
 theorem runOn_renumber (p q : Prog) [Models p] [Models q] (names : List String) (σ : Func → InstId → InstId)
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
     (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl)
-    (hasm : q.asm = p.asm := by rfl) :
+    (hgiven : q.toProgramEnv = p.toProgramEnv := by rfl) :
     runOn q names = runOn p names :=
   runOn_map p q names _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnLookup_map p q _ hq hm hasm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm hgiven (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runOn_cellFree _ names) f args
 
 /-- Renaming keeps the calls of the environment, if both programs have the same one. -/
@@ -891,11 +891,11 @@ theorem runConc_renumber (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p]
     (names conc : List String) (σ : Func → InstId → InstId)
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
     (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl)
-    (henv : Environment.ext (Tgt := Tgt) q = Environment.ext p := by rfl) (hasm : q.asm = p.asm := by rfl) :
+    (henv : Environment.ext (Tgt := Tgt) q = Environment.ext p := by rfl) (hgiven : q.toProgramEnv = p.toProgramEnv := by rfl) :
     runConc Tgt q names conc = runConc Tgt p names conc :=
   runConc_map Tgt p q names conc _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnLookup_map p q _ hq hm hasm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
-    (openCall_renumber Tgt p q σ hσ hq hm henv) (runOn_renumber p q names σ hσ hq hm hext hasm) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm hgiven (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
+    (openCall_renumber Tgt p q σ hσ hq hm henv) (runOn_renumber p q names σ hσ hq hm hext hgiven) fun o ho f args => by
       rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runConc_cellFree Tgt _ names conc) f args
 
 end Air2Lean.Renumber

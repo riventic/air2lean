@@ -5858,9 +5858,9 @@ def osBoundChecks : List Whole := [
     want := [.val (.bool false)] },
   { name := "os.unfair.unlock", main := #[lockCall 10 tVoid "lock", lockCall 11 tVoid "unlock", lockCall 12 tBool "trylock",
       ret 13 (.inst 12)], want := [.val (.bool true)] },
-  -- The CPU mask has no meaning here yet (`osReason`).
+  -- The CPU mask of the run's environment, into a set below 1024 bits (SemEnvArms.lean has the sequential calls).
   { name := "os.getaffinity", main := #[bcall 10 (at' 22) "extern:sched_getaffinity" #[.int (at' 22) 0, cIdx 16, .inst 1]] ++
-      ok3, want := [.stuck] }]
+      ok3, want := [.err .unspecified] }]
 
 /-- The two computations are the same in every memory. -/
 def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true

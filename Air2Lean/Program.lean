@@ -1,5 +1,5 @@
 import Air2Lean.ModelRegistry
-import Air2Lean.SemAsm
+import Air2Lean.ProgramEnv
 import Init.Data.Array.Find
 import Init.Data.Array.Lemmas
 
@@ -209,11 +209,9 @@ def callGroups (funcs : Array Func) : Array (Array Func × Bool) :=
 /-- A complete normalized source program and its validated project-model bindings. The CLI
 constructs this after checking the whole program; reified semantics retain every original body,
 including functions outside an individual certificate's supported fragment. -/
-structure Program where
+structure Program extends ProgramEnv where
   funcs : Array Func
   models : Array ModelBinding := #[]
-  /-- What each assembly block computes (`Air2Lean/SemAsm.lean`); without an answer a block is stuck. -/
-  asm : AsmRun := .none
 
 /-- Lookup never invents a body for an absent source function. -/
 def Program.lookup (p : Program) (name : String) : Option Func :=

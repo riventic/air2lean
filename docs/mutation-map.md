@@ -136,6 +136,10 @@ These runners also report kills of mutants that are not edits of a retained tran
   names.
 - `tests/roadmap/air-semantics/copy_mutations.py` (V02): mutants of the read-only copies that a certificate has a
   rule for (`Certificate.localsReason`). Each must fail the checks of `CopyReasons.lean` that it names.
+- `tests/roadmap/air-semantics/env_mutations.py` (V01): mutants of the interpreter's steps on a program's environment
+  (`Air2Lean/ProgramEnv.lean`; `Air2Lean/Sem.lean` §Steps on the program's device): the declared device and blocks, the
+  accesses and addresses, and the answers of the operating system. Each must fail the checks of `SemEnvArms.lean` that
+  it names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`), and of the
   words that `undefined` pointers read (`Air2Lean/SemUndefPtr.lean`). Each must fail the `carried.*`, `carry.*`,

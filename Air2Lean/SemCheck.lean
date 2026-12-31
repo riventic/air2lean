@@ -130,8 +130,8 @@ theorem execBody_dropCheck (c : Ctx M) (x : InstId) (tx : TyId) (i : InstId) (ti
       | rep t => rfl
       | ret u => rfl
     · rw [execInst_quiet c jid jty _ _ hq, execInst_quiet c jid jty _ _ hq,
-        evalMem_off (EnvOff.unset x env tx (.bool true)) c.func ⟨jid, jty, jop⟩ (freeInst_op hfree)]
-      refine Still.step_eq (Still.liftMem (evalMem_still c.func env jid jty hq)) fr m fun w => ?_
+        evalOn_off (EnvOff.unset x env tx (.bool true)) c.func _ ⟨jid, jty, jop⟩ (freeInst_op hfree)]
+      refine Still.step_eq (Still.liftMem (evalOn_still _ c.func env jid jty hq)) fr m fun w => ?_
       rw [Sink.set_comm env hne]
       exact ih hQ' _ fr m
 
@@ -139,16 +139,16 @@ end Run
 
 /-! ## A comparison that is true in every environment -/
 
-/-- The operation `op` is quiet and, in every environment and on every memory of `f`, stuck or
+/-- The operation `op` is quiet and, in every environment, of the program too, and on every memory of `f`, stuck or
 `true` with the memory unchanged. -/
 def AlwaysTrue (f : Func) (op : Op) : Prop :=
-  quiet op = true ∧ ∀ (env : Env) (x : InstId) (tx : TyId) (m : Zig.Mem),
-    ((evalMem f env ⟨x, tx, op⟩).run m).run = none ∨
-      ((evalMem f env ⟨x, tx, op⟩).run m).run = some (.ok (.bool true, m))
+  quiet op = true ∧ ∀ (w : ProgramEnv) (env : Env) (x : InstId) (tx : TyId) (m : Zig.Mem),
+    ((evalOn w f env ⟨x, tx, op⟩).run m).run = none ∨
+      ((evalOn w f env ⟨x, tx, op⟩).run m).run = some (.ok (.bool true, m))
 
 theorem AlwaysTrue.withBody {f : Func} {op : Op} (h : AlwaysTrue f op) (b : Array Inst) :
     AlwaysTrue (f.withBody b) op :=
-  ⟨h.1, fun env x tx m => by rw [evalMem_withBody]; exact h.2 env x tx m⟩
+  ⟨h.1, fun w env x tx m => by rw [evalOn_withBody]; exact h.2 w env x tx m⟩
 
 /-- The head of `l`, if it is in `S`, its operation is in `T`, it is followed, after
 instructions that may stand between, by its check in `S`, and nothing after the check names
@@ -199,7 +199,7 @@ theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx M)
             (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
           simp only [execBody]
           rw [execInst_quiet c x tx _ env hq, liftMem_bind_run, startAt_mem]
-          rcases htrue env x tx m with he | he
+          rcases htrue c.prog.toProgramEnv env x tx m with he | he
           · rw [he]
             exact LawfulBody.stuck_le _
           · rw [he]
@@ -296,8 +296,9 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
               exact .inr rfl
 
 theorem zeroLe_true {f : Func} {op : Op} (h : zeroLe f op = true) : AlwaysTrue f op :=
-  ⟨by cases op <;> first | rfl | (simp [zeroLe] at h; done),
-    fun env x tx m => evalMem_zeroLe f env x tx h m⟩
+  ⟨by cases op <;> first | rfl | (simp [zeroLe] at h; done), fun w env x tx m => by
+    rw [evalOn_plain (by cases op <;> first | rfl | (simp [zeroLe] at h; done))]
+    exact evalMem_zeroLe f env x tx h m⟩
 
 /-- `f` without each comparison `0 <= x` in `S` and its check, in every body. -/
 abbrev zeroLeFunc (S : InstId → Bool) (f : Func) : Func := trueFunc (zeroLe f) S f
