@@ -181,6 +181,28 @@ def copyOfAddress (forwarded : Bool) (rest : Array RawInst := #[]) : RawFunc :=
   { f with types := types ++ #[.ptr "one" false tPConst, .ptr "one" true tPConst],
            layouts := layouts ++ #[{ ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }] }
 
+/-- The same for a copy `x` of a slice, whose item pointer the function reads: `const p = &x; p.ptr[0]`, or with
+`part` `const p = &x.ptr; p.*[0]`. The pointer to it stays in the function, and is a use of a read-only copy in the
+semantics too (`Sem.itemsPart?`). The types from 34: `*[]align(2) u8`, `*const` that, `**const` that, `*const` that, `[*]align(2) u8`,
+`*const` that, `**const` that and `*const` that. -/
+def copyOfItems (part : Bool) : RawFunc :=
+  let items (id b : InstId) := inst id "ptr_slice_ptr_ptr" 39 #[.inst b]
+  let f := fn .v0_16_0 #[tSliceAligned] (#[arg 0 tSliceAligned 0, inst 1 "alloc" 34, inst 2 "store" tVoid #[.inst 1, .inst 0],
+    inst 3 "bitcast" 35 #[.inst 1]] ++
+    (if part then #[items 8 3, inst 4 "alloc" 40, inst 5 "store" tVoid #[.inst 4, .inst 8], inst 6 "bitcast" 41 #[.inst 4],
+        inst 7 "load" 39 #[.inst 6], inst 10 "load" 38 #[.inst 7]]
+      else #[inst 4 "alloc" 36, inst 5 "store" tVoid #[.inst 4, .inst 3], inst 6 "bitcast" 37 #[.inst 4],
+        inst 7 "load" 35 #[.inst 6], items 8 7, inst 10 "load" 38 #[.inst 8]]) ++
+    #[inst 11 "ptr_elem_val" tU8 #[.inst 10, .int tU64 0], ret 9 (.inst 11)])
+  let p : Layout := { ptrLayout with ptrAlign := some 8 }
+  { f with types := types ++ #[.ptr "one" false tSliceAligned, .ptr "one" true tSliceAligned, .ptr "one" false 35, .ptr "one" true 35,
+             .ptr "many" false tU8, .ptr "one" true 38, .ptr "one" false 39, .ptr "one" true 39],
+           layouts := layouts ++ #[p, p, p, p, { ptrLayout with ptrAlign := some 2 }, p, p, p] }
+
+/-- Is the local 1 of `f` a read-only copy in the semantics? -/
+def isCopy (f : RawFunc) : Bool :=
+  (normalizeCanonical f).toOption.any fun g => Sem.copyAlloc g 1 34
+
 /-- The copy forwarded. -/
 def copyForwarded : RawFunc := fn .v0_16_0 #[tU8] #[arg 0 tU8 0, ret 5 (.inst 0)]
 
@@ -298,6 +320,11 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.volatile.alloc" forwardReadOnlyCopies (copyThrough tPVolatile tPConst),
   -- A copy of another local's address stays if that local would be a copy itself without it, and so no block.
   unchanged "forwardReadOnlyCopies.local.address" forwardReadOnlyCopies (copyOfAddress false),
+  unchanged "forwardReadOnlyCopies.local.items" forwardReadOnlyCopies (copyOfItems false),
+  unchanged "forwardReadOnlyCopies.local.items.address" forwardReadOnlyCopies (copyOfItems true),
+  -- Without the outer copy, the inner one is a value in the semantics.
+  ("forwardReadOnlyCopies.local.items.class", !isCopy (copyOfItems false) && !isCopy (copyOfItems true) &&
+    isCopy (forwardCopies {} (copyOfItems false)).1 && isCopy (forwardCopies {} (copyOfItems true)).1),
   ("forwardReadOnlyCopies.block.address",
     let compared := #[inst 10 "cmp_eq" tBool #[.inst 3, .inst 3]]
     forwardReadOnlyCopies (copyOfAddress false compared) == copyOfAddress true compared),

@@ -893,15 +893,20 @@ def copyOfPlace (rest : Array Inst) : Check → Check := fun ck =>
         ⟨4, tCU8, .bitcast false (.inst 2)⟩, store 5 0 (cU8 9)] ++ rest)) [.ptr p] }
 
 /-- The types of a copied slice after those of `cfn`: `*const []u8`, `*const u64`, `*const u32`,
-`*align(16) const u64`, `*const [*]u8`, `*align(16) []u8`, `*align(16) const []u8`, `*const i64`, `i64` and
-`*align(4) const u64`. -/
+`*align(16) const u64`, `*const [*]u8`, `*align(16) []u8`, `*align(16) const []u8`, `*const i64`, `i64`,
+`*align(4) const u64`, then types of a wrong item pointer, `[*]i8`, `[*]align(2) u8`, `[*]allowzero u8` and
+`*volatile u8`, each after its `*const`, and `*align(16) const [*]u8` and `*align(4) const [*]u8`. -/
 def lenTy (k : Nat) : TyId := cp (10 + k)
 def lenTypes : Array Ty := #[
   .ptr "one" true tSlice, .ptr "one" true tU64, .ptr "one" true tU32, .ptr "one" true tU64, .ptr "one" true tMany,
   .ptr "one" false tSlice, .ptr "one" true tSlice, .ptr "one" true (lenTy 8), .int true 64,
-  .ptr "one" true tU64]
+  .ptr "one" true tU64, .ptr "one" true (lenTy 11), .ptr "many" false tI8, .ptr "one" true (lenTy 13), .ptr "many" false tU8,
+  .ptr "one" true (lenTy 15), .ptr "many" false tU8, .ptr "one" true (lenTy 17), .ptr "many" false tU8,
+  .ptr "one" true tMany, .ptr "one" true tMany]
 def lenLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8, ptrLayout 4, ptrLayout 16, ptrLayout 8,
-  ptrLayout 16, ptrLayout 16, ptrLayout 8, { size := some 8, align := some 8 }, ptrLayout 4]
+  ptrLayout 16, ptrLayout 16, ptrLayout 8, { size := some 8, align := some 8 }, ptrLayout 4,
+  ptrLayout 8, ptrLayout 1, ptrLayout 8, ptrLayout 2, ptrLayout 8, nullLayout 1, ptrLayout 8,
+  { ptrLayout 1 with isVolatile := true }, ptrLayout 16, ptrLayout 4]
 
 /-- `const p = &s` for the parameter 0 of the type `t`: the copy 1 of the pointer type `pt`, its cast 3 to `ct`,
 then `rest`. -/
@@ -920,7 +925,7 @@ def on32 (f : Func) : Func := { f with dialect := { f.dialect with ptrBytes := 4
 def lenClass (name : String) (f : Func) (want : Bool) (pt : TyId := tPSlice) : Check :=
   ⟨s!"copy.class.len.{name}", pure (.bool (copyAlloc f 1 pt)), .val (.bool want)⟩
 
-/-- The length of a read-only copy of a slice (`Sem.lenPart?`). -/
+/-- The length and the item pointer of a read-only copy of a slice (`Sem.lenPart?`, `Sem.itemsPart?`). -/
 def copyLenChecks : List Check :=
   let s : Value := .slice ⟨⟨none, 4096⟩, 3⟩
   [blocks "copy.len" (lenFn (lenRead (lenTy 1) tU64)) [s] (u64 3) 0,
@@ -929,9 +934,27 @@ def copyLenChecks : List Check :=
   blocks "copy.len.val.32" (on32 (lenFn #[⟨4, tU32, .sliceLen (.inst 0)⟩, ret 5 (.inst 4)])) [s] (u32 3) 0,
   lenClass "value" (lenFn (lenRead (lenTy 1) tU64)) true,
   lenClass "value.32" (on32 (lenFn (lenRead (lenTy 2) tU32))) true,
-  -- The pointer to the items, a length of another width or sign, a pointer that claims an alignment that the
+  -- The item pointer, as `slice_ptr` gives it.
+  blocks "copy.items" (lenFn (lenRead (lenTy 4) tMany (len := false))) [s] (.ptr ⟨none, 4096⟩) 0,
+  blocks "copy.items.32" (on32 (lenFn (lenRead (lenTy 4) tMany (len := false)))) [s] (.ptr ⟨none, 4096⟩) 0,
+  blocks "copy.items.val" (lenFn #[⟨4, tMany, .slicePtr (.inst 0)⟩, ret 5 (.inst 4)]) [s] (.ptr ⟨none, 4096⟩) 0,
+  lenClass "items" (lenFn (lenRead (lenTy 4) tMany (len := false))) true,
+  lenClass "items.laxer" (lenFn (lenRead (lenTy 19) tMany (len := false)) (pt := lenTy 5) (ct := lenTy 6)) true (lenTy 5),
+  -- Not one to other items, at another alignment, with an address zero or `volatile`, a pointer that claims a
+  -- stricter alignment than the copy has, and an item pointer that is written, passed on or no slice's.
+  lenClass "items.other" (lenFn (lenRead (lenTy 10) (lenTy 11) (len := false))) false,
+  lenClass "items.align" (lenFn (lenRead (lenTy 12) (lenTy 13) (len := false))) false,
+  lenClass "items.zero" (lenFn (lenRead (lenTy 14) (lenTy 15) (len := false))) false,
+  lenClass "items.volatile" (lenFn (lenRead (lenTy 16) (lenTy 17) (len := false))) false,
+  lenClass "items.stricter" (lenFn (lenRead (lenTy 18) tMany (len := false))) false,
+  lenClass "items.struct" (lenFn (lenRead (lenTy 4) tMany (len := false)) (t := tP) (pt := tPP) (ct := tCP')) false tPP,
+  lenClass "items.itself" (lenFn (lenRead (lenTy 4) tMany (base := 1) (len := false))) false,
+  lenClass "items.stored" (lenFn #[⟨4, lenTy 4, .sliceFieldPtr false (.inst 3)⟩, store 5 4 (.inst 4)]) false,
+  lenClass "items.passed" (lenFn #[⟨4, lenTy 4, .sliceFieldPtr false (.inst 3)⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
+  ⟨"reg.class.items", pure (.bool (let f := lenFn (lenRead (lenTy 4) tMany (base := 1) (len := false))
+    regAlloc { f with body := f.body.filter (·.id != 3) } 1 tPSlice)), .val (.bool false)⟩,
+  -- The length as an item pointer, a length of another width or sign, a pointer that claims an alignment that the
   -- length's place does not have, a base that is no slice, and a length that is written or passed on.
-  lenClass "items" (lenFn (lenRead (lenTy 4) tMany (len := false))) false,
   lenClass "items.length" (lenFn (lenRead (lenTy 1) tU64 (len := false))) false,
   lenClass "narrow" (lenFn (lenRead (lenTy 2) tU32)) false,
   lenClass "wide.32" (on32 (lenFn (lenRead (lenTy 9) tU64))) false,
