@@ -52,7 +52,7 @@ partial def errKnown (f : Func) (region : Std.HashMap InstId Inst) (brs : Std.Ha
   if !hasDeclaredErr f t then true else
   let known := errKnown f region brs
   match v with
-  | .inst x => match region[x]?.map (·.op) with
+  | .inst x => match (region[x]?).map Inst.op with
     -- The hypothesis of a parameter is about the set of its own type.
     | some (.arg k) => match (f.params[k]?).bind (f.types[·]?), f.types[t]? with
       | some (.errorSet (some names)), some (.errorSet (some set)) => names == set
