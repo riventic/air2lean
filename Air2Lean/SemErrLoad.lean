@@ -237,7 +237,7 @@ private theorem structEncOf_errsIn {ι : Type} (g : ι → TyId) (ih : ∀ t e, 
 /-- An item of a list that `g` maps has its image in the result. -/
 private theorem mem_mapM {ι β : Type} {g : ι → Option β} : ∀ {l : List ι} {ys : List β}, l.mapM g = some ys →
     (∀ x ∈ l, ∀ y, g x = some y → y ∈ ys) ∧ ∀ y ∈ ys, ∃ x ∈ l, g x = some y
-  | [], ys, h => by cases h; exact ⟨fun _ h => by cases h, fun _ h => by cases h⟩
+  | [], ys, h => by cases h; exact ⟨by simp, by simp⟩
   | x :: l, ys, h => by
     rw [List.mapM_cons] at h
     obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
@@ -258,7 +258,6 @@ private theorem unionEnc_decode {size align to po : Nat} {te : Zig.Enc Value} {p
     {bs : Array Zig.Byte} {v : Value} (hv : ((unionEnc size align to po te parts).decode bs).run = some (.ok v)) :
     ∃ g e x, (g, e) ∈ parts ∧ v = .ofList [g, x] ∧ ∃ bs', (e.decode bs').run = some (.ok x) := by
   obtain ⟨g, -, hv⟩ := Result.bind_ok (x := @Zig.Enc.decodeAt Value te bs to) hv
-  dsimp only at hv
   split at hv
   · next a e hf =>
     obtain ⟨x, hx, hv⟩ := Result.bind_ok hv

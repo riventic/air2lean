@@ -61,7 +61,7 @@ theorem items_undo {v : Vector α n} (h : (Value.ofArr enc v).toArr n dec = v) :
   have hi : i < n := by simpa using hi
   have hx : v[i] = dec (enc v[i]) := by
     conv => lhs; rw [← h]
-    simp [Value.toArr, items?_ofArr, List.getD, hi]
+    simp [Value.toArr, items?_ofArr, List.getD]
   simpa using hx.symm
 
 theorem Undo.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len c s)) (hc : Undo f m c enc dec) :

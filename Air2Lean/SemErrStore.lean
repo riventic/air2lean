@@ -81,7 +81,7 @@ theorem errsIn_of_valOk (f : Func) : ∀ n t v, valOkIn f n t v = true → errsI
           simp only [valOkIn, ht, Bool.and_eq_true] at h
           obtain ⟨-, hc, hl⟩ := h
           rw [pair_of_hasCount hc] at hl
-          simp [Value.items?_ofList, valOkIn] at hl
+          simp [Value.items?_ofList] at hl
         | succ n => exact altsAny_of_ok ih (valOkIn_union ht ha v ▸ h)
     · simp only [valOkIn, ht, Bool.and_eq_true] at h
       obtain ⟨-, h⟩ := h
