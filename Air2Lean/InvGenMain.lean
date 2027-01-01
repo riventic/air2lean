@@ -15,6 +15,7 @@ import Air2Lean.InvGenWait
 import Air2Lean.InvGenSwap
 import Air2Lean.InvGenSwitch
 import Air2Lean.InvGenFollow
+import Air2Lean.InvGenJoin
 import Air2Lean.Revision
 
 /-!
@@ -67,6 +68,8 @@ structure CliOptions where
   specs : Array (String × String) := #[]
   /-- The contracts (`--contract NAME`). -/
   contracts : Array String := #[]
+  /-- The statements of the functions whose joins get states (`--joins NAME`); the file then holds nothing else. -/
+  joins : Array String := #[]
   /-- The semantic fingerprints of the translated functions (`--fingerprints FILE`, required). -/
   fingerprints : Option String := none
   /-- What the translated functions' pointer parameters point to (`--headers FILE`). -/
@@ -79,6 +82,7 @@ def options : List String → Option CliOptions
   | [] => some {}
   | "--spec" :: m :: f :: rest => (options rest).map fun o => { o with specs := #[(m, f)] ++ o.specs }
   | "--contract" :: c :: rest => (options rest).map fun o => { o with contracts := #[c] ++ o.contracts }
+  | "--joins" :: c :: rest => (options rest).map fun o => { o with joins := #[c] ++ o.joins }
   | "--fingerprints" :: f :: rest => (options rest).map fun o => { o with fingerprints := some f }
   | "--headers" :: f :: rest => (options rest).map fun o => { o with headers := some f }
   | ["-o", f] => some { out := some f }
@@ -87,10 +91,10 @@ def options : List String → Option CliOptions
 unsafe def main (argv : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
     IO.eprintln "usage: air2lean-invgen MODULE NAMESPACE --source FILE \
-      [--spec MODULE FILE]... [--contract NAME]... --fingerprints FILE [--headers FILE] [-o FILE]"
+      [--spec MODULE FILE]... [--contract NAME]... [--joins NAME]... --fingerprints FILE [--headers FILE] [-o FILE]"
     return 2
   let module :: ns :: "--source" :: source :: rest := argv | usage
-  let some { specs, contracts, fingerprints := some fps, headers, out } := options rest | usage
+  let some { specs, contracts, joins, fingerprints := some fps, headers, out } := options rest | usage
   try
     -- `[[definition, fingerprint], …]` of the translated functions
     let fingerprints ← IO.ofExcept <|
@@ -128,6 +132,9 @@ unsafe def main (argv : List String) : IO UInt32 := do
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
     let ((text, skipped), _) ←
       (do
+        if !joins.isEmpty then
+          return ← Air2Lean.InvGen.Join.generate module.toName ns.toName generatorRecord (Json.arr inputs) specNames
+            (contracts.map fun (c : String) => c.toName) (joins.map fun (c : String) => c.toName) fingerprints
         -- (a file generated with contracts holds the loops that call by them only)
         let states ← if contracts.isEmpty then
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]

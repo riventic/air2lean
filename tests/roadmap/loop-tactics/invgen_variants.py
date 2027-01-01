@@ -101,6 +101,8 @@ CLIENTS = {
              'mutants': f'{LOOPS}/upto/mutants.json'},
     'wait': {'root': f'{LOOPS}/wait', 'files': [f'{LOOPS}/wait/Proof.lean'],
              'mutants': f'{LOOPS}/wait/mutants.json'},
+    'joins': {'root': f'{LOOPS}/joins', 'files': [f'{LOOPS}/joins/Proof.lean'],
+              'mutants': f'{LOOPS}/joins/mutants.json'},
     'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
               'mutants': f'{LOOPS}/retry/mutants.json'},
     'consume': {'root': f'{LOOPS}/consume', 'files': [f'{LOOPS}/consume/Proof.lean'],

@@ -28,6 +28,15 @@ abbrev atJoin {α : Type u} (_n : Nat) (f : α) : α := f
 set_option allowUnsafeReducibility true in
 attribute [semireducible] atJoin
 
+/-- The command that a path runs where it ends at a label with a registered state (`@[fsym_inv]`, `E.br.at`):
+it does nothing, and its rule has the state as its pre- and its postcondition. So the path shows the state as it shows
+the precondition of any command, and the rest of the program starts from it. -/
+@[irreducible] def atLabel {m : Type u → Type v} [Monad m] : m PUnit := pure ⟨⟩
+
+theorem atLabel_bind {m : Type u → Type v} [Monad m] [LawfulMonad m] {α : Type u} (n : Nat) (c : m α) :
+    (atLabel >>= fun u => atJoin n (fun _ : PUnit => c) u) = c := by
+  unfold atLabel; exact pure_bind _ _
+
 open Lean in
 /-- The marks of the joins removed (`atJoin n f` is `f`). -/
 partial def unmark (e : Expr) : Expr :=
