@@ -6675,6 +6675,9 @@ theorem policy_weightedTardiness : program.ticked "basic.weightedTardiness" = fa
 theorem entry_weightedTardiness : program.entryTicked "basic.weightedTardiness" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_weightedTardiness
 theorem frame_weightedTardiness : program.framed "basic.weightedTardiness" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_weightedTardiness
 
+instance : Zig.Enc Job :=
+  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
+
 theorem air_absDiff_slots : slotsOf air_absDiff = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_absDiff_slots
 
@@ -6737,9 +6740,6 @@ attribute [local air_sem] air_sum_reg1 air_sum_reg3
 
 theorem air_tardiness_slots : slotsOf air_tardiness = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_tardiness_slots
-
-instance : Zig.Enc Job :=
-  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
 
 /-- struct `basic.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_basic'Job : Type := Basic.Job
@@ -6872,7 +6872,7 @@ attribute [local air_sem ↓] air_weightedTardiness_ok0
 theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
-theorem plain_0 : plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
 theorem callee_0 : panicOf? "basic.tardiness" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl

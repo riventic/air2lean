@@ -1,0 +1,382 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "futureerrors.looped",
+ "module": "root",
+ "src": {
+  "file": "futureerrors.zig",
+  "module": "futureerrors",
+  "decl_line": 38
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "dbg_var_ptr",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "name": "i"
+  },
+  {
+   "id": 5,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 6,
+     "tag": "loop",
+     "ty": 4,
+     "body": [
+      {
+       "id": 7,
+       "tag": "block",
+       "ty": 2,
+       "body": [
+        {
+         "id": 8,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 3,
+         "column": 12
+        },
+        {
+         "id": 9,
+         "tag": "load",
+         "ty": 0,
+         "args": [
+          {
+           "inst": 2
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "tag": "cmp_gt",
+         "ty": 5,
+         "args": [
+          {
+           "inst": 9
+          },
+          {
+           "ty": 0,
+           "val": "100"
+          }
+         ]
+        },
+        {
+         "id": 22,
+         "tag": "cond_br",
+         "ty": 4,
+         "args": [
+          {
+           "inst": 10
+          }
+         ],
+         "then": [
+          {
+           "id": 12,
+           "tag": "dbg_stmt",
+           "ty": 2,
+           "line": 3,
+           "column": 21
+          },
+          {
+           "id": 13,
+           "tag": "load",
+           "ty": 0,
+           "args": [
+            {
+             "inst": 2
+            }
+           ]
+          },
+          {
+           "id": 14,
+           "tag": "dbg_stmt",
+           "ty": 2,
+           "line": 3,
+           "column": 23
+          },
+          {
+           "id": 15,
+           "tag": "sub_safe",
+           "ty": 0,
+           "args": [
+            {
+             "inst": 13
+            },
+            {
+             "ty": 0,
+             "val": "7"
+            }
+           ]
+          },
+          {
+           "id": 16,
+           "tag": "store_safe",
+           "ty": 2,
+           "args": [
+            {
+             "inst": 2
+            },
+            {
+             "inst": 15
+            }
+           ]
+          },
+          {
+           "id": 17,
+           "tag": "dbg_stmt",
+           "ty": 2,
+           "line": 3,
+           "column": 26
+          },
+          {
+           "id": 18,
+           "tag": "dbg_empty_stmt",
+           "ty": 2
+          },
+          {
+           "id": 20,
+           "tag": "br",
+           "ty": 4,
+           "target": 7,
+           "args": [
+            {
+             "ty": 2,
+             "val": "{}"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "id": 21,
+           "tag": "br",
+           "ty": 4,
+           "target": 5,
+           "args": [
+            {
+             "ty": 2,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 23,
+       "tag": "repeat",
+       "ty": 4,
+       "target": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 17
+  },
+  {
+   "id": 25,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 17
+  },
+  {
+   "id": 27,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 6,
+    "func": "futureerrors.small",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 25
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 29,
+   "tag": "ret_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 27
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_union",
+   "error": 7,
+   "payload": 0,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (u32) error{Large,Zero}!u32"
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Large",
+    "Zero"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

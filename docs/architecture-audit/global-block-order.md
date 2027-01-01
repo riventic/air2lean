@@ -73,3 +73,6 @@ and those have the same Lean type. Zig types that the emitter writes as the same
 the same alignment and bytes can still share a block in the interpreter but not in the emitter.
 Then later blocks have other numbers on the two sides, and a comparison of addresses shows it as
 a disagreement. That is not a silent difference.
+
+Correction (2027-01-01): a shared block is itself a claim, that the two addresses are equal, and it is false for some
+builds, as is the claim of two blocks. See [the address of a constant](2027-01-01-constant-addresses.md).

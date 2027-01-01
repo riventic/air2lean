@@ -66,42 +66,27 @@ theorem callValue_groupAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : St
   simp only [lift, bind_assoc]
   exact bind_congr fun p => bind_congr fun t => bind_congr fun i => key p i t
 
-/-- `Io.async` (`callValue`) is the operation of the generated code (`Zig.asyncWithPolicyC`), with the worker's call as
-the caller's execution: where the targets give the worker's result dictionary `e` and a target for every record. -/
-theorem callValue_futureAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : String}
-    (h : boundFn? c.func name = some (.thread .futureAsync)) (env : Env) (worker : Option String) (io capture : Val)
-    {n : String} {vs : List Value} {e : Zig.Enc Value} {mk : Zig.Ptr → Tgt}
-    (hi : (do (← operand c.func env io).asIo) = (pure ⟨⟩ : Result Zig.Io))
-    (hc : (do captured worker (← operand c.func env capture)) = (pure (n, vs) : Result _))
-    (he : (SpawnTargets.worker Tgt n).bind resultEnc? = some e) (hm : ∀ p, SpawnTargets.future? p n vs = some (mk p)) :
-    (callValue c env name worker #[io, capture] : StateT Frame (ConcM Tgt) Value) =
-      futureVal <$> @Zig.asyncWithPolicyC Tgt Frame Value e (SpawnTargets.policy Tgt) mk (c.call n vs) := by
-  have hp {α : Type} (a : α) : (Zig.callRC (pure a) : Zig.CM Tgt Frame α) = pure a := rfl
-  have lift {α : Type} (x : Zig.CM Tgt Frame α) : (liftC x : StateT Frame (ConcM Tgt) α) = x := rfl
-  have he' : ((BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).worker n).bind resultEnc? = some e := he
-  have hm' : ∀ p, (BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).future? p n vs = some (mk p) := hm
-  unfold callValue
-  rw [h]
-  simp only [hi, hc, pure_bind, lift, futureAsyncStep, he', hm', hp, Zig.asyncWithPolicyC, bind_assoc, map_eq_pure_bind]
-  refine bind_congr fun choice => ?_
-  by_cases h1 : choice = 1
-  · simp only [h1, ite_true, Zig.asyncOutcomeC, Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind]
-  · simp only [h1, ite_false, Zig.asyncOutcomeC, Zig.asyncC, bind_assoc]
-    refine bind_congr fun slot => bind_congr fun r => ?_
-    cases r with
-    | ok tid => simp only [bind_assoc, pure_bind]
-    | error e => simp only [Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind]
-
 /-- After a loop, two continuations need to agree only on the results that the loop has. -/
 theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ :=
   LoopMonad.returns_congr hx h
 
+/-- The results of a pure step in a tree. Stated for `ConcM.liftMem`, as a proof by `with_reducible` does not
+open `BodyMonad.mem`. -/
+theorem returns_pureC [SpawnTargets Tgt] {α : Type} {P : α → Prop} {x : Result α}
+    (h : ∀ r, x.run = some (.ok r) → P r) : Returns P (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) :=
+  LoopMonad.returns_lift (M := ConcM Tgt) h
+
+/-- The results of a step in memory in a tree (`returns_pureC`). -/
+theorem returns_memC [SpawnTargets Tgt] {α : Type} {P : α → Prop} {x : MemM α}
+    (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) : Returns P (ConcM.liftMem x : ConcM Tgt α) :=
+  LoopMonad.returns_mem (M := ConcM Tgt) h
+
 /-- The rest of a tree after a pure step, for the results of the step (`bind_congr_result`). -/
 theorem bind_congr_pureC [SpawnTargets Tgt] {α β : Type} {x : Result α} {k₁ k₂ : α → ConcM Tgt β}
     (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
     ConcM.liftMem (StateT.lift x) >>= k₁ = ConcM.liftMem (StateT.lift x) >>= k₂ :=
-  bind_congr_returns (LoopMonad.returns_lift (M := ConcM Tgt) fun _ hr => hr) h
+  bind_congr_returns (returns_pureC fun _ hr => hr) h
 
 /-- `memcpy_count` in a tree. -/
 theorem memcpy_countC {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr)

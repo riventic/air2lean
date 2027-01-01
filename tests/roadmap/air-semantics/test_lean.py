@@ -27,9 +27,8 @@ their panic handler calls back into the program with an argument, which no compi
 (i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
     version, and the fresh certificates at a little-endian and a big-endian target check.
 (j) tests/roadmap/spawn-arms: the functions that spawn threads (two workers at once, one that spawns
-    itself, one with several captured values, a detached thread) certify at every Zig version, one
-    with a captured struct is rejected with its reason, and the fresh certificates of both spawn
-    policies check. `SPAWN_MUTANTS`: a certificate does not check
+    itself, one with several captured values, one with a captured struct, a detached thread) certify
+    at every Zig version, and the fresh certificates of both spawn policies check. `SPAWN_MUTANTS`: a certificate does not check
     against generated code that spawns another function, passes another argument or has another
     dispatcher, nor does one whose targets never answer or are over the other policy.
     WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
@@ -204,8 +203,7 @@ NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
-    'boxSet fromOptional nodeRoundTrip optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
-NULL_EXCLUDED = {'optEq': 'a comparison of values'}
+    'boxSet fromOptional nodeRoundTrip optEq optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -222,13 +220,13 @@ NULL_GEN_MUTATIONS = {
 # Values carried as bytes: the certified functions of tests/roadmap/undef-values, some reasons of the others, and the
 # functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
 CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
-    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
-    'badRefs badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch '
-    'okFilled okNested okNestedOf okParam okPointerArg okRefs okStruct okStructOf okThrough okTupleOf pass refs state stateOf '
-    'through tupleOf').split())]
+    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badOptional badParam badPointerArg '
+    'badRefs badResult badScalar badStruct badStructOf badThrough badTupleOf badWhole branch bufOf complete lenOf nested nestedOf '
+    'okArray okArrayOf okBranch okFilled okNested okNestedOf okOptional okParam okPointerArg okRefs okResult okStruct okStructOf '
+    'okThrough okTried okTupleOf optional pass refs result scalar state stateOf through tried tupleOf whole').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
-                    'whole': '`aggregateInit` of a value carried as bytes'}
+                    'optionalOf': '`wrapOptional` of a value carried as bytes, of operands known only at run time'}
 CARRIED_CHECKED = 'array badArray bufOf lenOf nested okNested okStruct okThrough state through'.split()
 # Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
 CARRIED_MUTATIONS = {
@@ -472,8 +470,6 @@ def check_null_pointers(binary, tmp):
     air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
     gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
     assert certified == NULL_CERTIFIED, certified
-    for name, reason in NULL_EXCLUDED.items():
-        assert re.search(rf'^\* `nullpointers\.{name}`: .*{reason}', cert.read_text(), re.M), (name, reason)
     check_module(gen, cert, tmp)
     print(f'null pointers: {len(certified)} certified functions check')
     # The mutants run on a certificate of their own functions only, which is much smaller.
@@ -533,7 +529,8 @@ def check_carried(binary, tmp):
     for fn in CARRIED_CHECKED:
         shutil.copy(air / f'values.{fn}.json', few)
     gen, cert, certified = certify(binary, few, tmp, 'CarriedMutants', 'values.')
-    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, 'errLen', 'optBuf'])], certified
+    parts = ['errLen', 'errLenOf', 'optBuf', 'optBufOf']
+    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, *parts])], certified
     check_module(gen, cert, tmp)
     print(f'carried values: {len(certified)} certified functions check')
     together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in CARRIED_MUTATIONS.items()]
@@ -569,10 +566,20 @@ def check_caller(binary, tmp):
 
 def check_runner(binary, tmp):
     """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
-    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it. Likewise in parts, where the failed
+    theorem is in an earlier module than what uses it, and for a proof by `sorry`."""
     env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
-    for name, change in (('good', lambda text: text),
-                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+
+    def broken(text):
+        return text.replace(explicit(old), explicit(new), 1)
+
+    def unproved(text):
+        return re.sub(r'(?m)^(theorem lookup_basic_scale : .* :=)\n.*', r'\1 sorry', text)
+    whole = certificate_check.PART_WEIGHT
+    for name, change, weight, failing in (
+            ('good', str, whole, ()), ('broken', broken, whole, ('basic_scale_step',)),
+            ('parts-good', str, 20_000, ()), ('parts-broken', broken, 20_000, ('basic_scale_step',)),
+            ('parts-sorry', unproved, 20_000, ('lookup_basic_scale', 'basic_scale_run'))):
         directory = tmp / f'runner-{name}'
         directory.mkdir()
         gen, cert = certificate_check.files_of(directory)
@@ -582,19 +589,22 @@ def check_runner(binary, tmp):
                                 capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
         assert result.returncode == 0, result.stderr
         text = change(cert.read_text())
-        assert (text == cert.read_text()) == (name == 'good'), name
+        assert (text == cert.read_text()) == (not failing), name
         cert.write_text(text)
         output = directory / 'result.json'
         with LEAN_SLOTS:
-            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+            run = subprocess.run(certificate_check.command_of(directory, output, certificate_check.MEMORY_MIB,
+                                                             weight), cwd=ROOT, env=env, capture_output=True,
                                  text=True, timeout=1800)
         assert run.returncode == 0, run.stdout + run.stderr
-        found = certificate_check.verdict(text, json.loads(output.read_text()))
-        if name == 'good':
-            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        record = json.loads(output.read_text())
+        assert (len(record['parts']) > 2) == name.startswith('parts'), record
+        found = certificate_check.verdict(text, record)
+        if failing:
+            assert {*failing} <= {*found['basic.scale']} and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
         else:
-            assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
-    print('certificate_check.py: a good certificate checks, a broken one is reported')
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, (found, record['errors'])
+    print('certificate_check.py: a good certificate checks, a broken one is reported, whole and in parts')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
@@ -834,16 +844,15 @@ def check_struct_values(binary, tmp):
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
-    'flagSet': 'a comparison', 'orHigh': 'a parameter', 'orSide': 'in an optional',
-    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
-    'lefts': 'payload of another value',
+    'orHigh': 'a parameter', 'orSide': 'in an optional',
+    'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
-    ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
+    ['coarse', 'lefts', 'score'],
+    ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
-    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
@@ -896,19 +905,22 @@ def certify_some(binary, air, prefix, names, tmp, namespace):
 
 
 def reject_together(mutants, gen, cert, tmp):
-    """Every function of `mutants` (name -> (function, text, mutated text)) is changed at once in the generated
-    module `gen`: its certificate `cert` fails at exactly their theorems."""
+    """Every function of `mutants` (name -> (function, text, mutated text, and the suffixes of its theorems, by default
+    `step`)) is changed at once in the generated module `gen`: its certificate `cert` fails at exactly these theorems.
+    In place of a function, a tuple names the theorems."""
     text = gen.read_text()
-    for name, (_, old, _) in mutants.items():
+    theorems = {name: [f'{fn}_{s}' for s in suffixes or ['step']] if isinstance(fn, str) else fn
+                for name, (fn, _, _, *suffixes) in mutants.items()}
+    for name, (_, old, *_) in mutants.items():
         assert text.count(old) == 1, (name, old)
-    changed = {old: new for _, old, new in mutants.values()}
+    changed = {old: new for _, old, new, *_ in mutants.values()}
     gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
     compile_module(gen, tmp)
     failed = failed_theorems(cert, run_certificate(cert, tmp))
-    assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, failed
-    for name, (fn, _, _) in mutants.items():
+    assert failed == {t for ts in theorems.values() for t in ts}, failed
+    for name, ts in theorems.items():
         log_kill(SELF, name, SELF)
-        print(f'generated mutant {name}: {fn}_step rejected')
+        print(f'generated mutant {name}: {", ".join(ts)} rejected')
 
 
 def check_union_values(binary, tmp):
@@ -919,7 +931,7 @@ def check_union_values(binary, tmp):
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
-    'diagonal': 'local', 'sides': 'payload of another value', 'trusting': 'does not check',
+    'diagonal': 'local', 'trusting': 'does not check',
     'redAll': 'a constant that is no number',
 }
 # Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
@@ -930,7 +942,7 @@ ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll', 'trustingCopy'],
-    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
+    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'sides', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
 ARRAY_MUTANTS = {
@@ -1266,11 +1278,17 @@ def check_constants(binary, tmp):
     check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
 
 
-# The functions of errstores/ without a certificate, and why: a word of the reason.
-ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(
-    ('inLoop', 'called', 'calledGlobal', 'copied', 'unionConstant', 'unionUndefined'),
-    'a store of a type outside the fragment: an error of a declared set')}
-# Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
+# The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
+ERR_STORE_EXCLUDED = {'errstores': {
+    name: f'inst \\d+: a store of a type outside the fragment: an error of a declared set {source}$' for name, source in {
+        'inLoop': 'that a loop takes from outside, or gives',
+        'narrowed': 'of a larger set',
+        'calledLoop': 'from the call of `errstores.search`, which has a loop',
+        'unionConstant': 'in a tagged union, which has no test of its errors',
+        'unionUndefined': 'in a tagged union, which has no test of its errors',
+    }.items()}}
+# Mutants as in `CAST_MUTANTS`: another error, another place, a store that is left out, a called function with an error
+# outside its set, another argument of a call, and a copy from another place.
 ERR_STORE_MUTANTS = {
     'errstores': {
         'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
@@ -1278,15 +1296,19 @@ ERR_STORE_MUTANTS = {
         'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
         'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
+        'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
+                                  'if i2 then (do\n        pure (.ret (.error "Nope"', 'step', 'errs'),
+        'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
+        'err-store-copy-other-place': ('copied', '2 p0 i2)\n    pure .ret) : Zig.MM copiedLocals', '2 p1 i2)\n    pure .ret) : Zig.MM copiedLocals'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
-            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
+            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3)\n    let _i5', 'pure ())\n    let _i5'),
     },
 }
 
 
 def check_errstores(binary, tmp):
-    """Stores in memory of values with an error of a declared set."""
+    """Stores in memory of values with an error of a declared set: constants, parameters, results of calls and copies."""
     check_packed(binary, tmp, ERR_STORE_EXCLUDED, ERR_STORE_MUTANTS)
 
 
@@ -1363,8 +1385,7 @@ def check_spawns(binary, tmp):
         for policy in ('available', 'fallible'):
             namespace = 'Spawn' + policy.capitalize() + air.name.replace('.', '')
             gen, cert, certified = certify(binary, air, tmp, namespace, 'spawn_arms.', '--spawn-policy', policy)
-            assert set(certified) == names - {'spawn_arms.giveIn'}, (air, certified)
-            assert 'spawns `spawn_arms.give` with a captured struct' in cert.read_text(), cert
+            assert set(certified) == names, (air, certified)
             assert f'Spawn policy: `.{policy}`' in cert.read_text(), cert
             if air.name == '0.17.1':
                 compile_module(gen, tmp)
@@ -1391,9 +1412,8 @@ def check_spawns(binary, tmp):
     print('whole programs: the runs of spawn_arms.both and relay under the semantics are the generated ones')
 
 
-# Not certified: a task with a captured struct, and a wait on a packed struct (`Certificate.concReason`).
-SYNC_EXCLUDED = {'giveTask': 'spawns `sync_arms.give` with a captured struct',
-                 'waitPair': 'on a word that is no 32-bit integer or enum'}
+# Not certified: a wait on a packed struct (`Certificate.concReason`).
+SYNC_EXCLUDED = {'waitPair': 'on a word that is no 32-bit integer or enum'}
 # Mutants of the generated module of `tests/roadmap/sync-arms` (`reject_definitions`): a wait for another
 # value, a wait that a cancelation ends, another number of wakes, the other end of a group, a task of another
 # worker, of another group, that the caller runs with another function, and one that does not leave its group.
@@ -1625,9 +1645,9 @@ def check_modeled_panic_cycle(binary, tmp):
 
 
 def check_regressions():
-    """Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
-    with padding bits in memory."""
-    for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt'):
+    """Audit regressions for the placement and same-arbitrary-oracle boundaries, for an integer
+    with padding bits in memory and for a packed local stored field by field."""
+    for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt', 'PackedLocalCounterexample'):
         result = lean(ROOT / f'tests/roadmap/air-semantics/{name}.lean')
         assert result.returncode == 0, result.stdout + result.stderr
 
