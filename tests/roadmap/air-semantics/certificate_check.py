@@ -119,6 +119,8 @@ run_meta do
 REACHED = 'run_cmd _root_.IO.FS.writeFile {path} "{index}"'
 # The end of another part: its module, which Lean itself (`-o`) does not write for a file with an error.
 WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.MonadEnv.getEnv) {path}\n'
+# The memory of one compilation of a module for its metadata (`Certificates.texts`; measured: 1.7 GB).
+COMPILER_MIB = 2500
 # In a unit's directory: what a pass of `elaborate_all` with a smaller limit left, for the next one.
 LEFT = 'left.json'
 
@@ -159,11 +161,12 @@ def files_of(directory):
 class Certificates(census.Census):
     """The census, which also writes the certificate of each accepted program with one. A record of a
     certified function gets `unit`, the certificate that it is in."""
-    def __init__(self, binary, state):
+    def __init__(self, binary, state, mem_mib=COMPILER_MIB):
         super().__init__(binary)
         self.units, self.kept = {}, state / 'certificates'
         self.version = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
-        self.compiler = threading.Lock()  # one Lean process at a time, of about 2 GB
+        self.compilers = threading.Semaphore(max(1, mem_mib // COMPILER_MIB))
+        self.making = defaultdict(threading.Lock)  # of a kept certificate: programs are alike in several translations
 
     def accepted(self, air, args, work):
         records = super().accepted(air, args, work)
@@ -195,9 +198,10 @@ class Certificates(census.Census):
         digest.update((ROOT / 'scripts/certificate-query.py').read_bytes())
         digest.update(census.load('lean-deps').input_key(str(work / 'Gen.lean'), toolchain(), {}).encode())
         kept = self.kept / f'{digest.hexdigest()}.json'
-        with self.compiler:
+        with self.making[kept]:
             if not kept.is_file():
-                text = json.dumps(self.translate(air, args, work))
+                with self.compilers:
+                    text = json.dumps(self.translate(air, args, work))
                 write_whole(kept, text)
         return json.loads(kept.read_text())
 
@@ -564,9 +568,9 @@ def key_of(unit, work, places, toolchain, memo):
     return digest.hexdigest()
 
 
-def collect(selected, binary, state):
-    """The records of the census over `selected`, and the units by key."""
-    certificates = Certificates(binary, state)
+def collect(selected, binary, state, mem_mib):
+    """The records of the census over `selected`, and the units by key, with at most `mem_mib` for Lean's compiler."""
+    certificates = Certificates(binary, state, mem_mib)
     with ThreadPoolExecutor(min(8, census.load('par').cpu_count())) as pool:
         results = list(zip(selected, pool.map(certificates.functions, selected)))
     units = units_of(results, certificates.units)
@@ -746,12 +750,12 @@ def main(argv=None):
         if not args.translator.is_file():
             raise census.Error(f'no translator {args.translator} (lake build air2lean)')
         selected = [t for t in census.translations(census.exports()) if args.only in t.label]
-        _, units = collect(selected, args.translator.resolve(), args.state.resolve())
+        mem_mib = args.mem_mib or census.load('par').memory_budget_mib()
+        _, units = collect(selected, args.translator.resolve(), args.state.resolve(), mem_mib)
         if args.shard:
             units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
-            elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib(),
-                          args.unit_mib)
+            elaborate_all(units, args.state.resolve(), args.jobs, mem_mib, args.unit_mib)
         found = failures_of(units, args.state)
         print_report(units, args.state, found, len(selected))
         pinned = census.read_failures()
