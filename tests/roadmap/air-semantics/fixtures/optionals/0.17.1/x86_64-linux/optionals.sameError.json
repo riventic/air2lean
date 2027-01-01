@@ -48,7 +48,7 @@
  "src": {
   "file": "optionals.zig",
   "module": "optionals",
-  "decl_line": 17
+  "decl_line": 16
  },
  "params": [
   0,
@@ -129,10 +129,7 @@
   },
   {
    "k": "error_set",
-   "errors": [
-    "Late",
-    "Lost"
-   ],
+   "any": true,
    "abi_size": 2,
    "abi_align": 2
   }

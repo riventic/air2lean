@@ -48,7 +48,7 @@
  "src": {
   "file": "optionals.zig",
   "module": "optionals",
-  "decl_line": 21
+  "decl_line": 20
  },
  "params": [
   0,
