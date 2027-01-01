@@ -61,10 +61,23 @@ def check_refused(binary, tmp):
     print(f'operands without a rule: {len(REFUSED)} functions refused')
 
 
+def check_caller(binary, tmp):
+    """A guarded shift in a function that calls: its completeness proof needs the bound, too."""
+    names = ['debug.assert', 'math.ceilPowerOfTwoPromote__anon_75e203999fd6']
+    (tmp / 'air').mkdir()
+    for name in names:
+        shutil.copy(test_lean.ROOT / f'tests/roadmap/extern-abi/air-order/0.17.1/{name}.json', tmp / 'air')
+    gen, cert, certified = test_lean.certify(binary, tmp / 'air', tmp, 'Caller', '', '--assume-weak-exports')
+    assert certified == names, certified
+    test_lean.check_module(gen, cert, tmp)
+    print('a guarded shift in a function that calls: its certificate checks')
+
+
 if __name__ == '__main__':
     binary = Path(sys.argv[1]).resolve()
-    with tempfile.TemporaryDirectory() as directory:
-        check_refused(binary, Path(directory))
+    for check in (check_refused, check_caller):
+        with tempfile.TemporaryDirectory() as directory:
+            check(binary, Path(directory))
     for row, mutants in CHECKED:
         with tempfile.TemporaryDirectory() as directory:
             test_lean.check_functions(binary, Path(directory), [row], 'operands', mutants)
