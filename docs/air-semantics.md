@@ -606,13 +606,17 @@ trusted for them ([§Trusted base](#trusted-base-of-a-certificate)). The AIR of 
 * a store writes the bytes (`storeEnc_carried`);
 * a read of a field, an item, a payload, a flag or an error code (`carriedPart_field`, `carriedPart_item`,
   `carriedPart_option`, `carriedPart_errUnion`) is the part's bytes, or the value that the generated code decodes from
-  them (`partVal_value`). An undefined byte is `.unspecified` on both sides.
+  them (`partVal_value`). An undefined byte is `.unspecified` on both sides;
+* a constant that is returned, passed or given to a block as bytes (`Air2Lean/CertMade.lean`): `Sem.carryProgram` makes
+  it by `aggregate_init`, `wrap_optional`, `wrap_errunion_payload`, `union_init` and `struct_field_val`, of constants and
+  of each other (`Certificate.madeConsts`). Each gives closed bytes, whatever the type and the nesting, and the kernel
+  evaluates them to the array that the generated code writes, an encoding with undefined bytes written over it
+  (`CertShape.madeConsts`, `Cert.made_bytes`).
 
 Excluded, each with its reason:
 
-* an instruction that makes a carried value of its operands (`aggregate_init`, `wrap_optional`,
-  `wrap_errunion_payload`, `union_init`): the two sides agree only on operands of the type's size, and nothing says so
-  of a callee's result;
+* one of these instructions with an operand known only at run time: the two sides agree only on operands of the type's
+  size, and nothing says so of a callee's result;
 * a part of a tagged or an `extern` union, and a part of a type that has no value in the fragment;
 * a load of a type with one of these in it: a slice, a vector, a tagged union, a struct without fields, a declared
   error set that is no error union's;
@@ -2488,8 +2492,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads and bounds
   checks at 32-bit pointers (§Pointer width), at every version; each mutant of a generated index fails the step
   theorem of its function.
-* `tests/roadmap/air-semantics/const_certificates.py`: the certificates of `undefined` pointers in operands and of the
-  stores of constants by their bytes (§Constant operands) at every exported version, with mutants of the generated code.
+* `tests/roadmap/air-semantics/const_certificates.py`: the certificates of `undefined` pointers in operands, of the
+  stores of constants by their bytes (§Constant operands) and of the constants carried as bytes at every exported version, with mutants of the generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.

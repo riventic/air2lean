@@ -9,6 +9,7 @@ import Air2Lean.SemWidth
 import Air2Lean.CertBounds
 import Air2Lean.CertConst
 import Air2Lean.CertErrStore
+import Air2Lean.CertMade
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.CertTaken
@@ -883,6 +884,18 @@ partial def allInsts (body : Array Inst) : Array Inst :=
     | .switchBr _ cs e | .loopSwitchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
+/-- The instructions of `f` that make a constant carried as bytes, of constants and of each other's values
+(`Air2Lean/CertMade.lean`), each with the instructions among its operands. An instruction comes after its operands. -/
+def madeConsts (f : Func) : Array (Inst × List Inst) :=
+  (allInsts f.body).foldl (init := #[]) fun made i =>
+    let known (v : Val) : Option (List Inst) := match v with
+      | .inst k => (made.find? (·.1.id == k)).map ([·.1])
+      | _ => if i.op matches .structFieldVal .. then none else some []
+    if !isCarried f i.ty then made else
+      match (Sem.Cert.madeOf i.op).bind (·.mapM known) with
+      | some ks => made.push (i, ks.flatten)
+      | none => made
+
 /-- The value of a captured tuple of constants (`Sem.constAgg`), integers and `bool`s. -/
 def constTuple? (f : Func) (v : Val) : Option String := do
   let some (.ok w) := (Sem.constAgg f.noBody v).run | none
@@ -1014,6 +1027,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   -- A value carried as bytes is loaded, stored, passed and returned, and its parts are read.
   let carries (v : Val) : Bool := v matches .inst _ && typed (isCarried f) v
   if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any carries then
+    if (madeConsts f).any (·.1.id == i.id) then return
     match partOperand? i.op with
     | some a =>
       if let some r := partReason? f i ((match a with | .inst x => tyOfInst x | _ => none).getD 0) then
@@ -1021,7 +1035,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       if let .arrayElemVal _ n := i.op then vals [n]
       return
     | none => unless i.op matches .arg _ | .block _ | .br .. | .ret _ | .call .. | .load _ | .store .. do
-      throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes"
+      let runTime := if (Sem.Cert.madeOf i.op).isSome then ", of operands known only at run time" else ""
+      throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes{runTime}"
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
   -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
   let vecOf (n : Option Nat) (v : Val) : Except String TyId := match v with
@@ -1696,11 +1711,13 @@ partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
     | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c => hasKind f p c
     | _ => false
 
-/-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. -/
+/-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. A read that
+gives a constant has its own fact (`madeFacts`). -/
 def partReads (f : Func) : Array (Inst × TyId) :=
   let tys := instTys f
+  let made := madeConsts f
   (allInsts f.body).filterMap fun i => match partOperand? i.op with
-    | some (.inst a) => (tys[a]?.filter (isCarried f)).map (i, ·)
+    | some (.inst a) => if made.any (·.1.id == i.id) then none else (tys[a]?.filter (isCarried f)).map (i, ·)
     | _ => none
 
 /-- The types whose dictionaries `f` uses (`dictTys`): in memory, and for the parts that it decodes from a value
@@ -1769,7 +1786,7 @@ structs, unions, arrays and vectors, the places that its pointers name, the part
 floats' operations and a capped target's integers read from its dialect, the functions behind its pointers
 (`indirectFacts`), their alignment (`fnAlignFacts`), the conversions of its calls (`abiFacts`), the target and the flags of its calls of OS rows (`osFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f || !(payloadPtrs f).isEmpty ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(madeConsts f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f || !(payloadPtrs f).isEmpty ||
   !(pointerFacts f).isEmpty || !(laneCasts f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f || castsFnPtr f || !f.abiCalls.isEmpty ||
   !(osCalls f).isEmpty || (allInsts f.body).any (·.op matches .alloc) || AsmCert.hasBlocks f || (allInsts f.body).any (storesConst f)
@@ -1890,10 +1907,13 @@ structure StructCtx where
   structNames : Array (String × String)
   /-- For each function, its stores of a constant by its bytes (`CertShape.constStores`). -/
   constStores : Array (String × Array (InstId × String)) := #[]
+  /-- For each function, its constants written as bytes (`CertShape.madeConsts`). -/
+  madeConsts : Array (String × Array (InstId × Nat × String)) := #[]
 
 /-- The context of the program with the emitter's shapes `shapes`. -/
 def StructCtx.of (ns : String) (structNames : Array (String × String)) (shapes : Array (String × CertShape)) : StructCtx :=
-  { ns, structNames, constStores := shapes.map fun (n, sh) => (n, sh.constStores) }
+  { ns, structNames, constStores := shapes.map fun (n, sh) => (n, sh.constStores)
+    madeConsts := shapes.map fun (n, sh) => (n, sh.madeConsts) }
 
 /-- The Lean names of the fields of a struct type, in the generated structure. -/
 def StructCtx.fields (c : StructCtx) (ty : Ty) (fields : Array (String × TyId)) : List String :=
@@ -2972,6 +2992,50 @@ def constStoreReason (f : Func) (sh : CertShape) : Except String Unit := do
   unless own == sh.constStores.map (·.1) do
     throw "a store of a constant that the translator and the semantics write differently"
 
+/-- The term that the translator writes (`texts`, `CertShape.madeConsts`) for the constant that the instruction `x` of
+`f` makes (`madeConsts`): what `x` itself is in the generated code, or the operand of a `ret`, `br` or call. -/
+def madeText? (f : Func) (texts : Array (InstId × Nat × String)) (x : InstId) : Option String :=
+  let text (i : InstId) (k : Nat) := (texts.find? fun (j, l, _) => j == i && l == k).map (·.2.2)
+  text x 0 <|> (allInsts f.body).findSome? fun i => match i.op with
+    | .ret (.inst y) | .br _ (.inst y) => if y == x then text i.id 0 else none
+    | .call _ args => args.zipIdx.findSome? fun (a, k) => if a == .inst x then text i.id k else none
+    | _ => none
+
+/-- A constant carried as bytes that something other than another constant reads must be a term of the translator. -/
+def madeReason (f : Func) (texts : Array (InstId × Nat × String)) : Except String Unit := do
+  let made := madeConsts f
+  if made.isEmpty then return
+  for i in allInsts f.body do
+    if made.any (·.1.id == i.id) then continue
+    for x in instIdsOf (opVals i.op) do
+      if made.any (·.1.id == x) && (madeText? f texts x).isNone then
+        throw s!"inst {i.id}: a constant carried as bytes that the translator does not write as one"
+
+/-- What a step of `f` rewrites the instructions that make its constants carried as bytes by (`madeConsts`): the bytes
+as the translator writes them, or for a constant that only others are made of, those that the instruction gives. -/
+def madeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let made := madeConsts f
+  if made.isEmpty then return #[]
+  let texts := ((c.madeConsts.find? (·.1 == f.name)).map (·.2)).getD #[]
+  let mut out := #[]
+  for (i, ks) in made do
+    let some op := printOp i.op | continue
+    let inst := s!"⟨{i.id}, {i.ty}, {op}⟩"
+    -- What `i` gives where the environment has the entries `e` at its operands.
+    let gives (e : Inst → String) := s!"Cert.made {air} {inst} {list (fun k => s!"({k.id}, {e k})") ks.toArray}"
+    let value := gives fun k => s!"some ({k.ty}, .bytes {air}_bytes{k.id})"
+    let text := madeText? f texts i.id
+    out := out ++ #[s!"def {air}_bytes{i.id} : Array Zig.Byte := {text.getD s!"Cert.bytesOf ({value})"}",
+      s!"theorem {air}_made{i.id} (env : Env) : evalPure {air} env {inst} =\n    {gives (s!"env {·.id}")} :=\n" ++
+        s!"  Cert.evalPure_made {list (toString ·.id) ks.toArray} rfl",
+      s!"theorem {air}_value{i.id} : {value} =\n    pure (.bytes {air}_bytes{i.id}) :=\n" ++
+        s!"  Cert.{if text.isSome then "made_bytes" else "made_bytesOf"} (by decide +kernel)"]
+    if let some text := text then
+      out := out.push s!"theorem {air}_text{i.id} : {text} = {air}_bytes{i.id} := rfl"
+  let names (kind : String) (is : Array (Inst × List Inst)) := " ".intercalate (is.map (s!"{air}_{kind}{·.1.id}")).toList
+  let all := s!"{names "made" made} {names "value" made} {names "text" (made.filter fun (i, _) => (madeText? f texts i.id).isSome)}"
+  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
+
 /-- What a step of `f` rewrites its stores of constants by (`storesConst`): the store of the bytes, as the translator
 writes it. A step opens a `@memset`, so its facts are of the item's dictionary, its bytes and the `Zig.memset`. -/
 def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
@@ -3048,6 +3112,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
             AsmCert.reason device f
             osConstReason structs f
             constStoreReason f sh
+            madeReason f sh.madeConsts
             indirectReason program f
             pure (cs ++ indirectTargets program f)
     match reason with
@@ -3583,9 +3648,12 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
     (tasks : List String := []) : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
+  -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
+  let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
   boundsStep f conc ++ discardAlts f conc ++
   -- The store of a future needs that the result of its task has a declared error (`errs_<fn>`).
   (tasks.toArray.map fun t => s!"    | (with_reducible refine bind_congr_returns (returns_async ({t})) fun _ h => ?_; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{set}] at h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])") ++
+  (if isErr then #[s!"    | (with_reducible refine errUnionAt_congr (fun _ h => ?_) (fun _ h => ?_) <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])"] else #[]) ++
   (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -4240,7 +4308,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ packedCastFacts c f air ++ packedEqFacts f air ++
-    osFacts c f air ++ constStoreFacts c f air
+    osFacts c f air ++ constStoreFacts c f air ++ madeFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -6759,6 +6827,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any fun f => (allInsts f.body).any (storesConst f) then "\nimport Air2Lean.CertConstStore" else "") ++
+      (if frag.any fun f => !(madeConsts f).isEmpty then "\nimport Air2Lean.CertMade" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
@@ -7090,6 +7159,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       let s := sig target.source
       let targetArgs := if target.loop.isSome then target.values else s.ps.map (fun (i, _) => s!"p{i}")
       if group.recursive then lines := lines ++ inductionBudget members
+      -- Without memory, a callee that makes a constant's bytes is a closed term: unification would evaluate them, and
+      -- what reads them.
+      let closed := complete.filter fun (decl, _, _) => externals.contains decl.emitted.id && !(madeConsts decl.source).isEmpty
+      unless closed.isEmpty do lines := lines.push s!"seal Zig.Enc.decodeAt {" ".intercalate (closed.map (·.2.1)).toList} in"
       if target.loop.isSome then
         lines := lines ++ #[
           s!"/-- One generated helper iteration is below its canonical AIR iteration. -/",

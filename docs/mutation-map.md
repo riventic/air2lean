@@ -162,7 +162,8 @@ These runners also report kills of mutants that are not edits of a retained tran
   other direction, another item size, another count. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/const_certificates.py` (V02): the generated code of constant operands: an `undefined`
   pointer without its word, two words in the other order; in a store by bytes a defined byte for an `undefined` one,
-  fewer undefined bytes, another value or lane, and the canonical NaN for the constant's own, also in a `@memset`. The certificate must fail
+  fewer undefined bytes, another value or lane, and the canonical NaN for the constant's own, also in a `@memset`; in
+  a constant carried as bytes the same and another error. The certificate must fail
   at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
