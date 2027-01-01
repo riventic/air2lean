@@ -265,9 +265,11 @@ theorem sized_errCodeUnion (h : Sized e) : Sized (Zig.errorUnionCodeEnc b names 
   cases w with
   | error x => exact hc (some x)
   | ok a =>
-    show (Zig.writeBytes _ (Zig.errUnionOffsetsW b e.size e.align).2 (e.encode a)).size =
-      Zig.errUnionSizeW b e.size e.align
-    rw [Zig.writeBytes_size _ _ _ (by rw [hc none, h a]; exact h2), hc none]
+    have hw : ∀ bs : Array Zig.Byte, bs.size = Zig.errUnionSizeW b e.size e.align →
+        (Zig.writeBytes bs (Zig.errUnionOffsetsW b e.size e.align).2 (e.encode a)).size =
+          Zig.errUnionSizeW b e.size e.align := fun bs hs => by
+      rw [Zig.writeBytes_size _ _ _ (by rw [hs, h a]; exact h2), hs]
+    exact hw _ (hc none)
 
 theorem sized_optRepr (h : Sized e) : Sized (Zig.Enc.optionRepr e) := fun a => h.option a
 

@@ -496,7 +496,7 @@ theorem Stored.opt {α : Type} {c : TyId} {enc : α → Value} {e : Zig.Enc α}
     Stored f (n + 1) t (Value.ofOpt enc) (Zig.Enc.optionWith e) := by
   obtain ⟨d, hd, hv⟩ := hc
   refine ⟨optEnc d, ?_, hv.opt.size, hv.opt.align, fun a ha => hv.opt.encode a ?_, hv.opt.decode⟩
-  · simp only [encOf, h, optEncOf, hp, hs, ho, hd, Bool.false_eq_true, ↓reduceIte, Option.map_some]
+  · simp only [encOf, h, optEncOf, hp, hs, ho, hd, Bool.false_eq_true, ↓reduceIte]
     exact ite_eq_right (Bool.eq_false_iff.mp he)
   · cases a with
     | none => trivial
