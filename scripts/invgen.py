@@ -191,7 +191,8 @@ STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForm
               'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
               'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Shared.Counted.Forms',
               'Proofs.Threads.CounterForms', 'Waits.Forms',
-              'Counts.Forms', 'Reads.Forms', 'Promises.Forms', 'Proofs.Atomics.StackForms', 'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
+              'Counts.Forms', 'Reads.Forms', 'Promises.Forms', 'Proofs.Atomics.StackForms',
+              'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
 
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
@@ -219,7 +220,8 @@ FIRST_CONTRACTS = {
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
     'Proofs/Shared/Counted/LoopInv.lean': ('Proofs.Shared.Counted.Forms', ['Zig.Counted.Code.WorkStmt']),
     'Proofs/Threads/CounterInv.lean': (
-        'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join', 'start_ok')]),
+        'Proofs.Threads.CounterForms',
+        [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join', 'start_ok')]),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
     'Proofs/Atomics/StackLoopInv.lean': (
         'Proofs.Atomics.StackInv', [f'Atomics.Stack.{step}' for step in ('wp_rload', 'wp_next', 'wp_cas')]),

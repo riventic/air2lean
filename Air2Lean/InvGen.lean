@@ -478,8 +478,8 @@ def contractOf (rule : Name) : MetaM Name := do
     return if f == `Zig.load then rule else f
 
 /-- `rule` read as a **statement**, a definition `params → Prop` that says a triple (or what else `says` holds of):
-`k params vars triple`, or `none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
-(`Air2Lean/InvGenRetry.lean` does). -/
+`k params vars triple`, or `none` if it is none. It is no proof of the triple, so the families that call by a contract do
+not use it (`Air2Lean/InvGenRetry.lean` does). -/
 def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α)
     (says : Expr → Bool := fun e => (tripleParts? e).isSome) : MetaM (Option α) := do
   let some (.defnInfo d) := (← getEnv).find? rule | return none

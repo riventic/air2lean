@@ -675,7 +675,8 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   simp only [StateT.run_modify, pure_bind]
   -- The first loop fills the 4 contexts.
   refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _
-    (CounterCode.l9.inv K n ⟨some 2, 0⟩) (CounterCode.l9.meas K) (K.post9 n) (fun s G m d h => K.loop9_body n s G m d h) _ _ _ _
+    (CounterCode.l9.inv K n ⟨some 2, 0⟩) (CounterCode.l9.meas K) (K.post9 n)
+    (fun s G m d h => K.loop9_body n s G m d h) _ _ _ _
     ⟨by rw [K.h_set6, K.h_init], rfl, hpa5, hpb5, hc5, _, rfl, by simp [K.l6_set6],
       fun blk _ k hk => by simp [K.l6_set6] at hk⟩))
   obtain ⟨hr, rfl, hhd, hpa6, hpb6, hc6, hsl6⟩ := hp
