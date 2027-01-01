@@ -7607,42 +7607,42 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "12ddf1c64e13c0031a1fa6a21582f285daf9b591dc0dd42d14d7a77b39da7d1e"
+      "entry_sha256": "f2876b52e4e828b748cbbecf9a26064ed2addfb017e4580e99904abaa70ed459"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#shift-other-sign": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "267b7bbef8e15932a4c278fddb48db35198574c210189e3a9bce98b54b6e9a47"
+      "entry_sha256": "d710e6ab25b3af75bf970b7145ee787dc491b123b08bda4465055c9ea065e2dc"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#shift-other-way": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "40c5cede67bd426e30d383676583bef8356e5f86cc7f7f65d8052e997367de95"
+      "entry_sha256": "989878b1955105a0610133b8c74bd7f51056121d8cb23c480d7e618da9725bf4"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#shift-unchecked-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "56ee3ddf06c0590a4bcf9692a098ce9512d89bfacc8ed00d1e7438be92c6e850"
+      "entry_sha256": "12189103fcc8ce3c99831367da2f41851bc56ffda92740eb93d4e65c3d7dcb91"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#shift-unchecked-path": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "520e024dab38e0b68e719931c49ed0644459963f0db52b02c9c372a3d7e338d4"
+      "entry_sha256": "4eca6b54c59b14341aefdece446c21d85abf121d94db7038a3443893f30f93c1"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#untagged-union-tag-stored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/shift_certificates.py"
       },
-      "entry_sha256": "291fb837a40a4207691a619362c2ce9414f2961b127b7763bafe336cca4a9dc7"
+      "entry_sha256": "00b3d4ff357674c25a8ae39ab20f35756a500c84bb9646a362f4ff5373f5a590"
     },
     "tests/roadmap/air-semantics/spawn_certificates.py#captured-future-other-run": {
       "killed_by": {
