@@ -5681,12 +5681,12 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Exc
     let d := stem f
     let s := sig f
     let res (args : String) := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args}"
+    -- Arguments that do not compute are decoded by `simp`, over the signature: its AIR is that of a folded function.
+    let fields ← if computes f then pure #[] else do
+      pure <| (← airFields f (air f)) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f (air f))}", ""]
     out := out ++ #[s!"/-- The signature of the registry model `{f.name}`, in the types of its first caller. -/",
       s!"def {air f} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
-      -- `simp` decodes the arguments over the signature, whose AIR is that of a folded function.
-      (if computes f then #[] else (← airFields f (air f)) ++
-        #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f (air f))}", ""]) ++
-      typedCert f (air f) d
+      fields ++ typedCert f (air f) d
         { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
           readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.argNames }
     arms := arms.push s!"  | {str f.name}, args =>
@@ -6476,8 +6476,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let asm := if blocks.isEmpty then "" else ", asm := .table asmRows"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}{asm}, models := {bindings} }\n"
   unless blocks.isEmpty do lines := lines ++ AsmCert.rowFacts printDialect ns blocks
-  lines := if registry then lines ++ (← modelsCert models genName airName stem) else
-    lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
+  if registry then lines := lines ++ (← modelsCert models genName airName stem)
+  else lines := lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
   -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone. In a program
   -- whose functions call a model, `fragment` leaves out those that need it.
   if !callers.isEmpty && models.isEmpty then
