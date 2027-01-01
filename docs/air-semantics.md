@@ -1923,16 +1923,16 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `floatconv` | all 10: `bits32`, `ofBits64`, `f16ToF128`, `f64ToF16`, `f80ToF64`, `fromI64`, `fromU128`, `toByte`, `toI32`, `toU64` | `_run` |
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
 | `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
-| `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
+| `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent`; `totalArea` (a slice of tagged unions, a loop) | `_run`; `totalArea`: `_view`, `_step` up to reads |
 | `asm` | `bswap32`, `divmod` (an output into a local, and a fault), `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-131 of the 146 functions of these 14 examples certify. Every other function is listed in its
+132 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2553,7 +2553,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
-   a union (`pointers.bumpOpt`, `variants.scale`, `variants.totalArea`).
+   a union (`pointers.bumpOpt`, `variants.scale`).
 2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.

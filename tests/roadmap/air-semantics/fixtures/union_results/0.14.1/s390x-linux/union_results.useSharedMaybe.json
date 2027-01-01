@@ -33,7 +33,7 @@
  "src": {
   "file": "union_results.zig",
   "module": "union_results",
-  "decl_line": 174
+  "decl_line": 200
  },
  "params": [
   0,
@@ -473,7 +473,7 @@
            "ty": 10,
            "callee": {
             "ty": 15,
-            "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_787",
+            "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_799",
             "module": "std",
             "instance_key": "a4712296385faf297270cb835b55d6dca2ded07fa7963a6f500ef169bff1804d",
             "noreturn": true

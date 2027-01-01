@@ -41,7 +41,7 @@
  "src": {
   "file": "union_results.zig",
   "module": "union_results",
-  "decl_line": 67
+  "decl_line": 79
  },
  "params": [
   0

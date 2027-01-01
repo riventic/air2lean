@@ -41,7 +41,7 @@
  "src": {
   "file": "union_results.zig",
   "module": "union_results",
-  "decl_line": 62
+  "decl_line": 72
  },
  "params": [
   0
@@ -256,23 +256,40 @@
   },
   {
    "id": 22,
-   "tag": "ret_ptr",
-   "ty": 12
+   "tag": "union_init",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 8
+    }
+   ],
+   "index": 0
   },
   {
    "id": 23,
+   "tag": "dbg_var_val",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 22
+    }
+   ],
+   "name": "s"
+  },
+  {
+   "id": 24,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 4,
+   "column": 9
+  },
+  {
+   "id": 25,
    "tag": "block",
    "ty": 3,
    "body": [
     {
-     "id": 24,
-     "tag": "dbg_stmt",
-     "ty": 3,
-     "line": 3,
-     "column": 16
-    },
-    {
-     "id": 25,
+     "id": 26,
      "tag": "cmp_eq",
      "ty": 13,
      "args": [
@@ -286,95 +303,40 @@
      ]
     },
     {
-     "id": 33,
+     "id": 30,
      "tag": "cond_br",
      "ty": 11,
      "args": [
       {
-       "inst": 25
+       "inst": 26
       }
      ],
      "then": [
       {
-       "id": 26,
-       "tag": "store",
+       "id": 27,
+       "tag": "dbg_stmt",
        "ty": 3,
+       "line": 4,
+       "column": 17
+      },
+      {
+       "id": 28,
+       "tag": "ret_safe",
+       "ty": 11,
        "args": [
-        {
-         "inst": 22
-        },
         {
          "ty": 1,
          "null": true
-        }
-       ]
-      },
-      {
-       "id": 27,
-       "tag": "br",
-       "ty": 11,
-       "target": 23,
-       "args": [
-        {
-         "ty": 3,
-         "val": "{}"
         }
        ]
       }
      ],
      "else": [
       {
-       "id": 28,
-       "tag": "optional_payload_ptr_set",
-       "ty": 14,
-       "args": [
-        {
-         "inst": 22
-        }
-       ]
-      },
-      {
        "id": 29,
-       "tag": "set_union_tag",
-       "ty": 3,
-       "args": [
-        {
-         "inst": 28
-        },
-        {
-         "ty": 15,
-         "enum": "0"
-        }
-       ]
-      },
-      {
-       "id": 30,
-       "tag": "struct_field_ptr_index_0",
-       "ty": 16,
-       "args": [
-        {
-         "inst": 28
-        }
-       ]
-      },
-      {
-       "id": 31,
-       "tag": "store_safe",
-       "ty": 3,
-       "args": [
-        {
-         "inst": 30
-        },
-        {
-         "inst": 8
-        }
-       ]
-      },
-      {
-       "id": 32,
        "tag": "br",
        "ty": 11,
-       "target": 23,
+       "target": 25,
        "args": [
         {
          "ty": 3,
@@ -387,15 +349,15 @@
    ]
   },
   {
-   "id": 34,
+   "id": 31,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 3,
+   "line": 5,
    "column": 5
   },
   {
-   "id": 35,
-   "tag": "load",
+   "id": 32,
+   "tag": "wrap_optional",
    "ty": 1,
    "args": [
     {
@@ -404,12 +366,12 @@
    ]
   },
   {
-   "id": 36,
-   "tag": "ret_load",
+   "id": 33,
+   "tag": "ret_safe",
    "ty": 11,
    "args": [
     {
-     "inst": 22
+     "inst": 32
     }
    ]
   }
@@ -419,7 +381,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 17,
+   "child": 14,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -431,7 +393,7 @@
   },
   {
    "k": "optional",
-   "child": 18,
+   "child": 12,
    "abi_size": 12,
    "abi_align": 4
   },
@@ -472,7 +434,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 17,
+   "child": 14,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -493,7 +455,7 @@
    "k": "enum",
    "name": "lang.AtomicOrder",
    "module": "std",
-   "tag": 19,
+   "tag": 15,
    "exhaustive": true,
    "fields": [
     {
@@ -570,96 +532,11 @@
    "k": "noreturn"
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 1,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "bool",
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 18,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "enum",
-   "name": "@typeInfo(union_results.Side).@\"union\".tag_type.?",
-   "module": "root",
-   "tag": 20,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "left",
-     "value": "0"
-    },
-    {
-     "name": "right",
-     "value": "1"
-    },
-    {
-     "name": "none",
-     "value": "2"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 6,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "struct",
-   "name": "atomic.Value(u32)",
-   "module": "std",
-   "layout": "extern",
-   "fields": [
-    {
-     "name": "raw",
-     "ty": 6,
-     "offset": 0
-    }
-   ],
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
    "k": "union",
    "name": "union_results.Side",
    "module": "root",
    "layout": "auto",
-   "tag": 15,
+   "tag": 16,
    "fields": [
     {
      "name": "left",
@@ -678,9 +555,52 @@
    "abi_align": 4
   },
   {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(u32)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 6,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
    "k": "int",
    "signed": false,
    "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(union_results.Side).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 17,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "left",
+     "value": "0"
+    },
+    {
+     "name": "right",
+     "value": "1"
+    },
+    {
+     "name": "none",
+     "value": "2"
+    }
+   ],
    "abi_size": 1,
    "abi_align": 1
   },

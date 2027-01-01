@@ -48,7 +48,7 @@
  "src": {
   "file": "union_results.zig",
   "module": "union_results",
-  "decl_line": 106
+  "decl_line": 118
  },
  "params": [
   0
@@ -108,7 +108,7 @@
    "ty": 0,
    "body": [
     {
-     "id": 20,
+     "id": 19,
      "tag": "switch_br",
      "ty": 5,
      "args": [
@@ -250,29 +250,6 @@
          "args": [
           {
            "ty": 0,
-           "val": "1"
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "items": [
-        {
-         "ty": 4,
-         "enum": "3"
-        }
-       ],
-       "ranges": [],
-       "body": [
-        {
-         "id": 16,
-         "tag": "br",
-         "ty": 5,
-         "target": 5,
-         "args": [
-          {
-           "ty": 0,
            "val": "0"
           }
          ]
@@ -282,14 +259,14 @@
      ],
      "else": [
       {
-       "id": 17,
+       "id": 16,
        "tag": "dbg_stmt",
        "ty": 1,
        "line": 2,
        "column": 20
       },
       {
-       "id": 18,
+       "id": 17,
        "tag": "call",
        "ty": 5,
        "callee": {
@@ -301,7 +278,7 @@
        "args": []
       },
       {
-       "id": 19,
+       "id": 18,
        "tag": "unreach",
        "ty": 5
       }
@@ -310,14 +287,14 @@
    ]
   },
   {
-   "id": 21,
+   "id": 20,
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 2,
    "column": 5
   },
   {
-   "id": 22,
+   "id": 21,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
@@ -356,10 +333,6 @@
      "ty": 6
     },
     {
-     "name": "code",
-     "ty": 9
-    },
-    {
      "name": "none",
      "ty": 1
     }
@@ -375,7 +348,7 @@
    "k": "enum",
    "name": "@typeInfo(union_results.Event).@\"union\".tag_type.?",
    "module": "root",
-   "tag": 10,
+   "tag": 9,
    "exhaustive": true,
    "fields": [
     {
@@ -387,12 +360,8 @@
      "value": "1"
     },
     {
-     "name": "code",
-     "value": "2"
-    },
-    {
      "name": "none",
-     "value": "3"
+     "value": "2"
     }
    ],
    "abi_size": 1,
@@ -431,15 +400,6 @@
   {
    "k": "other",
    "name": "fn () noreturn"
-  },
-  {
-   "k": "error_set",
-   "errors": [
-    "Bad",
-    "Other"
-   ],
-   "abi_size": 2,
-   "abi_align": 2
   },
   {
    "k": "int",
