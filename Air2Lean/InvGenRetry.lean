@@ -105,6 +105,12 @@ def withFresh {α : Type} (vs : Array Expr) (k : MetaM α) : MetaM α := do
     lctx := lctx.setUserName v.fvarId! n
   withLCtx lctx (← getLocalInstances) k
 
+/-- `show'` with the types of the numerals if one is no `Nat`: a value `0` of a cell has no type of its own
+(`up (pts p 4 0)`). -/
+def showTyped (ns : Name) (e : Expr) : MetaM String :=
+  let typed := (e.find? fun x => x.isAppOfArity ``OfNat.ofNat 3 && !(x.getArg! 0).isConstOf ``Nat).isSome
+  withOptions (fun o => if typed then pp.numericTypes.set o true else o) (Offer.show' ns e)
+
 /-- What a local holds when the function reaches the loop. -/
 inductive Start where
   /-- The loop does not assign it; its value at the loop, if the parameters determine it. -/
@@ -150,6 +156,38 @@ def entry (body : Name) (code : Expr) (fields assigned : Array Name) (structName
     if !fresh && vs.any (·.isMVar) then return (f, .read)
     return (f, match v? with | some v => .value v | none => .unknown)
   return (args, starts)
+
+/-- The variables `vs` of a statement as binders of a check's theorem: `props`, its hypotheses, are named `h1`, `h2`, …. -/
+def stmtBinders (text : Expr → MetaM String) (vs props : Array Expr) : MetaM String := do
+  let mut out := ""
+  let mut hyps := 0
+  for v in vs do
+    let d ← v.fvarId!.getDecl
+    let ty ← text (← norm d.type)
+    if props.contains v then
+      hyps := hyps + 1
+      out := out ++ s!"(h{hyps} : {ty}) "
+    else out := out ++ (if d.binderInfo.isInstImplicit then s!"[{d.userName} : {ty}] " else s!"({d.userName} : {ty}) ")
+  return out
+
+/-- The given statement of the function that runs the loop `body`, with the function. -/
+def statementOf? (body : Name) (contracts : Array (Name × Name)) : MetaM (Option (Name × Name)) := do
+  let statements ← contracts.filterMapM fun (_, rule) => do
+    Option.join <$> withStatement rule fun _ _ concl => do
+      let some (_, cmd, _) := tripleParts? concl | return none
+      let some F := cmd.headBeta.getAppFn.constName? | return none
+      let some code ← codeOf? F | return none
+      return if (← loopApps code).any (·.1 == body) then some (rule, F) else none
+  if statements.size > 1 then
+    throwError "more than one statement of the function that runs the loop: {statements.map (·.1)}"
+  return statements[0]?
+
+/-- The given contracts of the functions that `F` or its loop `body` calls, by name or through a pointer. -/
+def rulesFor (body F : Name) (contracts : Array (Name × Name)) : MetaM (Array Name) := do
+  let codes := (← #[F, body].mapM codeOf?).filterMap id
+  let calls (f : Name) : Bool := codes.any fun c => (c.find? fun e =>
+    if f == `Zig.Table.callOr then (Offer.indirect? e).isSome else e.isConstOf f).isSome
+  return contracts.filterMap fun (f, r) => if f != r && calls f then some r else none
 
 /-- All ways to take one element of each list, the first elements first, at most `n`. -/
 def products {α : Type} (n : Nat) (ls : List (List α)) : List (List α) :=
@@ -234,15 +272,7 @@ def define (ns body again rule : Name) (rules : Array Name) :
   let useArgs := " ".intercalate ((← args.mapM atom) ++ ghostArgs).toList
   let loc ← text σ
   -- the statement's variables as binders of the checks' theorems
-  let mut tbinders := ""
-  let mut hyps := 0
-  for v in ps ++ qs do
-    let d ← v.fvarId!.getDecl
-    let ty ← text (← norm d.type)
-    if props.contains v then
-      hyps := hyps + 1
-      tbinders := tbinders ++ s!"(h{hyps} : {ty}) "
-    else tbinders := tbinders ++ (if d.binderInfo.isInstImplicit then s!"[{d.userName} : {ty}] " else s!"({d.userName} : {ty}) ")
+  let tbinders ← stmtBinders text (ps ++ qs) props
   let postText ← withLocalDeclD `r (← mkAppM ``Prod #[ε, σ]) fun _ => do
     let ret := ε.getAppFn.constName! ++ `ret
     let some (.ctorInfo c) := (← getEnv).find? ret | throwError "a function without a return exit"
@@ -342,19 +372,7 @@ end Retry
 
 /-- The retry loop (`Air2Lean/InvGenRetry.lean`): a loop that is run by a function with a given statement. -/
 def retryFamily : Family := fun ns body again contracts => do
-  let statements ← contracts.filterMapM fun (_, rule) => do
-    Option.join <$> withStatement rule fun _ _ concl => do
-      let some (_, cmd, _) := tripleParts? concl | return none
-      let some F := cmd.headBeta.getAppFn.constName? | return none
-      let some code ← codeOf? F | return none
-      return if (← loopApps code).any (·.1 == body) then some (rule, F) else none
-  let #[(rule, F)] := statements
-    | if statements.isEmpty then return none
-      throwError "more than one statement of the function that runs the loop: {statements.map (·.1)}"
-  let calls (c : Name) (f : Name) : MetaM Bool := return ((← codeOf? c).bind (·.find? (·.isConstOf f))).isSome
-  let rules ← contracts.filterMapM fun (f, r) => do
-    if f == r then return none
-    return if (← calls F f) || (← calls body f) then some r else none
-  Retry.define ns body again rule rules
+  let some (rule, F) ← Retry.statementOf? body contracts | return none
+  Retry.define ns body again rule (← Retry.rulesFor body F contracts)
 
 end Air2Lean.InvGen

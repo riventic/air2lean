@@ -193,6 +193,8 @@ theorem toNat_ofInt_nowrap {i : Int} (h0 : 0 ≤ i) (h : i < 2 ^ w) : (BitVec.of
 theorem sub_wrap {M a b : Nat} (hb : b ≤ a) (ha : a < M) : (M - b + a) % M = a - b := by
   rw [show M - b + a = M + (a - b) by omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 theorem mod_eq_zero_of_eq {z M : Nat} (h : z = M) : z % M = 0 := by subst h; exact Nat.mod_self z
+theorem le_of_mod_eq_zero {z M : Nat} (h : z % M = 0) (hz : 0 < z) : M ≤ z :=
+  Nat.le_of_dvd hz (Nat.dvd_of_mod_eq_zero h)
 
 /-- `z` rounded down to a multiple of `M` is one. -/
 theorem sub_mod_self_mod (z M : Nat) : (z - z % M) % M = 0 := Nat.sub_mod_eq_zero_of_mod_eq (Nat.mod_mod _ _).symm

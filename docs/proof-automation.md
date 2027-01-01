@@ -1289,6 +1289,15 @@ context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in 
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
 
+`omega` eliminates every variable of a consistent problem before it gives up, and before it looks at the sides of
+a disequality, so a question that no fact decides costs a search through all relevant facts. Such questions are
+avoided where the answer is known or not needed (ledger #refuted-target-case-search). A question is asked first from the
+facts about **its own atoms** (`ownFacts`; an identity needs none). One about an exponent `x` leaves out the facts that
+name only `2 ^ x`. Of a remainder that a fact says is `0`, `extraFacts` asks only whether the number is positive, which
+gives `2 ^ x ≤ z`. The congruence of remainders (`modCongr`) tries the terms over the same atoms first, for a goal before
+`extraFacts`. `carve` starts with the region whose start is nearest to the part's (`carveOrder`). Regression:
+`SepAuto/Arith.lean`, `Avoided`.
+
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions
 (`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
@@ -1322,7 +1331,9 @@ alone and are kept through backtracking: each failed side condition of a rewrite
 each fact of a stop is normalized with the latter. A question that `omega` did not prove is not searched again in the
 run (`omegaRaw`, `RunCaches.omegaFail`): the key is all that the answer depends on, the transparency, the statement and the
 propositions of the facts in their order, so it is kept through backtracking too. Questions with unknowns (in a fact's proof
-too) and failures under a limit are not recorded. Regression: `SepAuto/Arith.lean`, `failed_question_once`.
+too) and failures under a limit are not recorded. Regression: `SepAuto/Arith.lean`, `failed_question_once`. A
+question that was proved is kept under the same key (`RunCaches.omegaProved`), its proof as a function of the facts that it
+uses, and applied to the proofs at hand: the paths of a walk prove each fact anew. Regression: `proved_question_once`.
 
 **`omega`'s certificates are shared** (`omegaRaw`). Core `omega` builds a tree: every step
 serializes its coefficient lists again, a constraint used twice is proved twice, and every call

@@ -1103,6 +1103,9 @@ structure RunCaches where
   walk drops it (`saveArith`). A persistent set, as `omegaTerms`: an insertion into a hash set would copy
   all of it. -/
   omegaFail : IO.Ref (PersistentHashSet (TransparencyMode × Expr × Array Expr))
+  /-- The questions that `omega` proved (`omegaRaw`), under the same key: the numbers of the facts that the
+  proof uses, and the proof as a function of these. -/
+  omegaProved : IO.Ref (PersistentHashMap (TransparencyMode × Expr × Array Expr) (Array Nat × Expr))
   rewrites : IO.Ref (PersistentHashMap (Array (FVarId × Expr)) SimpTheorems)
   /-- The joins in progress, the innermost last (`joinWalk`), and the number of the next one. -/
   joins : IO.Ref (Array JoinFrame)
@@ -1128,6 +1131,7 @@ def RunCaches.new : IO RunCaches :=
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
            matcherOf := ← IO.mkRef {}, arithTerms := ← IO.mkRef {}, omegaFail := ← IO.mkRef {},
+           omegaProved := ← IO.mkRef {},
            rewrites := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 1 }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
@@ -1369,7 +1373,10 @@ are dropped (`omegaRaw'`).
 A question that failed is not searched again in the run (`RunCaches.omegaFail`): the paths of a walk, and
 its attempts at one step, ask the same questions of the same facts. Not recorded, for they say nothing of
 the question: a failure under a limit (heartbeats, recursion depth), and one with unknowns in the statement,
-the facts or their proofs. -/
+the facts or their proofs.
+
+A question that was proved is not searched again either (`RunCaches.omegaProved`): the paths prove each fact anew,
+so the proof is kept as a function of the facts that it uses, and applied to the proofs at hand. -/
 def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let h0 ← IO.getNumHeartbeats
   let ty' ← instantiateMVars ty
@@ -1377,8 +1384,10 @@ def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let key := (← getTransparency, ty', types)
   let failed := (← caches).omegaFail
   if (← failed.get).contains key then return none
+  if let some (used, cert) := (← (← caches).omegaProved.get).find? key then
+    if ← cachedFits cert then return ← applyCert used cert
   let limited ← IO.mkRef false
-  let r ← omegaRaw' limited facts ty
+  let r ← omegaRaw' limited key facts ty
   -- (nor one with an unknown in a fact's proof: an undeclared one refuses the certificate, not the question)
   if r.isNone && !(← limited.get) && !(← heartbeatsOut) && !ty'.hasMVar && !types.any (·.hasMVar) &&
       !facts.any (·.hasMVar) then
@@ -1388,7 +1397,13 @@ def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   if d > 1000 then trace[fsym.prof] "slow omega {ty} from {← facts.mapM inferType}"
   return r
 where
-  omegaRaw' (limited : IO.Ref Bool) (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
+  /-- The certificate `cert` at the facts that it uses; none where the proof of one names an unknown that is
+  gone. -/
+  applyCert (used : Array Nat) (cert : Expr) : MetaM (Option Expr) := do
+    let args := used.map (facts[·]!)
+    return if ← args.allM unknownsDeclared then some (mkAppN cert args) else none
+  omegaRaw' (limited : IO.Ref Bool) (key : TransparencyMode × Expr × Array Expr) (facts : Array Expr)
+      (ty : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   -- `omega` may exhaust the recursion depth on a false goal with many case splits: a failure
   tryCatchRuntimeEx (do
@@ -1405,30 +1420,30 @@ where
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
             Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
       instantiateMVars m
-    -- The facts that are not locals enter `omega` as locals and their proofs are substituted
-    -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
-    -- `mkLambdaFVars` at each case split and `instantiateMVars`, then walk the certificate only,
-    -- not the facts' proofs, which contain locals and earlier certificates
-    let proveAbs : MetaM Expr := do
-      let idx := (List.range facts.size).toArray.filter fun i => !facts[i]!.isFVar
-      if idx.isEmpty then return ← prove facts
-      let decls ← idx.mapM fun i => do
-        return (Name.mkSimple s!"fact{i}", ← instantiateMVars (← inferType facts[i]!))
+    -- The facts enter `omega` as locals, and the certificate is a function of those that it uses: `omega`'s
+    -- own term operations, `mkLambdaFVars` at each case split and `instantiateMVars`, then walk the certificate
+    -- only, not the facts' proofs, which contain locals and earlier certificates
+    let proveAbs : MetaM (Array Nat × Expr) := do
+      let decls ← facts.mapIdxM fun i f => do
+        return (Name.mkSimple s!"fact{i}", ← instantiateMVars (← inferType f))
       withLocalDeclsDND decls fun hs => do
-        let mut fs := facts
-        for i in idx, h in hs do fs := fs.set! i h
-        return (← prove fs).replaceFVars hs (idx.map (facts[·]!))
+        let pf ← prove hs
+        let names := (collectFVars {} pf).fvarSet
+        let used := (Array.range hs.size).filter fun i => names.contains hs[i]!.fvarId!
+        return (used, ← mkLambdaFVars (used.map (hs[·]!)) pf)
     -- Without unknowns, one depth deeper: `omega`'s goals (the unshared certificate) and
     -- postponed constraints are dropped with the depth; a proof needing one is no proof
     let proveClosed : MetaM (Option Expr) := do
-      let some pf ← withNewMCtxDepth do
+      let some (used, cert) ← withNewMCtxDepth do
           let pf ← proveAbs
           return if (← getPostponed).isEmpty then some pf else none
         | return none
       let mctx ← getMCtx
-      return if (← unknownsDeclared pf) &&
-        (!pf.hasLevelMVar || (collectLevelMVars {} pf).result.all mctx.lDecls.contains)
-        then some pf else none
+      unless (← unknownsDeclared cert) &&
+          (!cert.hasLevelMVar || (collectLevelMVars {} cert).result.all mctx.lDecls.contains) do return none
+      let cert ← internTerms (← caches).omegaTerms cert
+      unless cert.hasMVar do (← caches).omegaProved.modify (·.insert key (used, cert))
+      applyCert used cert
     let isClosed (t : Expr) : MetaM Bool := return !(← instantiateMVars t).hasMVar
     let closed ← isClosed ty <&&> facts.allM fun f => do isClosed (← inferType f)
     -- with unknowns, at the context's depth, where `omega` may assign them
@@ -1477,21 +1492,29 @@ def arithOps : Std.HashMap Name Nat := Std.HashMap.ofList [
   (``Int.ediv, 2), (``Nat.sub, 2), (``Nat.add, 2), (``Nat.mul, 2), (``Nat.div, 2), (``Nat.mod, 2)]
 
 /-- The atoms of an arithmetic proposition or term: its maximal subterms that are not arithmetic
-operations or literals (`omega`'s variables). -/
-partial def arithAtoms (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet Expr :=
+operations or literals (`omega`'s variables). With `powers`, as `omega` reads a power `b ^ (x + 1)` by a
+variable exponent: `b ^ x` is an atom too, and says nothing of `x`. -/
+partial def arithAtoms (e : Expr) (acc : Std.HashSet Expr := {}) (powers := false) : Std.HashSet Expr :=
   let e := e.consumeMData
   match e with
   | .lit _ => acc
-  | .forallE _ d b _ => if b.hasLooseBVars then acc.insert e else arithAtoms b (arithAtoms d acc)
+  | .forallE _ d b _ =>
+    if b.hasLooseBVars then acc.insert e else arithAtoms b (arithAtoms d acc powers) powers
   | _ =>
     match e.getAppFn with
     | .const c _ =>
       if e.isConstOf ``True || e.isConstOf ``False then acc
+      else if powers && e.isAppOfArity ``HPow.hPow 6 && e.appArg!.nat?.isNone then
+        acc.insert (.app e.appFn! (exponent e.appArg!))
       else match arithOps.get? c with
         | some k => (e.getAppArgs.extract (e.getAppNumArgs - k) e.getAppNumArgs).foldl
-            (fun a x => arithAtoms x a) acc
+            (fun a x => arithAtoms x a powers) acc
         | none => acc.insert e
     | _ => acc.insert e
+where
+  /-- `x` of an exponent `x + 1 + 2`. -/
+  exponent (x : Expr) : Expr :=
+    if x.isAppOfArity ``HAdd.hAdd 6 && x.appArg!.nat?.isSome then exponent (x.getArg! 4) else x
 
 /-- `e` with the in-bounds proof of every item read `c[i]'h` replaced by one constant, for a
 comparison of terms only (the result is ill-typed). `omega` compares its atoms up to proof
@@ -1502,6 +1525,10 @@ partial def eraseReadProofs (e : Expr) : Expr :=
         some (.app (mkAppN f.getAppFn (f.getAppArgs.map eraseReadProofs)) (mkConst ``True.intro))
       else none
     | _ => none
+
+/-- The atoms of `t` for a comparison of propositions, up to the in-bounds proofs of item reads. -/
+def comparedAtoms (t : Expr) (powers := false) : Array Expr :=
+  (arithAtoms t (powers := powers)).toArray.map eraseReadProofs
 
 /-- `e` with the index and the in-bounds proof of every item read replaced by constants, `none` without a
 read: the same for all reads `c[i].f` of one collection (for a comparison of terms only). -/
@@ -1518,10 +1545,12 @@ is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without 
 for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
 is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
 to that refutation). With `reads`, two reads of one collection are connected whatever their indices: for
-the congruence of atoms (`atomCongr`), which finds out whether they are one item. -/
-def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) : Array (Expr × Expr) := Id.run do
+the congruence of atoms (`atomCongr`), which finds out whether they are one item. With `powers`, a fact about
+`2 ^ x` alone is not connected to one about `x` (`arithAtoms`). -/
+def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) (powers := false) :
+    Array (Expr × Expr) := Id.run do
   let atoms (t : Expr) : Array Expr :=
-    let as := (arithAtoms t).toArray.map eraseReadProofs
+    let as := comparedAtoms t powers
     if reads then as ++ as.filterMap eraseReadIndices? else as
   let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
   if seen.isEmpty then return facts
@@ -1535,6 +1564,11 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) : 
       used := used.set! i true; changed := true
       seen := fa[i]!.foldl (·.insert ·) seen
   return (facts.zip used).filterMap fun (f, u) => if u then some f else none
+
+/-- The facts about nothing but atoms of `ty` (none for a proposition without atoms). -/
+def ownFacts (facts : Array (Expr × Expr)) (ty : Expr) (powers := false) : Array (Expr × Expr) :=
+  let own : Std.HashSet Expr := .ofArray (comparedAtoms ty powers)
+  if own.isEmpty then #[] else facts.filter fun (_, t) => (comparedAtoms t powers).all own.contains
 
 /-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
 `x < y` and `y < x`, and whether they are integers. -/
@@ -1654,21 +1688,27 @@ def withBudget (n : Nat) (x : MetaM (Option α)) : MetaM (Option α) := do
       if !ex.isMaxHeartbeat || (← heartbeatsOut) then throw ex
       s.restore; return none
 
-/-- `omega` proves `ty` from `facts`: the relevant arithmetic facts (`relevantFacts`), first
+/-- `omega` proves `ty` from `facts`: the relevant arithmetic facts (`relevantFacts`), first those about its
+own atoms alone (`ownFacts`: `omega` eliminates every variable of a consistent problem before it looks at the
+sides of a disequality, so an identity costs a search through all facts, unless it is asked without them), then
 without the facts it would split on (`isCaseFact`: each doubles its search, and most goals do
 not need them, ledger #53), then all unless `cases` is off or the plain facts refute `ty`. A
 probe (`budget`) searches the case facts within `probeCaseBudget`: a failing search is
 exponential in their number, and a probe may ask what no fact decides (two pointers' offsets in
-blocks of unknown addresses, ledger #probe-case-budget). -/
-def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false) :
+blocks of unknown addresses, ledger #probe-case-budget). With `powers`, without the facts that speak of an
+exponent only through its power (`relevantFacts`): for a question about the exponent, which they do not decide. -/
+def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false) (powers := false) :
     MetaM (Option Expr) := do
   let mut arith : Array (Expr × Expr) := #[]
   for f in facts do
     let t ← instantiateMVars (← inferType f)
     if ← isArithProp t then arith := arith.push (f, t)
   let ty ← instantiateMVars ty
-  arith := relevantFacts arith ty
+  arith := relevantFacts arith ty (powers := powers)
   let plain := arith.filter fun (_, t) => !isCaseFact t
+  let own := ownFacts plain ty (powers := powers)
+  if own.size < plain.size && !ty.hasExprMVar then
+    if let some pf ← omegaFactsOn own ty then return some pf
   if plain.size < arith.size then
     if let some pf ← omegaFactsOn plain ty then return some pf
     -- a goal that the plain facts refute (a planner's probe `p.off + 24 ≤ p.off`) follows only
@@ -1700,8 +1740,9 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 `a &&& b` with `b = 2 ^ x - 1` (`a % 2 ^ x`) or, for a word `a` of width `w`,
 `b = 2 ^ w - 2 ^ x` (`a - a % 2 ^ x`), by `omega`; and for a remainder `z % 2 ^ x`: it is below
 `2 ^ x` and at most `z`, `z - z % 2 ^ x` is a multiple, and it is `z` (`z < 2 ^ x`) or `0`
-(`z = 2 ^ x`) where `omega` shows so; for a remainder `z % y` by another divisor that is not a
-literal (`ArithTerms.symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
+(`z = 2 ^ x`) where `omega` shows so; where a fact says that it is `0`, `2 ^ x ≤ z` for a positive `z`, and
+no question whose answer is that the remainder is `0` or a multiple; for a remainder `z % y` by another
+divisor that is not a literal (`ArithTerms.symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
 facts. -/
 def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   let mut terms ← arithTerms tgt
@@ -1750,7 +1791,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       let c := L.log2
       let base := facts ++ out
       let some hx ← probe (mkApp3 (mkConst `fsym.powlit) p (mkNatLit L) (toExpr cases)) base.size
-          (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
+          (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases (powers := true)) | continue
       let hL ← litPow L
       out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
     for (f, ty) in bounds do
@@ -1793,7 +1834,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
           let mut r := none
           -- (the widths of the words in scope: `2 ^ w - 2 ^ x` masks)
           for w in terms.widths do
-            let some hj ← omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit w]) cases | continue
+            let some hj ← omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit w]) cases (powers := true) | continue
             let some h ← omegaFacts base (← mkEq b (← mkAppM ``HSub.hSub #[mkNatLit (2 ^ w), p])) cases | continue
             let some ha ← omegaFacts base (← mkAppM ``LT.lt #[a, mkNatLit (2 ^ w)]) cases | continue
             r := some (← mkAppOptM ``land_high #[a, b, x, mkNatLit w, ha, hj, h])
@@ -1801,25 +1842,31 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
           pure r
       if let some pf := found then out := out.push pf; break
   -- remainders by symbolic powers (also those the masks introduced)
+  let zero? (m : Expr) : Option Expr := bounds.findSome? fun (f, ty) => do
+    let (_, l, r) ← ty.eq?
+    guard (l == m && r.nat? == some 0)
+    return f
   let mut mods := terms.powMods
   for f in out do mods := addNew mods (ArithTerms.of (← inferType f)).powMods
   for m in mods do
     let z := m.appFn!.appArg!
     let M := m.appArg!
+    let isZero := zero? m
     -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`;
     -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`; with the exponents unordered, a
-    -- multiple `z` of `L` keeps `z % 2 ^ x` one
+    -- multiple `z` of `L` keeps `z % 2 ^ x` one (no news of a remainder that a fact says is `0`)
     for L in lits do
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
       if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
-          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
+          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases (powers := true)) then
         out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
         out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
       else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
-          base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
+          base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases (powers := true)) then
         out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
+      else if isZero.isSome then continue
       else if let some hz ← probe (mkApp3 (mkConst `fsym.modlitz) m (mkNatLit L) (toExpr cases))
           base.size (omegaFacts base (← mkEq (← mkAppM ``HMod.hMod #[z, mkNatLit L]) (mkNatLit 0))
             cases) then
@@ -1829,9 +1876,18 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
     out := out.push (← mkAppM ``sub_mod_self_mod #[z, M])
     let base := facts ++ out
+    -- a multiple of `2 ^ x`: at least `2 ^ x` where it is positive, else it may be `0`, below `2 ^ x`
+    if let some h := isZero then
+      let pos ← mkAppM ``LT.lt #[mkNatLit 0, z]
+      if let some hz ← probe (mkApp (mkConst `fsym.modpos0) z) base.size do
+          if let some pf ← omegaFacts #[] pos then return some pf
+          omegaFacts base pos (cases := false) then
+        out := out.push (← mkAppM ``le_of_mod_eq_zero #[h, hz])
+        continue
     let r ← probe (mkApp2 (mkConst `fsym.mod) m (toExpr cases)) base.size do
       if let some h ← omegaFacts base (← mkAppM ``LT.lt #[z, M]) cases then
         return some (← mkAppM ``Nat.mod_eq_of_lt #[h])
+      if isZero.isSome then return none
       if let some h ← omegaFacts base (← mkEq z M) cases then
         return some (← mkAppM ``mod_eq_zero_of_eq #[h])
       return none
@@ -1849,18 +1905,32 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   return out
 
 /-- `t % M = c` from a fact `u % M = c` with `t = u` (by `omega`): `omega` treats a remainder by
-a symbolic `M` as an atom. -/
-def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Option Expr) := do
+a symbolic `M` as an atom. The facts whose `u` has the atoms of `t` come first: that `t` is another term is
+a question that the facts rarely decide, and the search for it is long. With `own`, only those, each from the
+facts about its atoms (`ownFacts`): another spelling of `u`. -/
+def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) (own := false) : MetaM (Option Expr) := do
   let some (_, l, c) := tgt.eq? | return none
   unless l.isAppOfArity ``HMod.hMod 6 && (l.getArg! 0).isConstOf ``Nat do return none
   let M := l.appArg!
   let tt := l.appFn!.appArg!
+  let atoms (e : Expr) : Std.HashSet Expr := .ofArray (comparedAtoms e)
+  let ats := atoms tt
+  let mut same := #[]
+  let mut others := #[]
   for f in facts do
     let ty ← instantiateMVars (← inferType f)
     let some (_, l2, c2) := ty.eq? | continue
     unless l2.isAppOfArity ``HMod.hMod 6 && l2.appArg! == M && c2 == c do continue
     let u := l2.appFn!.appArg!
-    let some e ← omegaFacts facts (← mkEq tt u) cases | continue
+    let as := atoms u
+    if as.size == ats.size && as.all ats.contains then same := same.push (f, l2, u)
+    else others := others.push (f, l2, u)
+  let arith ← if !own || same.isEmpty then pure #[] else facts.filterMapM fun f => do
+    let ty ← instantiateMVars (← inferType f)
+    return if (← isArithProp ty) && !isCaseFact ty then some (f, ty) else none
+  for (f, l2, u) in if own then same else same ++ others do
+    let eq ← mkEq tt u
+    let some e ← if own then omegaFactsOn (ownFacts arith eq) eq else omegaFacts facts eq cases | continue
     let fn ← withLocalDeclD `x (mkConst ``Nat) fun x => do mkLambdaFVars #[x] (← mkAppM ``HMod.hMod #[x, M])
     let e1 ← mkExpectedTypeHint (← mkCongrArg fn e) (← mkEq l l2)
     return some (← mkEqTrans e1 f)
@@ -2424,6 +2494,8 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     unless r.expr.hasExprMVar do
       for f in facts do
         if ← withReducible (isDefEq (← inferType f) r.expr) then close f; return true
+    unless quick do
+      if let some pf ← modCongr facts r.expr cases (own := true) then close pf; return true
     let h0 ← IO.getNumHeartbeats
     let extra ← extraFacts facts r.expr cases
     let all := facts ++ extra
@@ -6707,6 +6779,38 @@ def proveBytes (x y : Expr) : TacticM (Option Expr) := do
 def mkLambdaFVarsBytes (_x : Expr) (r : Array Expr) : MetaM Expr := do
   withLocalDeclD `bs (← inferType r[5]!) fun v => do mkLambdaFVars #[v] (← mkRegion r[0]! r[1]! r[2]! r[3]! r[4]! v)
 
+/-- The offset of the pointer `p` in the arithmetic's normal form: its literal part, and the other terms of the
+sum. -/
+partial def offsetTerms (p : Expr) : MetaM (Int × List Expr) := do
+  let (ctx, procs) ← arithSimpCtx
+  let (r, _) ← fsimp (← mkAppM ``Zig.Ptr.off #[p]) ctx procs
+  return go r.expr (0, [])
+where
+  go (e : Expr) (acc : Int × List Expr) : Int × List Expr :=
+    if e.isAppOfArity ``HAdd.hAdd 6 then go e.appArg! (go (e.getArg! 4) acc)
+    else match e.int? with
+      | some c => (acc.1 + c, acc.2)
+      | none => (acc.1, e :: acc.2)
+
+/-- The atoms of the state in the order in which `carve` tries them for a part that starts at `qp`: the regions
+whose start is a part of `qp`'s offset, the longest first (`p + 24` before `p + 16` for `p + 24 + i`), then the
+others. Only an order: that a region which starts before `qp` ends before it too is a question that fails, after
+a search through every fact. -/
+def carveOrder (ats : Array Expr) (qp : Expr) : MetaM (Array Nat) := do
+  let (lit, terms) ← offsetTerms qp
+  let mut near : Array (Nat × Int × Nat) := #[]
+  let mut others := #[]
+  for i in [0:ats.size] do
+    let some r := regionArgs? ats[i]! | continue
+    let (l, ts) ← offsetTerms r[0]!
+    if (ts.foldl (fun rest? t => rest?.bind fun rest => if rest.contains t then some (rest.erase t) else none)
+        (some terms)).isSome && l ≤ lit then
+      near := near.push (ts.length, l, i)
+    else others := others.push i
+  -- (the state's order between equals)
+  let before := fun (n, l, i) (m, k, j) => m < n || (n == m && (k < l || (l == k && i < j)))
+  return (near.qsort before).map (·.2.2) ++ others
+
 /-- Carve the region atom `q` of the postcondition (bytes possibly unknown; `n?` its size from a
 fact) out of a region of the state: split at its start (with its alignment) and at its end.
 With `whole` (`n?` is a size a rule demands, matching data only) the end is never split off: the
@@ -6716,7 +6820,7 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
     (whole : Bool := false) : TacticM (Option (St × Expr)) := do
   let (qp, qA, qS, qK, qa, qbs) := (q[0]!, q[1]!, q[2]!, q[3]!, q[4]!, q[5]!)
   let some (qb, _) ← blockOf qp | return none
-  for i in [0:st.ats.size] do
+  for i in ← carveOrder st.ats qp do
     if claimed.contains st.ats[i]! then continue
     let some r := regionArgs? st.ats[i]! | continue
     let s0 ← saveState
