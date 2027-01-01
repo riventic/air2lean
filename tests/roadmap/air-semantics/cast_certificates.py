@@ -47,19 +47,22 @@ CHECKED = [
     (('packed-casts', [f'air/{v}/opt_items' for v in MEMORY[:2]], 'opt_items',
       ['boolsToInt', 'gridToInt', 'intToAuto', 'intToF80', 'intToNested', 'intToU12s', 'intToZeros', 'u8sToInt']), {
         'repr-cast-null-as-zero': (
-            'u8sToInt', '(p0 : Vector (Option (BitVec 8)) 2)',
-            '(p0.map (fun o => some (o.getD 0)) : Vector (Option (BitVec 8)) 2)')}),
+            'u8sToInt', 'Zig.reprCast (BitVec 32) (p0 : Vector (Option (BitVec 8)) 2)',
+            'Zig.reprCast (BitVec 32) (p0.map (fun o => some (o.getD 0)) : Vector (Option (BitVec 8)) 2)')}),
     (('packed-casts', [f'air/{v}/error_items' for v in MEMORY[:2]], 'error_items',
       ['errorsToInt', 'intToErrors', 'intToOptErrorUnions', 'intToOptErrors', 'ix', 'voidUnionsToInt']), {
         'repr-cast-error-of-any-set': (
-            'intToErrors', '(some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain))', 'none')}),
+            'intToErrors', '(some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain))); '
+            'Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)',
+            'none); Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)')}),
     (('packed-casts', [f'air/{v}/struct_fields' for v in MEMORY[:2]], 'struct_fields',
       ['errStructsToInt', 'intToNestedStructs', 'ix', 'nestedStructsToInt']), {}),
     (('packed-casts', [f'air/{v}/tuple_items' for v in MEMORY[:2]], 'tuple_items',
       ['intToOptPair', 'mixedToInt', 'optPairsToInt']), {}),
     (('big-endian', [f'air/{v}/err_casts/{t}' for v in MEMORY[:2] for t in ('mips64-linux', 's390x-linux')], 'err_casts',
       ['firstIsHigh', 'highIsFirst', 'highNull', 'unionHigh']), {
-        'repr-cast-error-little-endian': ('firstIsHigh', ' (o := .big)', '')}),
+        'repr-cast-error-little-endian': (
+            'firstIsHigh', ' (o := .big)); Zig.reprCast (BitVec 32) (p0 :', '); Zig.reprCast (BitVec 32) (p0 :')}),
     *((('air-semantics', [f'fixtures/casts/{v}/{t}' for v in versions for t in TARGETS], 'casts', ['toBytes']), {})
       for versions in (MEMORY, ['0.17.1'])),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {

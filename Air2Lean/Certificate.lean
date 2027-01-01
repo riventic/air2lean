@@ -1392,8 +1392,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     unless (Sem.vecTy? f i.ty).isSome do throw s!"inst {i.id}: a shuffle outside the fragment"
     let _ ← vecOf none a
     if let some b := b then let _ ← vecOf none b
-    unless mask.all (· matches .a _ | .b _) do
-      throw s!"inst {i.id}: a shuffle with an undefined or a constant lane"
+    if mask.any (· matches .undef) then throw s!"inst {i.id}: a shuffle with an undefined lane"
+    vals (mask.toList.flatMap Sem.laneVals)
   | .divFloat a b => do floatRes; vals [a, b]
   | .mulAdd a b c => do floatRes; vals [a, b, c]
   | .neg a | .sqrt a | .floatRound _ a => do floatRes; vals [a]
