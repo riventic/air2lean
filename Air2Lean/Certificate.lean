@@ -4429,12 +4429,13 @@ def optEqTys (f : Func) : Array TyId :=
 
 /-- What a step of `f` rewrites its comparisons of optionals by (`Air2Lean/CertOptEq.lean`). -/
 def optEqFacts (f : Func) (air : String) : Array String :=
-  (optEqTys f).flatMap fun t => match f.types[t]?, scalar? f t with
-    | some (.optional c), some sc => #[
-        s!"theorem {air}_unpacked{t} : packedVal? {air} {t} = none := rfl",
-        s!"theorem {air}_optEq{t} (w w' : Value) (hw : Encodes {sc.encF} {sc.decF} w) (hw' : Encodes {sc.encF} {sc.decF} w') :\n    plainEq w w' = pure ({sc.decF} w == {sc.decF} w') :=\n  Cert.plainEq_via (Cert.plain_opt {payloadEqLaw f c}) hw hw'",
-        s!"attribute [local air_sem] Cert.not_beq {air}_unpacked{t} {air}_optEq{t}", ""]
-    | _, _ => #[]
+  (optEqTys f).flatMap fun t => Option.getD (dflt := #[]) do
+    let some (.optional c) := f.types[t]? | none
+    let sc ← scalar? f t
+    some #[
+      s!"theorem {air}_unpacked{t} : packedVal? {air} {t} = none := rfl",
+      s!"theorem {air}_optEq{t} (w w' : Value) (hw : Encodes {sc.encF} {sc.decF} w) (hw' : Encodes {sc.encF} {sc.decF} w') :\n    plainEq w w' = pure ({sc.decF} w == {sc.decF} w') :=\n  Cert.plainEq_via (Cert.plain_opt {payloadEqLaw f c}) hw hw'",
+      s!"attribute [local air_sem] Cert.not_beq {air}_unpacked{t} {air}_optEq{t}", ""]
 
 /-- What a step of `f` rewrites its comparisons of packed structs by (`Air2Lean/CertPackedEq.lean`): `Zig.Packed.eq?`
 where a bit can be undetermined, else the equality of the structure, as `FCtx.packedEq?` chooses. -/
