@@ -41,7 +41,7 @@
  "src": {
   "file": "errstores.zig",
   "module": "errstores",
-  "decl_line": 196
+  "decl_line": 208
  },
  "params": [
   0,

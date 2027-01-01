@@ -356,7 +356,7 @@ example (p : Ptr) (n : BitVec 32) (v : BitVec 64) : True := by
     unless gs.length == 1 && r.residuals.size == 1 &&
         r.residuals[0]!.origin.reason == "invariant_not_established" do
       throwError "the entry was not reported: {line r}"
-    let loopRule (pl : Plan) := pl.rule.head == some "Zig.FTotalTriple.loop_measure" &&
+    let loopRule (pl : Plan) := pl.rule.head == some "Zig.FLogic.loop_measure" &&
       pl.missing.any fun m => (m.atom.text.splitOn "pts ").length > 1
     unless r.residuals[0]!.origin.plans.any loopRule do
       throwError "the loop rule's plan does not name the missed cell: {line r}"

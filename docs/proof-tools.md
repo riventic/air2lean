@@ -201,6 +201,7 @@ Generated loops are proved in the full-state logic with the loop rules of
 * `FTotalTriple.loop_ghost inv post step`: total correctness with a ghost measure `n` carried by
   the invariant `inv s n` (`floopNext`), for loops whose progress no local counts, such as the
   rest of a list.
+* `L.loop_measure`, `L.loop_ghost`: the two rules above for every logic `L : FLogic`, a variable of the proof too.
 * `FTriple.loop inv post step`: partial correctness from the invariant alone (fixpoint
   induction). `FTriple.admissible_fun` is the partial recursion rule for a `partial_fixpoint`
   group in `MemM`.
@@ -314,7 +315,8 @@ counts off such triples:
   is tight.
 - `FTotalTriple.loop_exact`: a loop whose measure drops by exactly one per body run and is zero
   at the exit runs its body `n + 1` times from the measure `n`; the client proves one body run
-  with `fsym`. `CTriple.loop_exact` is its partial form for a loop of a concurrent function,
+  with `fsym`. It is an instance of `FLogic.loop_exact` (every logic of a sequential program; `FTriple.loop_exact` is
+  partial correctness), and `CTriple.loop_exact` is the partial form for a loop of a concurrent function,
   and `CTriple.deadline_loop_exact` the total one (a deadline of `b * (n + 1)` stops for a body of `b`).
 - `FTotalTriple.of_credits_plain`: a proof that pays its steps with credits gives the plain-mode
   statement of the same program.

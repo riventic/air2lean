@@ -31,5 +31,23 @@
   "in": [
    "pop_spec"
   ]
+ },
+ {
+  "name": "queue-gen-pushall-starts-at-one",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/PushInv.lean",
+  "item": "pushAll.loop5",
+  "def": "pushAll",
+  "old": "{ s with n := (0 : BitVec 64) }",
+  "new": "{ s with n := (1 : BitVec 64) }",
+  "none": "the count `n` starts at"
+ },
+ {
+  "name": "queue-gen-pushall-pushes-twice",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/PushInv.lean",
+  "item": "pushAll.loop5",
+  "def": "pushAll.loop5",
+  "old": "          let i23 ← Zig.callM (Ring_push p0 i22)\n",
+  "new": "          let _i23 ← Zig.callM (Ring_push p0 i22)\n          let i23 ← Zig.callM (Ring_push p0 i22)\n",
+  "none": "the walk of `pushAll` with the postcondition of `QueueAdt.PushAllStmt` at the count leaves"
  }
 ]

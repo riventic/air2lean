@@ -1,7 +1,7 @@
 import EventReuse.Timed
 import EventReuse.Client
-import Proofs.Shared.Budget
-import ZigLean.Sep.Fsym.AutoAll
+import EventReuse.PausedInv
+import ZigLean.Sep.Inv.Protocol
 
 /-!
 # A solver that waits on an `Io.Event` between its steps, under a deadline (C04)
@@ -32,21 +32,7 @@ namespace EventReuse.Paused
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Budget EventReuse.Spec
 open Zig.Handoff (timed timed_plain)
 
-/-- The nanoseconds of a timestamp. -/
-abbrev nanos (t : Io_Timestamp) : Int := t.nanoseconds.toInt
-
-/-- The verdict as `Budget.Post`'s outcome. -/
-@[reducible] def outcome : Verdict → Outcome
-  | .solved => .solved
-  | .expired => .expired
-  | .capped => .capped
-
 variable [Ext] {κ σ : Type} (C : Model κ Io_Timestamp) (M : Model σ Bool)
-
-/-- What the solver's thread owns between two rounds: the vtable's slot `now`, the clock in the state `c`
-and the solver in the state `x`. -/
-def owned (io : EventReuse.Io) (f : Ptr) (c : κ) (x : σ) : FAssn :=
-  vtR (io.vtable.add 704) [f] ⋆ C.own c ⋆ M.own x
 
 /-- The clocks of the contract: `awake`, with the range `V`. -/
 def clocks (V : Int → Prop) : IoClocks Io_Clock := ⟨(· = .awake), fun _ => V⟩
@@ -70,16 +56,6 @@ theorem pausedEnv_futex {C : Model κ Io_Timestamp} {F : IoFutexImpl Tgt} {V : I
     {io : EventReuse.Io} [h : Nonempty κ] {m : Mem} (hm : m.Knows (pausedEnv C hFt io)) :
     m.Knows (F.Env slots io) := (hm.mono fun _ h' => h' (Classical.choice h)).left
 
-/-- What a call of the solver returns: a verdict with its meaning, or `error.Canceled` from the wait at
-the end of a round. -/
-inductive Answer (deadline : Int) (c : κ) (x : σ) (cap : Nat) : Except ErrName Verdict → κ → σ → Prop
-  | verdict {v c' x'} : Post (Reach C.Step) C.Step M.Step nanos deadline c x cap (outcome v) c' x' →
-      Answer deadline c x cap (.ok v) c' x'
-  | canceled {n c' x'} : Run (Reach C.Step) C.Step M.Step nanos deadline c x (n + 1) c' x' → n < cap →
-      Answer deadline c x cap (.error "Canceled") c' x'
-
-attribute [fsym] Answer.verdict
-
 variable {C M} {V : Int → Prop} {io : EventReuse.Io} {f : Ptr} {sv : Solver}
   -- the clock and the solver, by contract
   (hv : 0 ≤ io.vtable.off)
@@ -87,13 +63,6 @@ variable {C M} {V : Int → Prop} {io : EventReuse.Io} {f : Ptr} {sv : Solver}
     fun a => extCall (Ext.call2 f a.1 a.2))
   (hV : ∀ c t c', C.Step c t c' → V (nanos t))
   (hstep : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x) fun a => extCall (Ext.call3 sv.step a))
-
-@[fsym] theorem Answer.of_canceled {deadline : Int} {c c₁ c₂ c' : κ} {x x₁ x' : σ} {cap n : Nat}
-    {t : Io_Timestamp} {a : Bool} (h : Run (Reach C.Step) C.Step M.Step nanos deadline c x n c₁ x₁)
-    (hn : n < cap) (hr : C.Step c₁ t c₂) (hd : nanos t < deadline) (hs : M.Step x₁ a x')
-    (ha : ¬a = true) (hw : Reach C.Step c₂ c') :
-    Answer C M deadline c x cap (.error "Canceled") c' x' :=
-  .canceled (.succ h hr hs ha hd hw rfl) hn
 
 include hv hnow in
 /-- A read of the clock. -/
@@ -143,6 +112,16 @@ theorem wp_part {α β : Type} {y : ConcM Tgt α} {A : FAssn} {φ : α → β �
   obtain ⟨b, hq⟩ := sep_ex.1 hq
   obtain ⟨hφ, hq⟩ := sep_lift.1 (sep_assoc hq)
   exact ⟨hd, hc₁, b, r₁, hφ, hq, by rwa [L.setPart_setPart] at hi₁⟩
+
+omit [Ext] in
+include hE hcost in
+/-- A tick on the thread's part. -/
+theorem tick_wp {A : FAssn} (hgo : L.ph g = .out) {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res}
+    (hr : timed A r) (hc : m.current = t) (hi : P.inv (upd G t (L.setPart g r)) m) :
+    P.WP t (ConcM.liftMem Zig.tick) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      P.inv (upd G' t (L.setPart g r)) m') G m d :=
+  WP.depth (hE.wp_tick_unmetered hi hc (by rw [L.ph_setPart, hgo]; decide)
+    (by rw [L.part_setPart]; exact (timed_plain hr).unmetered) fun _ hc hi => ⟨hc, hi⟩)
 
 omit [Ext] in
 include hV hE hcost in
@@ -212,44 +191,7 @@ theorem pause_wp {G : ThreadId → γ} {m : Mem} {d : Nat} {c : κ} {x : σ} {r 
 
 include hstep
 
-/-- Between two rounds: a run of `s.i` rounds from the states `c` and `x`, and the thread at `g`. Written
-by hand (engine ledger, `p09-budget-loops`): the loop is in no family of `air2lean-invgen`. -/
-def LoopInv (C : Model κ Io_Timestamp) (M : Model σ Bool) (io : EventReuse.Io) (f : Ptr)
-    (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (dl : Io_Timestamp) (cap : BitVec 32)
-    (c : κ) (x : σ) (D : Nat) (s : solvePausedLocals) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d ≤ D ∧ m.current = t ∧ s.i.toNat ≤ cap.toNat ∧ ∃ c' x' r,
-    Run (Reach C.Step) C.Step M.Step nanos (nanos dl) c x s.i.toNat c' x' ∧
-    timed (owned C M io f c' x') r ∧ P.inv (upd G t (L.setPart g r)) m
-
-/-- The loop's end: what the solver returns, and at the cap `capped`. -/
-def LoopPost (C : Model κ Io_Timestamp) (M : Model σ Bool) (io : EventReuse.Io) (f : Ptr)
-    (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (dl : Io_Timestamp) (cap : BitVec 32)
-    (c : κ) (x : σ) (D : Nat) (e : solvePausedExit × solvePausedLocals) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  ∃ a, (e.1 = .ret a ∨ e.1 = .br7 ∧ a = .ok .capped) ∧ d ≤ D ∧ m.current = t ∧ ∃ c' x' r,
-    Answer C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r ∧
-      P.inv (upd G t (L.setPart g r)) m
-
 set_option maxHeartbeats 8000000 in
-/-- One round. -/
-theorem round_wp {cap : BitVec 32} {c : κ} {x : σ} {D : Nat} (s : solvePausedLocals)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (h : LoopInv C M io f P L t g dl cap c x D s G m d) :
-    P.WP t ((solvePaused.loop8 io sv E.W.ptr dl cap).run s) (fun e G' m' d' =>
-      if solvePaused.again8 e.1 then
-        LoopInv C M io f P L t g dl cap c x D e.2 G' m' d' ∧ (d' < d ∨ d' = d ∧ 0 < 0)
-      else LoopPost C M io f P L t g dl cap c x D e G' m' d') G m d := by
-  obtain ⟨hD, hc, hs, c₁, x₁, r₁, hrun, hr, hi⟩ := h
-  -- the loop's tick
-  rw [solvePaused.loop8, StateT.run_bind]
-  refine WP.bind ?_
-  show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
-  refine WP.bind (WP.mono (fun _ G₀ m₀ d₀ ⟨hd₀, hc, hi⟩ => WP.pure' ?_)
-    (WP.depth (Q := fun _ G₀ m₀ _ => m₀.current = t ∧ P.inv (upd G₀ t (L.setPart g r₁)) m₀)
-    (hE.wp_tick_unmetered hi hc (by rw [L.ph_setPart, hgo]; decide)
-      (by rw [L.part_setPart]; exact (timed_plain hr).unmetered) fun m₀ hc hi => ⟨hc, hi⟩)))
-  fsym [wp_part hE hcost (now_ct hv hnow _ _) hgo, wp_part hE hcost (step_ct hstep _ _) hgo,
-    withClock_eq, pause_wp hv hnow hV hFt hE hcost hgx hgo hwx henv hone hrdy hdl]
-
 /-- **`solvePaused`**, in every client (module doc). -/
 theorem solvePaused_wp {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Nat} {c : κ} {x : σ} {r : Res}
     (hr : timed (owned C M io f c x) r) (hc : m.current = t)
@@ -258,9 +200,14 @@ theorem solvePaused_wp {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Na
       ∃ c' x' r', Answer C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r' ∧
         P.inv (upd G' t (L.setPart g r')) m') G m d := by
   unfold solvePaused
-  fsym [WP.loop _ _ (LoopInv C M io f P L t g dl cap c x d) (fun _ => 0)
-    (LoopPost C M io f P L t g dl cap c x d)
-    (round_wp hv hnow hV hstep hFt hE hcost hgx hgo hwx henv hone hrdy hdl)]
+  fsym [WP.loop_within _ _ (solvePaused.loop8.inv io dl cap C M P L t g f c x), tick_wp hE hcost hgo,
+    solvePaused.loop8, solvePaused.loop8.inv,
+    wp_part hE hcost (now_ct hv hnow _ _) hgo, wp_part hE hcost (step_ct hstep _ _) hgo,
+    withClock_eq, pause_wp hv hnow hV hFt hE hcost hgx hgo hwx henv hone hrdy hdl]
+
+/-- The statement from which the loop's invariant is generated (`PausedSpec.lean`) is this one. -/
+theorem solvePaused_stmt {cap : BitVec 32} {c : κ} {x : σ} : SolvePausedStmt C M P L E t g io f sv dl cap c x :=
+  fun _ _ _ _ hr hc hi => solvePaused_wp hv hnow hV hstep hFt hE hcost hgx hgo hwx henv hone hrdy hdl hr hc hi
 
 omit hdl in
 set_option maxHeartbeats 8000000 in

@@ -36,6 +36,9 @@ that is its body. A translated function's own loops are read the same way.
 The family names no protocol, sync object or function. The generator does not walk the step: the steps' premises
 (which mutex, which environment) are the proof's arguments. The proof of the function walks the loop with the
 invariant, so a wrong one fails there; the record says so (`unwalked`).
+
+This module reads the code and the steps. A step whose outcomes leave the thread at different places, and the family itself
+(`protocolFamily`), are in `Air2Lean/InvGenFollow.lean`.
 -/
 
 open Lean Meta
@@ -60,6 +63,7 @@ structure After where
   vars : Array Expr
   /-- The conjuncts on these variables that name neither the call's value nor the state. -/
   facts : Array Expr
+  deriving Inhabited
 
 /-- The place of the thread `t` in the assertion `P.inv (upd G t place) m`: `P`, `t`, the place, `m`. -/
 def placeOf? (e : Expr) : Option (Expr × Expr × Expr × Expr) := do
@@ -151,12 +155,13 @@ def rewrite? (code : Code) (e : Expr) : MetaM (Option Expr) := do
     s.restore
   return none
 
-/-- `e` with the definition of the code's own module at its head unfolded. -/
+/-- `e` with the definition of the code's own module at its head unfolded. The function of a `match` stays: the ways go
+through its arms. -/
 def unfold? (code : Code) (e : Expr) : MetaM (Option Expr) := do
   let some c := e.getAppFn.constName? | return none
   let env ← getEnv
   let some i := env.getModuleIdxFor? c | return none
-  if env.header.moduleNames[i.toNat]! != code.module || env.isProjectionFn c then return none
+  if env.header.moduleNames[i.toNat]! != code.module || env.isProjectionFn c || isMatcherCore env c then return none
   let some (.defnInfo d) := env.find? c | return none
   return some ((d.value.instantiateLevelParams d.levelParams e.getAppFn.constLevels!).beta e.getAppArgs)
 
@@ -210,6 +215,15 @@ def rivals (code : Code) (x : Expr) : MetaM (Array Expr) := do
     if y == x then return false
     withoutModifyingState <| withReducible <| isDefEq (← inferType y) ty
 
+/-- The variables `xs` of a step that stand for a code of this structure are this code: the step is about an operation of its
+own. -/
+def aboutCode (code : Code) (xs : Array Expr) : MetaM Unit := do
+  if code.struct.isAnonymous then return
+  for x in xs do
+    if (← instantiateMVars (← inferType x)).getAppFn.isConstOf code.struct then
+      let ctor := getStructureCtor (← getEnv) code.struct
+      discard <| isDefEq x (mkAppN (← mkConstWithFreshMVarLevels ctor.name) (code.params ++ code.fields))
+
 /-- The step among `rules` that is about the command `c`: of the same operation, or of an implementation's operation
 that `c` is. Two of them that are is an error. The command can also run an **operation that is a part of the code** (a
 parameter of its structure, as the wait of a receiver): then the step is one for every operation that meets an
@@ -222,9 +236,10 @@ def stepFor? (code : Code) (rules : Array Name) (c : Expr) : MetaM (Option Name)
   let mut found := #[]
   for r in rules do
     let ok ← withoutModifyingState do
-      let (_, _, concl) ← forallMetaTelescope (← statementOf r)
+      let (xs, _, concl) ← forallMetaTelescope (← statementOf r)
       let some (cmd, _) := stepOf? concl | return false
-      let mut e := command cmd
+      aboutCode code xs
+      let mut e := command (← instantiateMVars cmd)
       let sameArgs (e : Expr) : MetaM Bool := do
         -- (the arguments in turn: two different stores are not unfolded)
         let (as, bs) := (e.getAppArgs, (← openValues code c).getAppArgs)
@@ -263,6 +278,28 @@ def withValue (rule : Name) (k : Option Expr → MetaM Unit) : MetaM Unit := do
       let some v := v? | k none
       k (if (← constructorApp? v).isSome then some v else none)
 
+/-- The thread's place before a step, from its premise on the state (`P.inv (upd G t place) m`, `xs`: the theorem's
+variables); without one, from its premise on an earlier memory (`After.now`). -/
+def placeBefore? (xs : Array Expr) (m : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
+  let all := (← xs.mapM inferType).filterMap placeOf?
+  let found := all.find? (fun (_, _, _, m₁) => m₁ == m) <|> all.find? (fun (_, _, _, m₁) => xs.contains m₁)
+  return found.map fun (proto, thread, place, _) => (proto, thread, place)
+
+/-- Where a thread is after some steps, as their outcomes tell it. -/
+structure Trail where
+  /-- The place after the last step. -/
+  at? : Option After := none
+  /-- The variables that the outcomes quantify, and the ones that stand for a value of the iteration which a step
+  takes, each with the term of the code that it is. -/
+  vars : Array (Expr × Expr) := #[]
+  /-- What the outcomes say of these variables. -/
+  facts : Array Expr := #[]
+  /-- What the last outcome says of the memory `mem?` after it, as long as no command follows it. -/
+  mem? : Option Expr := none
+  memFacts : Array Expr := #[]
+  /-- Why the place is not known. -/
+  lost? : Option String := none
+
 /-- A way through a program: the steps that it makes, its value and the locals after it, or the loop that it reaches. -/
 structure Way where
   steps : Array Name := #[]
@@ -277,13 +314,139 @@ structure Way where
   sums : Array (Expr × Expr) := #[]
   /-- The tests that hold on the way. -/
   tests : Array Expr := #[]
+  /-- Where the thread is after the steps so far (`Reading.follow`). -/
+  trail : Trail := {}
 
 /-- What a program is read for. -/
 structure Reading where
   code : Code
   rules : Array Name
+  /-- The parameters of the loop's body, which no iteration changes. -/
+  fixed : Array Expr := #[]
+  /-- Read each outcome of a step as a way of its own, and follow the thread's place through them
+  (`Air2Lean/InvGenFollow.lean`). -/
+  follow : Bool := false
+  /-- The equations between places by which two steps' places are compared. -/
+  same : Array Name := #[]
+  /-- The program's spawn targets. -/
+  Tgt? : Option Expr := none
   /-- The head of the body of the loop that is looked for: the ways go past the other loops. -/
   target? : Option Expr := none
+
+/-- `e` with the values that the code's equations give to its locals after an update. -/
+def valued (code : Code) (e : Expr) : MetaM Expr := do
+  Meta.transform (← instantiateMVars e) (post := fun e => do
+    let e' ← localAt code e
+    return if e' == e then .continue else .visit e')
+
+/-- Whether the test `p` holds, if the values that are known decide it. -/
+def decided? (code : Code) (p : Expr) : MetaM (Option Bool) := do
+  try
+    let v ← whnf (← mkDecide (← valued code p))
+    return if v.isConstOf ``Bool.true then some true else if v.isConstOf ``Bool.false then some false else none
+  catch _ => return none
+
+/-- The value of a command that only computes, if it is known: the payload of an optional. -/
+def payload? (c : Expr) : MetaM (Option Expr) := do
+  let c := if c.isAppOf `Zig.callRC then c.appArg! else c
+  unless c.isAppOfArity `Zig.optPayload 2 do return none
+  let v ← whnf (← instantiateMVars c.appArg!)
+  return if v.isAppOfArity ``Option.some 2 then some v.appArg! else none
+
+/-- The cases of the hypothesis `e` of an outcome: its conjuncts, with its existentials as local variables. -/
+partial def caseSplit (e : Expr) (facts vars : Array Expr) (k : Array Expr → Array Expr → MetaM Unit) : MetaM Unit := do
+  let e := e.consumeMData.headBeta
+  if e.isAppOfArity ``And 2 then
+    caseSplit (e.getArg! 0) facts vars fun fs vs => caseSplit (e.getArg! 1) fs vs k
+  else if e.isAppOfArity ``Or 2 then
+    caseSplit (e.getArg! 0) facts vars k
+    caseSplit (e.getArg! 1) facts vars k
+  else if e.isAppOfArity ``Exists 2 then
+    let f := e.getArg! 1
+    let n := match f with | .lam n .. => n.eraseMacroScopes | _ => `x
+    withLocalDeclD n (e.getArg! 0) fun x => caseSplit (f.beta #[x]) facts (vars.push x) k
+  else k (facts.push e) vars
+
+/-- The outcomes that a step's premise `ty` in **continuation form** gives: `∀ …, facts → Q v G' m' d`, for the step's own
+post `Q`. `k` gets each outcome's `v`, `G'`, `m'`, `d` with its facts and variables. -/
+partial def outcomesOf (Q ty : Expr) (facts vars : Array Expr)
+    (k : Array Expr → Array Expr → Array Expr → MetaM Unit) : MetaM Unit := do
+  let ty := (← instantiateMVars ty).consumeMData.headBeta
+  if ty.isAppOfArity ``And 2 then
+    outcomesOf Q (ty.getArg! 0) facts vars k
+    outcomesOf Q (ty.getArg! 1) facts vars k
+  else if let .forallE n d b _ := ty then
+    if ← isProp d then
+      caseSplit d facts vars fun facts vars => do
+        withLocalDeclD `h d fun h => outcomesOf Q (b.instantiate1 h) facts vars k
+    else withLocalDeclD n.eraseMacroScopes d fun x => outcomesOf Q (b.instantiate1 x) facts (vars.push x) k
+  else if ty.getAppFn == Q then k ty.getAppArgs facts vars
+
+/-- The premise `ty` of a step is in continuation form: it leads to the step's own post `Q`. -/
+partial def leadsTo (Q ty : Expr) : Bool :=
+  let ty := ty.consumeMData.headBeta
+  if ty.isAppOfArity ``And 2 then leadsTo Q (ty.getArg! 0) || leadsTo Q (ty.getArg! 1)
+  else match ty with
+    | .forallE _ _ b _ => leadsTo Q b
+    | _ => ty.getAppFn == Q
+
+/-- The facts of an outcome without the equations `x = v` of its variables, which are put into the facts and into `value`. -/
+def solved (facts vars : Array Expr) (value : Expr) : Array Expr × Array Expr × Expr := Id.run do
+  let mut (facts, vars, value) := (facts, vars, value)
+  for _ in [0:facts.size] do
+    let sol := facts.findSome? fun f => do
+      guard (f.isAppOfArity ``Eq 3)
+      let (a, b) := (f.getArg! 1, f.getArg! 2)
+      let is (x v : Expr) := x.isFVar && vars.contains x && !v.containsFVar x.fvarId!
+      if is a b then some (f, a, b) else if is b a then some (f, b, a) else none
+    let some (f, x, v) := sol | break
+    facts := (facts.filter (· != f)).map (·.replaceFVar x v)
+    vars := vars.filter (· != x)
+    value := value.replaceFVar x v
+  return (facts, vars, value)
+
+/-- The variables of the term `e`, open or not, with their names. -/
+def namesIn (e : Expr) : MetaM (Array (Name × Expr)) := do
+  let e ← instantiateMVars e
+  let ms := (← getMVars e).map mkMVar
+  let xs := (collectFVars {} e).fvarIds.map mkFVar
+  (ms ++ xs).mapM fun x => do
+    let n ← if x.isMVar then pure (← x.mvarId!.getDecl).userName else x.fvarId!.getUserName
+    return (n.eraseMacroScopes, x)
+
+/-- The open variables of `new` that have the name and the type of a variable of `old` are this one: the steps of a protocol
+name its parts alike, and a step says of some of them in its other premises only. -/
+def sameNames (old new : Expr) : MetaM Unit := do
+  let olds ← namesIn old
+  for (n, x) in ← namesIn new do
+    if x.isMVar && !(← x.mvarId!.isAssigned) then
+      if let some (_, y) := olds.find? fun (n', y) => n' == n && y != x then
+        if ← isDefEq (← inferType x) (← inferType y) then discard <| isDefEq x y
+
+/-- The place `e` by the equations `same` between places, read from left to right. -/
+def normalPlace (same : Array Name) (e : Expr) : MetaM Expr := do
+  let mut e ← instantiateMVars e
+  for _ in [0:16] do
+    let next? ← same.findSomeM? fun r => withNewMCtxDepth do
+      let (ms, _, c) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels r))
+      unless (c.getArg! 1).getAppFn == e.getAppFn && (← isDefEq (c.getArg! 1) e) do return none
+      let e' ← instantiateMVars (c.getArg! 2)
+      return if e' == e || ms.any fun m => (e'.find? (· == m)).isSome then none else some e'
+    let some e' := next? | break
+    e := e'
+  return e
+
+/-- The places `a` and `b` are the same one, up to the equations `same`. -/
+def samePlace (same : Array Name) (a b : Expr) : MetaM Bool := approxDefEq do
+  if ← isDefEq a b then return true
+  same.anyM fun r => do
+    let s ← saveState
+    let try' (a b : Expr) : MetaM Bool := do
+      let (_, _, c) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels r))
+      if (← isDefEq (c.getArg! 1) a) && (← isDefEq (c.getArg! 2) b) then return true
+      s.restore
+      return false
+    return (← try' a b) || (← try' b a)
 
 /-- The largest number of ways that are read. -/
 def maxWays : Nat := 256
@@ -316,6 +479,8 @@ partial def ways (r : Reading) (e : Expr) (w : Way) (k : Way → MetaM Unit) : M
     k { w with state? := w.state?.map fun s => (args.back!.beta #[s]) }
   else if [``MonadState.set, ``MonadStateOf.set].any e.isAppOf then k { w with state? := args.back? }
   else if e.isAppOfArity ``ite 5 then
+    if r.follow then
+      if let some b ← decided? r.code args[1]! then return ← ways r args[if b then 3 else 4]! w k
     ways r args[3]! { w with tests := w.tests.push args[1]! } k
     ways r args[4]! w k
   else if e.isAppOfArity ``Functor.map 6 then
@@ -336,17 +501,89 @@ partial def ways (r : Reading) (e : Expr) (w : Way) (k : Way → MetaM Unit) : M
   else if let some e' ← unfold? r.code e then ways r e' w k
   else
     let c := command e
+    if r.follow then
+      if let some v ← payload? c then return ← k { w with value? := some v }
     match ← stepFor? r.code r.rules c with
-    | none => k { w with command? := some c }
-    | some rule => withValue rule fun v? => k { w with steps := w.steps.push rule, value? := v? }
+    | none =>
+      -- (a command that only computes leaves the memory)
+      let pure? := (← whnfR (← inferType c)).isAppOf ``ExceptT || (← inferType c).isAppOf `Zig.Result
+      let trail := if pure? then w.trail else { w.trail with mem? := none, memFacts := #[] }
+      k { w with command? := some c, trail }
+    | some rule => if r.follow then follow rule c w else withValue rule fun v? => k { w with steps := w.steps.push rule, value? := v? }
 where
+  /-- The ways after the step `rule`, which the command `c` makes: one for each of its outcomes. -/
+  follow (rule : Name) (c : Expr) (w : Way) : MetaM Unit := withoutModifyingState do
+    let w := { w with steps := w.steps.push rule }
+    let lose (why : String) := k { w with trail := { w.trail with lost? := w.trail.lost? <|> some why } }
+    let (xs, _, concl) ← forallMetaTelescope (← statementOf rule)
+    let some (cmd, Q) := stepOf? concl | throwError "not a step `{rule}`"
+    aboutCode r.code xs
+    let some (proto, thread, before) ← placeBefore? (← xs.mapM fun x => instantiateMVars x) (concl.getArg! 8)
+      | return ← lose s!"no premise of the step `{rule}` says where the thread is before it"
+    if let some Tgt := r.Tgt? then
+      discard <| isDefEq ((← whnfR (← inferType proto)).getArg! 0) Tgt
+    if let some now := w.trail.at? then
+      unless (← isDefEq proto now.proto) && (← isDefEq thread now.thread) && (← samePlace r.same before now.place) do
+        return ← lose s!"the step `{rule}` is from the place `{← ppExpr (← instantiateMVars before)}`, and the thread is \
+          at `{← ppExpr (← instantiateMVars now.place)}`"
+    -- the values of the iteration that the step takes: a variable for each one
+    let own := (command cmd).getAppArgs.zip c.getAppArgs
+    let own ← own.filterMapM fun (a, v) => do
+      let a ← instantiateMVars a
+      -- (one that the code fixes, as the order of an atomic operation)
+      if a.isMVar && !(← instantiateMVars v).hasFVar then discard <| isDefEq a v
+      let value := (collectFVars {} v).fvarIds.any fun x => !r.code.has x && !r.fixed.any (·.fvarId! == x)
+      unless a.isMVar && value && !(← isProp (← inferType v)) && !(← inferType a).hasExprMVar do return none
+      return some (a, v)
+    let own := own.foldl (init := #[]) fun out (a, v) => if out.any (·.1 == a) then out else out.push (a, v)
+    let decls : Array (Name × (Array Expr → MetaM Expr)) ← own.mapM fun (a, _) => do
+      let ty ← instantiateMVars (← inferType a)
+      return ((← a.mvarId!.getDecl).userName.eraseMacroScopes, fun _ => pure ty)
+    withLocalDeclsD decls fun ys => do
+      for (a, _) in own, y in ys do a.mvarId!.assign y
+      let vars := w.trail.vars ++ ys.zip (own.map (·.2))
+      let n := concl.getArg! 9
+      -- an outcome: its value, the state after it, its facts and variables
+      let outcome (out facts vs : Array Expr) : MetaM Unit := withoutModifyingState do
+        let v := out[0]!
+        let v := if cmd.isAppOf ``StateT.run && v.isAppOfArity ``Prod.mk 4 then v.getArg! 2 else v
+        let (facts, vs, v) := solved (← facts.mapM fun f => instantiateMVars f) vs v
+        let v := if cmd.isAppOf ``StateT.run && v.isAppOfArity ``Prod.mk 4 then v.getArg! 2 else v
+        let value? := if cmd.isAppOf ``StateT.run && (← whnfR (← inferType v)).isAppOf ``Prod then none else some v
+        let (G', m', d') := (out[1]!, out[2]!, out[3]!)
+        let all := facts.filterMap placeOf?
+        let after := all.filter fun (_, _, _, m) => m == m'
+        let places := if after.isEmpty then all.filter fun (_, _, _, m) => vs.contains m else after
+        let #[(proto, thread, place, _)] := places
+          | let why := s!"an outcome of the step `{rule}` gives {places.size} places of the thread, not one"
+            return ← k { w with value?, trail := { w.trail with lost? := w.trail.lost? <|> some why } }
+        if let some now := w.trail.at? then sameNames now.place place
+        let place ← normalPlace r.same place
+        let vs := vs.filter fun v => v != d' && v != G' && v != m'
+        let has (e : Expr) (x : Expr) : Bool := (e.find? (· == x)).isSome
+        let facts := facts.filter fun f => (placeOf? f).isNone && !has f G' && !has f d' && !has f n &&
+          !((f.isAppOfArity ``Eq 3) && has (f.getArg! 1) m' && (f.getArg! 1).isAppOf `Zig.Mem.current)
+        let (ofMem, facts) := facts.partition (has · m')
+        let facts := facts.filter fun f => vs.any (has f)
+        let at? := some { proto, thread, place, now := !after.isEmpty, vars := #[], facts := #[] }
+        k { w with value?, trail := { w.trail with
+          at?, vars := vars ++ vs.map fun v => (v, v), facts := w.trail.facts ++ facts, mem? := some m', memFacts := ofMem } }
+      let Q ← instantiateMVars Q
+      if Q.isMVar then
+        for x in xs do
+          let ty ← instantiateMVars (← inferType x)
+          if leadsTo Q ty then outcomesOf Q ty #[] #[] outcome
+      else
+        lambdaTelescope Q fun zs body => do
+          unless zs.size == 4 do throwError "a step `{rule}` whose post is not a function of the value and the state"
+          caseSplit body #[] #[zs[0]!] fun facts vs => outcome zs facts vs
   /-- The ways past another loop: with the value of each of its exits, and with any locals. The place of the thread after
   it is not read (`steps`). -/
   past (body again : Expr) (w : Way) : MetaM Unit := do
     let fresh (k : Option Expr → MetaM Unit) : MetaM Unit := do
       let some s := w.state? | k none
       withLocalDeclD `s (← inferType s) fun s => k (some s)
-    let go (v? : Option Expr) := fresh fun s? => k { w with steps := #[], state? := s?, value? := v? }
+    let go (v? : Option Expr) := fresh fun s? => k { w with steps := #[], state? := s?, value? := v?, trail := {} }
     fresh fun s? => ways { r with target? := none } body { state? := s? } fun w' => do
       if w'.loop then return ← go none
       match ← w'.value?.bindM (repeats? r.code again) with
@@ -393,13 +630,6 @@ structure Entry where
 def startsAt (code : Code) (s : Expr) (counters : Array Counter) (last : Expr) : MetaM (Array (Expr × Nat)) :=
   counters.filterMapM fun c => do
     return (← getBitVecValue? (← localAt code (c.value.replaceFVar s last))).map fun n => (c.value, n.2.toNat)
-
-/-- The thread's place before a step, from its premise on the state (`P.inv (upd G t place) m`, `xs`: the theorem's
-variables); without one, from its premise on an earlier memory (`After.now`). -/
-def placeBefore? (xs : Array Expr) (m : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
-  let all := (← xs.mapM inferType).filterMap placeOf?
-  let found := all.find? (fun (_, _, _, m₁) => m₁ == m) <|> all.find? (fun (_, _, _, m₁) => xs.contains m₁)
-  return found.map fun (proto, thread, place, _) => (proto, thread, place)
 
 /-- The place `place`, whose variables `vars` are open, has the instance `other` (both in their own steps'
 variables; `ours`: the ones of `other`'s step, open too). -/
@@ -448,6 +678,13 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
   return if d.binderInfo.isInstImplicit then s!"[{ty}] "
     else if ty == "Type" then s!"\{{d.userName} : {ty}} " else s!"({d.userName} : {ty}) "
 
+/-- The fact `e` as an operand of a conjunction, by `text`. (A quantifier, a function or a weaker connective would take what
+follows it.) -/
+def conjunct (text : Expr → MetaM String) (e : Expr) : MetaM String := do
+  let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf && !e.appArg!.isLambda
+  let e ← text e
+  return if bare then e else s!"({e})"
+
 /-- `k` where the variables `xs` have no names, so that they do not shadow the ones that a text has. -/
 def nameless {α : Type} (xs : Array Expr) (k : MetaM α) : MetaM α := do
   withLCtx (xs.foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)) (← getLocalInstances) k
@@ -477,12 +714,7 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
   let cur ← text after.thread
   let vars ← after.vars.mapM fun v => do
     return s!"∃ {(← v.fvarId!.getDecl).userName} : {← text (← inferType v)},"
-  -- (a quantifier or a weaker connective would take what follows it)
-  let conj (e : Expr) : MetaM String := do
-    let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
-    let e ← text e
-    return if bare then s!"{e} ∧" else s!"({e}) ∧"
-  let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
+  let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM fun e => return (← conjunct text e) ++ " ∧")
   let locals ← match locals? with
     | some s => do
       let mut bs := ""
@@ -613,46 +845,6 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   for m in msgs.toList do
     if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
 
-/-- The loop with the body `body` and the exit test `again`, which the program `runner` reaches. -/
-def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (rules : Array Name) :
-    MetaM LoopOut := do
-  let out ← withReducible <| forallTelescopeReducing (← inferType body) fun bs ty => withDefault do
-    unless ty.isAppOfArity `Zig.CM 3 do throwError "a loop whose body is not a program over the locals: `{ty}`"
-    withLocalDeclD `s (ty.getArg! 1) fun s => do
-      -- the paths that go round again
-      let rounds ← IO.mkRef (#[] : Array Round)
-      let count ← IO.mkRef 0
-      ways { code, rules } (body.beta bs) { state? := some s } fun w => do
-        count.modify (· + 1)
-        if (← count.get) > maxWays then throwError "a loop with more than {maxWays} ways through its body"
-        if w.loop then throwError "a loop in the loop's body"
-        let some again? ← w.value?.bindM (repeats? code again)
-          | throwError "a path through the body whose exit is not read: nothing says whether it goes round again"
-        unless again? do return
-        if w.steps.isEmpty then
-          throwError "a path that goes round again makes none of the given steps: nothing says where the thread is \
-            after it"
-        let round : Round := { steps := w.steps, counters := ← countersOn code s w }
-        unless (← rounds.get).contains round do rounds.modify (·.push round)
-      -- the ways to the loop
-      let entries ← IO.mkRef (#[] : Array Entry)
-      count.set 0
-      let counters := (← rounds.get).flatMap (·.counters)
-      ways { code, rules, target? := body.getAppFn } runner {} fun w => do
-        count.modify (· + 1)
-        if (← count.get) > maxWays then throwError "a loop that more than {maxWays} ways lead to"
-        unless w.loop do return
-        let starts ← (w.state?.map (startsAt code s counters)).getD (pure #[])
-        let entry : Entry := { step? := w.steps.back?, starts }
-        unless (← entries.get).contains entry do entries.modify (·.push entry)
-      if (← entries.get).isEmpty then throwError "no way to the loop is read"
-      define ns name code s (ty.getArg! 0) (← rounds.get) (← entries.get)
-  elaborate ns out
-  return {
-    family := "protocol", text := out, pruned := #[], imports := #[]
-    credits := Json.mkObj [("none", "a concurrent loop: its run in a protocol counts the stops left, not credits")]
-    unwalked? := some "the step is the module's proof: the premises of the protocol's steps are its arguments" }
-
 /-- The rules that are steps of a protocol. -/
 def steps (rules : Array Name) : MetaM (Array Name) :=
   rules.filterM fun r => do
@@ -678,10 +870,11 @@ def forLoops (module S : Name) (k : Code → (body again runner : Expr) → Meta
   withStructure module S fun code => do
     for eq in code.eqs do
       forallTelescope eq fun _ c => do
-        let mut rhs := c.getArg! 2
-        for _ in [0:8] do
-          let some e ← unfold? code rhs | break
-          rhs := e
+        let rhs ← Core.transform (c.getArg! 2) fun e => do
+          if !e.isApp then return .continue
+          return match ← (unfold? code e).run' with
+            | some e => .visit e
+            | none => .continue
         let found ← IO.mkRef (#[] : Array (Expr × Expr))
         rhs.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l => do
           let (b, a) := ((l.getArg! 5).getAppFn, l.getArg! 6)
@@ -702,26 +895,5 @@ def structureLoops (module : Name) : MetaM (Array (Name × Name × Name)) := do
   out.get
 
 end Protocol
-
-/-- The loops over a protocol's shared state (`Air2Lean/InvGenProtocol.lean`): a loop of a code structure or of a
-translated function, with the protocol's steps among the given contracts. -/
-def protocolFamily : Family := fun ns body again contracts => do
-  let rules ← Protocol.steps (contracts.map (·.2))
-  if rules.isEmpty then return none
-  let name := relName ns body
-  let env ← getEnv
-  let S := body.getPrefix
-  let some idx := env.getModuleIdxFor? S | return none
-  let module := env.header.moduleNames[idx.toNat]!
-  unless isStructure env S do
-    -- a translated function, which runs its own loops
-    let some (.defnInfo d) := env.find? S | return none
-    return some (← lambdaTelescope d.value fun _ runner =>
-      Protocol.read ns name { module } (mkConst body) (mkConst again) runner rules)
-  let out ← IO.mkRef (none : Option LoopOut)
-  Protocol.forLoops module S fun code b a runner => do
-    if S ++ (← b.fvarId!.getUserName) == body && (← out.get).isNone then
-      out.set (← Protocol.read ns name code b a runner rules)
-  out.get
 
 end Air2Lean.InvGen
