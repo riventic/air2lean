@@ -11,6 +11,8 @@ reason holds the word named there. Each mutant of the generated module must fail
 it names. The runner is test_lean.py's.
 """
 import argparse
+from collections import defaultdict
+import json
 from pathlib import Path
 import re
 import shutil
@@ -20,6 +22,7 @@ import threading
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import census  # noqa: E402
 import test_lean  # noqa: E402
 
 FIXTURES = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures'
@@ -85,6 +88,29 @@ def check_constant_arguments(binary, tmp):
         print(f'constant argument of an open call, {name}: certificate checks')
 
 
+# A function of another test's AIR with what it calls: a vector of floats that is only an item of an array, and a
+# constant of an open enum passed to a function of the program through a pointer.
+CLOSURES = {
+    'FloatLaneItems': ('vector-layouts/air-strided-lanes/0.17.1', 'strided_lanes.', 'f64Lanes', ('--allow-unqualified-build-mode',)),
+    'EnumThroughPointer': ('alloc-fba/air/0.15.2/client-linux', 'client.', 'fba_create', ()),
+}
+
+
+def check_closure(binary, tmp, namespace, source, prefix, name, flags):
+    texts = {path.name: path.read_text() for path in (test_lean.ROOT / 'tests/roadmap' / source).glob('*.json')}
+    files = defaultdict(list)
+    for file, text in texts.items():
+        files[json.loads(text)['name']].append(file)
+    air = tmp / f'{namespace}-air'
+    air.mkdir()
+    for file in census.closure(files[prefix + name][0], texts, files):
+        (air / file).write_text(texts[file])
+    gen, cert, certified = test_lean.certify(binary, air, tmp, namespace, prefix, *flags)
+    assert prefix + name in certified, (source, certified)
+    test_lean.check_module(gen, cert, tmp)
+    print(f'{prefix}{name} with what it calls: {len(certified)} certificates check')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('binary', type=Path)
@@ -93,6 +119,8 @@ def main():
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         check_constant_arguments(args.binary, Path(tempfile.mkdtemp(dir=tmp)))
+        test_lean.together([(check_closure, args.binary, Path(tempfile.mkdtemp(dir=tmp)), namespace, *row)
+                            for namespace, row in CLOSURES.items()])
         test_lean.together([(check_export, args.binary, part, export, Path(tempfile.mkdtemp(dir=tmp)))
                             for part in PARTS for export in ONLY.get(part, EXPORTS)])
     print('certificates of types: passed')
