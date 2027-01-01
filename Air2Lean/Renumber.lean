@@ -1600,6 +1600,7 @@ theorem mok_castPtr {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = t
   · refine mok_bind_lift h fun w hw => ?_
     split
     · exact mok_pure hw
+    · exact mok_pure hw
     · refine mok_bind fun ⟨q, al⟩ => ?_
       simp only [alignTo]
       split
@@ -1766,6 +1767,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     simp only [evalMem]
     refine mok_bind_lift (hf _ rfl) fun w hw => ?_
     split
+    · simp [Value.noCell] at hw
     · simp [Value.noCell] at hw
     · refine mok_bind fun _ => ?_
       split

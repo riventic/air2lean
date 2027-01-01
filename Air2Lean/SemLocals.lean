@@ -205,7 +205,7 @@ theorem cellRead_whole (f : Func) (t : TyId) (v : Value) : cellRead f t (some v)
     else if v.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck := rfl
 theorem cellRead_part (f : Func) (t : TyId) (v : Value) (k : Nat) (path : List Nat) :
     cellRead f t (some v) (k :: path) =
-    match v.part f (k :: path) with
+    match v.part f.dialect.ptrBytes (k :: path) with
     | some w => if valOk (tyOf f t) w then pure w
       else if valOk (tyOf f t) (w.withUnits f.noBody (f.types.size + 1) t) then pure (w.withUnits f.noBody (f.types.size + 1) t)
       else if w.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck

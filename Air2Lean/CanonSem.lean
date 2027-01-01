@@ -197,6 +197,18 @@ theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = rea
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
 
+theorem readStep_erase (f : Func) (a : InstId) (t : TyId) (i : Inst) :
+    readStep (eraseFunc f) a t (eraseInst i) = readStep f a t i := by
+  rw [readStep_withBody]
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst, readStep, copyCast, slicePartOf]
+
+theorem partStep_erase (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) :
+    partStep u (eraseFunc f) a t (eraseInst i) = partStep u f a t i := by
+  show partStep u f a t (eraseInst i) = _
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst, partStep, cellStep, copyStep, sliceStep, fieldOf, slicePartOf]
+
 /-- Debug definition IDs change no use of an address. -/
 theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.use a i.op) (f : Func) :
     ∀ n a t, onlyUses u (eraseFunc f) n a t = onlyUses u f n a t :=
@@ -204,12 +216,7 @@ theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.us
     (u := u) (hu := hu) fun u hu n h h' a t => cntBody_erase _ _ (fun i => by
     have hr := hu a i
     unfold notUse
-    rw [hr, show partStep u (eraseFunc f) a t (eraseInst i) = partStep u f a t i by
-      obtain ⟨id, ty, op⟩ := i
-      cases op <;> simp only [eraseInst, mapDebugInst] <;> rfl,
-      show readStep (eraseFunc f) a t (eraseInst i) = readStep f a t i by
-      obtain ⟨id, ty, op⟩ := i
-      cases op <;> simp only [eraseInst, mapDebugInst] <;> rfl]
+    rw [hr, partStep_erase, readStep_erase]
     obtain ⟨id, ty, op⟩ := i
     -- A `line` and a `dbg` lose their id: no part of a place, and no address.
     cases op <;> simp only [eraseInst, mapDebugInst, h, h'] <;>

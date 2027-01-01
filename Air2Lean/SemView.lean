@@ -3052,6 +3052,9 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         · exact okR_stuck
         · exact okR_pure trivial
       · exact memFree_lift okR_stuck
+    · split
+      · exact memFree_pure trivial
+      · exact memFree_lift okR_stuck
     · refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
       split
       · split
@@ -3179,8 +3182,8 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
   case sliceFieldPtr len p => cases len <;> simp_all
   all_goals simp_all
 
-theorem part_ptrsIn {R : Zig.Ptr → Prop} {f : Func} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
-    v.part f path = some w → w.PtrsIn R
+theorem part_ptrsIn {R : Zig.Ptr → Prop} {n : Nat} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
+    v.part n path = some w → w.PtrsIn R
   | [], v, w, hv, h => by
     simp only [Value.part, Option.some.injEq] at h
     exact h ▸ hv

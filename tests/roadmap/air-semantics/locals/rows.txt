@@ -1,0 +1,246 @@
+constWhole 0 0 -> 0
+constField 0 0 -> 0
+constPart 0 0 -> 0
+constThenWrite 0 0 -> 0
+constWritten 0 0 -> 9
+packedSet 0 0 -> 0
+packedConst 0 0 -> 3
+packedNested 0 0 0 -> 0
+packedOdd 0 0 -> 0
+constWhole 0 1 -> 1
+constField 0 1 -> 1
+constPart 0 1 -> 1
+constThenWrite 0 1 -> 1
+constWritten 0 1 -> 9
+packedSet 0 1 -> 16
+packedConst 0 1 -> 65539
+packedNested 1 0 1 -> 137438953473
+packedOdd 0 1 -> 16
+constWhole 0 9 -> 9
+constField 0 9 -> 9
+constPart 0 9 -> 9
+constThenWrite 0 9 -> 9
+constWritten 0 9 -> 9
+packedSet 0 9 -> 144
+packedConst 0 9 -> 589827
+packedNested 9 0 9 -> 1236950581257
+packedOdd 0 9 -> 144
+constWhole 0 2147483649 -> 2147483649
+constField 0 1 -> 1
+constPart 0 1 -> 1
+constThenWrite 0 2147483649 -> 2147483649
+constWritten 0 2147483649 -> 9
+packedSet 0 1 -> 16
+packedConst 0 1 -> 65539
+packedNested 2147483649 0 1 -> 139586437121
+packedOdd 0 1 -> 16
+constWhole 0 4294967295 -> 4294967295
+constField 0 65535 -> 65535
+constPart 0 65535 -> 65535
+constThenWrite 0 4294967295 -> 4294967295
+constWritten 0 4294967295 -> 9
+packedSet 0 4095 -> 65520
+packedConst 0 -1 -> 4294901763
+packedNested 4294967295 0 134217727 -> 18446743940563468799
+packedOdd 0 511 -> 8176
+constOptional 0 1 -> 0
+constOptional 0 0 -> 7
+constPassed 0 -> 4
+constWhole 1 0 -> 1
+constField 1 0 -> 1
+constPart 1 0 -> 1
+constThenWrite 1 0 -> 1
+constWritten 1 0 -> 9
+packedSet 1 0 -> 0
+packedConst 1 0 -> 19
+packedNested 4294967296 1 0 -> 4294967808
+packedOdd 1 0 -> 1
+constWhole 1 1 -> 2
+constField 1 1 -> 2
+constPart 1 1 -> 2
+constThenWrite 1 1 -> 0
+constWritten 1 1 -> 9
+packedSet 1 1 -> 16
+packedConst 1 1 -> 65555
+packedNested 4294967297 1 1 -> 141733921281
+packedOdd 1 1 -> 17
+constWhole 1 9 -> 10
+constField 1 9 -> 10
+constPart 1 9 -> 10
+constThenWrite 1 9 -> 8
+constWritten 1 9 -> 9
+packedSet 1 9 -> 144
+packedConst 1 9 -> 589843
+packedNested 4294967305 1 9 -> 1241245549065
+packedOdd 1 9 -> 145
+constWhole 1 2147483649 -> 2147483650
+constField 1 1 -> 2
+constPart 1 1 -> 2
+constThenWrite 1 2147483649 -> 2147483648
+constWritten 1 2147483649 -> 9
+packedSet 1 1 -> 16
+packedConst 1 1 -> 65555
+packedNested 6442450945 1 1 -> 143881404929
+packedOdd 1 1 -> 17
+constWhole 1 4294967295 -> 0
+constField 1 65535 -> 65536
+constPart 1 65535 -> 0
+constThenWrite 1 4294967295 -> 4294967294
+constWritten 1 4294967295 -> 9
+packedSet 1 4095 -> 65520
+packedConst 1 -1 -> 4294901779
+packedNested 8589934591 1 134217727 -> 18446743944858436607
+packedOdd 1 511 -> 8177
+constOptional 1 1 -> 1
+constOptional 1 0 -> 7
+constPassed 1 -> 5
+constWhole 9 0 -> 9
+constField 9 0 -> 9
+constPart 9 0 -> 9
+constThenWrite 9 0 -> 9
+constWritten 9 0 -> 9
+packedSet 9 0 -> 8
+packedConst 9 0 -> 147
+packedNested 38654705664 9 0 -> 38654710272
+packedOdd 9 0 -> 9
+constWhole 9 1 -> 10
+constField 9 1 -> 10
+constPart 9 1 -> 10
+constThenWrite 9 1 -> 8
+constWritten 9 1 -> 9
+packedSet 9 1 -> 24
+packedConst 9 1 -> 65683
+packedNested 38654705665 9 1 -> 176093663745
+packedOdd 9 1 -> 25
+constWhole 9 9 -> 18
+constField 9 9 -> 18
+constPart 9 9 -> 18
+constThenWrite 9 9 -> 0
+constWritten 9 9 -> 9
+packedSet 9 9 -> 152
+packedConst 9 9 -> 589971
+packedNested 38654705673 9 9 -> 1275605291529
+packedOdd 9 9 -> 153
+constWhole 9 2147483649 -> 2147483658
+constField 9 1 -> 10
+constPart 9 1 -> 10
+constThenWrite 9 2147483649 -> 2147483656
+constWritten 9 2147483649 -> 9
+packedSet 9 1 -> 24
+packedConst 9 1 -> 65683
+packedNested 40802189313 9 1 -> 178241147393
+packedOdd 9 1 -> 25
+constWhole 9 4294967295 -> 8
+constField 9 65535 -> 65544
+constPart 9 65535 -> 8
+constThenWrite 9 4294967295 -> 4294967286
+constWritten 9 4294967295 -> 9
+packedSet 9 4095 -> 65528
+packedConst 9 -1 -> 4294901907
+packedNested 42949672959 9 134217727 -> 18446743979218179071
+packedOdd 9 511 -> 8185
+constOptional 9 1 -> 9
+constOptional 9 0 -> 7
+constPassed 9 -> 13
+constWhole 2147483649 0 -> 2147483649
+constField 2147483649 0 -> 2147483649
+constPart 1 0 -> 1
+constThenWrite 2147483649 0 -> 2147483649
+constWritten 2147483649 0 -> 9
+packedSet 2147483649 0 -> 2147483648
+packedConst 1 0 -> 19
+packedNested 9223372041149743104 1 0 -> 4294967808
+packedOdd 1 0 -> 1
+constWhole 2147483649 1 -> 2147483650
+constField 2147483649 1 -> 2147483650
+constPart 1 1 -> 2
+constThenWrite 2147483649 1 -> 2147483648
+constWritten 2147483649 1 -> 9
+packedSet 2147483649 1 -> 2147483664
+packedConst 1 1 -> 65555
+packedNested 9223372041149743105 1 1 -> 141733921281
+packedOdd 1 1 -> 17
+constWhole 2147483649 9 -> 2147483658
+constField 2147483649 9 -> 2147483658
+constPart 1 9 -> 10
+constThenWrite 2147483649 9 -> 2147483656
+constWritten 2147483649 9 -> 9
+packedSet 2147483649 9 -> 2147483792
+packedConst 1 9 -> 589843
+packedNested 9223372041149743113 1 9 -> 1241245549065
+packedOdd 1 9 -> 145
+constWhole 2147483649 2147483649 -> 2
+constField 2147483649 1 -> 2147483650
+constPart 1 1 -> 2
+constThenWrite 2147483649 2147483649 -> 0
+constWritten 2147483649 2147483649 -> 9
+packedSet 2147483649 1 -> 2147483664
+packedConst 1 1 -> 65555
+packedNested 9223372043297226753 1 1 -> 143881404929
+packedOdd 1 1 -> 17
+constWhole 2147483649 4294967295 -> 2147483648
+constField 2147483649 65535 -> 2147549184
+constPart 1 65535 -> 0
+constThenWrite 2147483649 4294967295 -> 2147483646
+constWritten 2147483649 4294967295 -> 9
+packedSet 2147483649 4095 -> 2147549168
+packedConst 1 -1 -> 4294901779
+packedNested 9223372045444710399 1 134217727 -> 18446743944858436607
+packedOdd 1 511 -> 8177
+constOptional 2147483649 1 -> 2147483649
+constOptional 2147483649 0 -> 7
+constPassed 2147483649 -> 2147483653
+constWhole 4294967295 0 -> 4294967295
+constField 4294967295 0 -> 4294967295
+constPart 65535 0 -> 65535
+constThenWrite 4294967295 0 -> 4294967295
+constWritten 4294967295 0 -> 9
+packedSet 4294967295 0 -> 4294901774
+packedConst 4095 0 -> 65523
+packedNested 18446744069414584320 4095 0 -> 133146082816
+packedOdd 16777215 0 -> 16769039
+constWhole 4294967295 1 -> 0
+constField 4294967295 1 -> 0
+constPart 65535 1 -> 0
+constThenWrite 4294967295 1 -> 4294967294
+constWritten 4294967295 1 -> 9
+packedSet 4294967295 1 -> 4294901790
+packedConst 4095 1 -> 131059
+packedNested 18446744069414584321 4095 1 -> 270585036289
+packedOdd 16777215 1 -> 16769055
+constWhole 4294967295 9 -> 8
+constField 4294967295 9 -> 8
+constPart 65535 9 -> 8
+constThenWrite 4294967295 9 -> 4294967286
+constWritten 4294967295 9 -> 9
+packedSet 4294967295 9 -> 4294901918
+packedConst 4095 9 -> 655347
+packedNested 18446744069414584329 4095 9 -> 1370096664073
+packedOdd 16777215 9 -> 16769183
+constWhole 4294967295 2147483649 -> 2147483648
+constField 4294967295 1 -> 0
+constPart 65535 1 -> 0
+constThenWrite 4294967295 2147483649 -> 2147483646
+constWritten 4294967295 2147483649 -> 9
+packedSet 4294967295 1 -> 4294901790
+packedConst 4095 1 -> 131059
+packedNested 18446744071562067969 4095 1 -> 272732519937
+packedOdd 16777215 1 -> 16769055
+constWhole 4294967295 4294967295 -> 4294967294
+constField 4294967295 65535 -> 65534
+constPart 65535 65535 -> 65534
+constThenWrite 4294967295 4294967295 -> 0
+constWritten 4294967295 4294967295 -> 9
+packedSet 4294967295 4095 -> 4294967294
+packedConst 4095 -1 -> 4294967283
+packedNested 18446744073709551615 4095 134217727 -> 18446744073709551615
+packedOdd 16777215 511 -> 16777215
+constOptional 4294967295 1 -> 4294967295
+constOptional 4294967295 0 -> 7
+constPassed 4294967295 -> 3
+lenCase 0 0 -> 0
+lenCase 0 1 -> 3
+lenCase 3 0 -> 3
+lenCase 3 1 -> 3
+lenCase 8 0 -> 8
+lenCase 8 1 -> 3

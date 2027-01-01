@@ -5541,18 +5541,18 @@ def unitVal? (f : Func) : Nat → TyId → Option Value
     | some (.tuple fields) => (fields.toList.mapM (unitVal? f n)).map .ofList
     | _ => none
 
-/-- The length of a slice as a `usize` of the target, as `slice_len` gives it (`Value.lenAs`). -/
-def lenVal (f : Func) (n : BitVec 64) : Value :=
-  if f.dialect.ptrBytes == 8 then .int false 64 n else .int false (8 * f.dialect.ptrBytes) (n.setWidth _)
+/-- The length of a slice as a `usize` of `ptrBytes` bytes, as `slice_len` gives it (`Value.lenAs`). -/
+def lenVal (ptrBytes : Nat) (n : BitVec 64) : Value :=
+  if ptrBytes == 8 then .int false 64 n else .int false (8 * ptrBytes) (n.setWidth _)
 
 /-- The part of `v` that `path` leads to: `.undef` below an undefined field, `none` if `v` has no such
 part. Of a slice, only its length is one, the part 1 (`lenPart?`). -/
-def Value.part (f : Func) : List Nat → Value → Option Value
+def Value.part (ptrBytes : Nat) : List Nat → Value → Option Value
   | [], v => some v
   | k :: path, v => match v with
     | .undef => some .undef
-    | .slice s => if k == 1 && path.isEmpty then some (lenVal f s.len) else none
-    | v => ((v.items?).bind (·[k]?)).bind (Value.part f path)
+    | .slice s => if k == 1 && path.isEmpty then some (lenVal ptrBytes s.len) else none
+    | v => ((v.items?).bind (·[k]?)).bind (Value.part ptrBytes path)
 
 /-- Is a part of `v`, of the type `t`, undefined that has bits? The fuel bounds the nesting. -/
 def Value.undefBits (f : Func) : Nat → TyId → Value → Bool
@@ -5580,7 +5580,7 @@ the one value of its type (`Value.withUnits`); `.unspecified` if a part of it wi
 bytes read through `Zig.load`. Stuck at an undefined part without bits that `unitVal?` has no value for (a `packed`
 struct): it is not illegal in Zig. -/
 def cellRead (f : Func) (t : TyId) (c : Option Value) (path : List Nat) : Result Value :=
-  match (c.getD .undef).part f path with
+  match (c.getD .undef).part f.dialect.ptrBytes path with
   | some w =>
     if valOk (tyOf f t) w then pure w
     else if valOk (tyOf f t) (w.withUnits f.noBody (f.types.size + 1) t) then pure (w.withUnits f.noBody (f.types.size + 1) t)

@@ -154,3 +154,28 @@ pub fn itemsTaken(a: []const u8, b: []const u8, second: bool) bool {
     const p: *const [*]const u8 = &s.ptr;
     return p.* == a.ptr;
 }
+
+comptime {
+    _ = &constWhole;
+    _ = &constField;
+    _ = &constPart;
+    _ = &constOptional;
+    _ = &constThenWrite;
+    _ = &packedSet;
+    _ = &packedGet;
+    _ = &packedKind;
+    _ = &packedNested;
+    _ = &packedConst;
+    _ = &packedOdd;
+    _ = &lenChosen;
+    _ = &lenConst;
+    _ = &lenCase;
+    _ = &constPassed;
+    _ = &constAddress;
+    _ = &constCompared;
+    _ = &constWritten;
+    _ = &constOther;
+    _ = &packedPassed;
+    _ = &lenWritten;
+    _ = &itemsTaken;
+}
