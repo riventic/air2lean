@@ -2988,12 +2988,7 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
     throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`) and that is no load of plain bytes in the semantics"
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses of `Sig`.
-  if let some why := restricted? f then
-    let args := insts.filterMap fun i => match i.op with
-      | .arg k => if (errParams f).any (·.1 == k) || (unionParams f).contains k then some i.id else none
-      | _ => none
-    if sh.loops.any fun (_, caps) => caps.any fun (k, _) => args.contains k then
-      throw s!"a loop that reads a parameter of {why}"
+  if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
   -- Not every generated union is an encoding (its payload can be undefined), and a loop's lemmas are over every state.
   -- A union that an iteration makes and uses is no part of the state.
   let looped := (sh.loops.flatMap (·.2)).filterMap (tys[·.1]?) ++
@@ -5594,7 +5589,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let envTerm := bound.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
     let byEnv := " ".intercalate (List.replicate bound.length "(by simp [env, Env.set])" ++ List.replicate blocks.length "(by simp)")
-    let slotsTerm := list (fun (e : InstId) => s!"({e}, s.{loopField sh e})") blocks
+    let slotsTerm := list (fun (e : InstId) => s!"({e}, s.{loopField sh e})") info.locals.blocks
     let commArgs := s!"{stuckArg}{va}[] {slotsTerm} env " ++ "{} " ++ s!"{" ".intercalate ownXs.toList} s {byEnv}"
     let hrTy := if rm.mem then s!"(r : ({E} × {L}) × Zig.Mem)\n    (hr : (((Zig.loop ({app xs}) {again}).run s).run m).run = some (.ok r))"
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
@@ -5652,7 +5647,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     done := done.push { id := n, captured := ownCaps.size, call := if callBinder.isEmpty then "" else if rm.viewCalls then "m₀ " else "_ "
                         views := va, exits := exitArg, parts := info.parts.length, keeps }
   let top := done.filter fun l => (ctxs.find? (·.inst.id == l.id)).any (·.parents.isEmpty)
-  let stepSet := baseSet ++ viewSet rm.views ++ (sig f).hypRules ++ ["Env.val", "Frame.cell"]
+  let stepSet := baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"]
   pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
     items rm.views ++ #[s!"  simp{stepOpt simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
