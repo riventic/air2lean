@@ -134,7 +134,6 @@ None blocks a merge; each names the recommended answer.
 | `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
 | ASM-07: the six AES instructions | yes |
 | OSK-02: say that `await` and `cancel` of `Io.Group` and `Io.Future` may change `errno` (the model does), and that `Thread.join` with glibc 2.32 or older, whose `free` may change it, is outside the premise | yes |
-| SEM-07 (soundness, [note](docs/architecture-audit/2027-01-01-constant-addresses.md)): two read-only globals may overlap where their bytes agree, and the block of an unnamed constant is keyed by its Zig type too, none shared at size zero. Today a theorem can say that two equal constants have different addresses, which LLVM builds refute | yes |
 
 ### Open engine rows
 
@@ -297,6 +296,7 @@ recorded in the file named.
 | 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 | 2026-12-27 | A refused thread start may change the caller's `errno`: `WP.spawnFailureFrame`, `WP.spawnFailureRetains_fowned` and `WP.failedSpawnCleanup` say so, ten thread-start rules ask for `Conc.Proto.ErrnoStable`, OSK-02 gains the text. THR-10: if a detached thread still runs at `main`'s end, every thread that is left may take turns. New work resumes. | #1588 |
 | 2026-12-27 | V02 step 4: the canonicalizer stops the folds whose relation does not hold (`s[i].f`, then the whole-array item), and the translation follows the AIR. Taken by the coordinator under the standing approval of recommended options (2026-12-25); the maintainer may still object. | #1611, engine ledger |
+| 2027-01-01 | Three changes of the reference semantics, not implemented yet. SEM-07: a block per Zig type and value for an unnamed constant, none shared at size zero, and read-only globals may overlap where their bytes agree (option 3). SEM-06: a local stays a value in three more cases (a read-only copy that is only cast to another const pointer type; a packed struct that is only used field by field, where the proof holds; a slice copy of which only the length is read). `Sem.execFunc` checks that only the thread that holds a mutex unlocks it. | [note](docs/architecture-audit/2027-01-01-constant-addresses.md) |
 
 ### Open for the maintainer
 
