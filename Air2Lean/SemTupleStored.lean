@@ -163,6 +163,17 @@ theorem sized_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × 
   · cases hd
     simp only [altsFit, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hf
     exact .unionEnc (ht _ rfl) (h _ rfl) hf.1 hf.2
+  · split at hd
+    · next hz =>
+      cases hd
+      have hz := eq_of_beq hz
+      subst hz
+      -- The tag has no byte, and the field fills the union.
+      refine .unionEnc (Sized.via (e := (inferInstance : Zig.Enc Unit)) (fun _ => rfl) _ _) (h _ rfl) (Nat.zero_le _)
+        fun p hp => ?_
+      obtain rfl := List.mem_singleton.1 hp
+      exact Nat.le_of_eq (Nat.zero_add _)
+    · cases hd
   · cases hd
 
 theorem sized_sliceEncBy {f : Func} {e64 : Zig.ByteOrder → Zig.Enc Zig.Slice} {e32 : Zig.Enc Zig.Slice32}
