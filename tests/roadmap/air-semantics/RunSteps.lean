@@ -53,7 +53,7 @@ it allocates first. -/
 def result (ss : List (InstId × Nat × Nat)) (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : Zig.MemM Exit :=
   allocSlots ss >>= fun slots =>
     (execBody { prog := { funcs := #[func exit n] }, func := func exit n, args := [], call, slots } (body exit n)
-      (((fun _ => none : Env).set 9 4 (.bool c)).set 0 0 (.int false 32 x))).run fr >>= fun p => pure p.1
+      (Env.set (Env.set (fun _ => none) 9 4 (.bool c)) 0 0 (.int false 32 x))).run fr >>= fun p => pure p.1
 end
 
 def locals (n : Nat) : List InstId := 1 :: (List.range n).map (101 + 10 * ·)
