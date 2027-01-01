@@ -83,12 +83,13 @@ structure ErrSource where
   tasks : Bool := false
 
 /-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes,
-`brs` the values of the `br`s to each block, `regs` its register locals and `stored` the values that it writes to each. -/
+`brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
+itself (register locals and read-only copies), and `stored` the values that the function writes to each and to its parts. -/
 structure ErrRegion where
   region : Std.HashMap InstId Inst
   brs : Std.HashMap InstId (Array (InstId × Val))
-  regs : Array InstId
-  stored : InstId → Option (Array Val)
+  localOf : InstId → Option InstId
+  stored : InstId → Option (Array (TyId × Val))
 
 /-- Is the error set of each error in a value of the type `u` a part of that in the type `t`? The pairs that are not the
 same set. -/
@@ -112,7 +113,7 @@ partial def sameErrs (g : Func) (u : TyId) (f : Func) (t : TyId) : Bool :=
   | _, _ => !hasDeclaredErr g u && !hasDeclaredErr f t
 
 /-- What says that every error in the value `v` of the type `t` has a name of its set, or where the one comes from of which
-nothing does. `seen`: the register locals whose stored values are being followed. -/
+nothing does. `seen`: the locals whose stored values are being followed. -/
 partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v : Val) (seen : List InstId := []) :
     Except String (Array ErrFact) := do
   if !hasDeclaredErr f t then return #[]
@@ -126,7 +127,7 @@ partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v 
     -- A value of the type `i.ty` whose errors `facts` are about.
     let own (facts : Array ErrFact) : Except String (Array ErrFact) := match errsWithin f i.ty t with
       | some more => pure (facts ++ more)
-      | none => throw "of a set that is no part of this one"
+      | none => throw "of a larger set"
     let part (a : Val) : Except String (Array ErrFact) := match a with
       | .inst y => match r.region[y]? with
         | some j => do own (← known j.ty a)
@@ -158,10 +159,10 @@ partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v 
     | .bitcast _ a => if f.types[i.ty]? matches some (.errorSet _) | some (.errorUnion ..) then known t a else other
     | .optPayload a | .errPayload a | .errCode a | .«try» a _ | .structFieldVal a _ => part a
     | .load (.inst p) =>
-      if !r.regs.contains p then own #[.load i.ty] else
-      if seen.contains p then own #[] else
-      match r.stored p with
-      | some vs => do own (← vs.foldlM (init := #[]) fun out a => return out ++ (← errFacts src f r i.ty a (p :: seen)))
+      let some a := r.localOf p | own #[.load i.ty]
+      if seen.contains a then own #[] else
+      match r.stored a with
+      | some vs => do own (← vs.foldlM (init := #[]) fun out (t, v) => return out ++ (← errFacts src f r t v (a :: seen)))
       | none => throw "of a local in a function with a loop"
     | .load _ | .ptrElemVal .. | .sliceElemVal .. => own #[.load i.ty]
     | .call (.func n _ worker) args => match Sem.boundFn? f n with
@@ -206,34 +207,46 @@ def brValues (regions : Array (Array Inst)) : Std.HashMap InstId (Array (InstId 
     | .br b v => m.insert b ((m.getD b #[]).push (i.id, v))
     | _ => m
 
-/-- `f` as `errFacts` reads it: one region for the function and one for the body of each loop. `regs`: its register locals. -/
-def errRegions (f : Func) (regs : Array InstId) : Array (Array Inst × ErrRegion) :=
+/-- The locals of a function that have the value itself, `locals`, which a pointer is into. -/
+partial def localOf? (insts : Std.HashMap InstId Inst) (locals : Array InstId) (p : InstId) : Option InstId :=
+  if locals.contains p then some p else match (insts[p]?).map (·.op) with
+    | some (.fieldPtr (.inst b) _) | some (.elemPtr (.inst b) _) | some (.sliceFieldPtr _ (.inst b)) | some (.bitcast _ (.inst b)) =>
+      localOf? insts locals b
+    | _ => none
+
+/-- `f` as `errFacts` reads it: one region for the function and one for the body of each loop. `locals`: its register
+locals and read-only copies. -/
+def errRegions (f : Func) (locals : Array InstId) : Array (Array Inst × ErrRegion) :=
   let regions := loopRegions f.body
   let brs := brValues regions
+  let all : Std.HashMap InstId Inst := regions.foldl (fun m is => is.foldl (fun m i => m.insert i.id i) m) {}
+  let localOf := localOf? all locals
   -- Around a loop, a local is a field of the state, of which the lemmas of the parts say nothing.
-  let stored (p : InstId) : Option (Array Val) := if regions.size != 1 then none else
+  let stored (a : InstId) : Option (Array (TyId × Val)) := if regions.size != 1 then none else
     some <| (regions.flatMap id).filterMap fun i => match i.op with
-      | .store (.inst q) v => if q == p && !(v matches .undef _) then some v else none
+      | .store (.inst q) v =>
+        if localOf q != some a || v matches .undef _ then none else
+          (match v with | .inst x => (all[x]?).map (·.ty) | _ => v.constTy?).map (·, v)
       | _ => none
-  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) {}, brs, regs, stored })
+  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) {}, brs, localOf, stored })
 
 /-- The functions of `funcs` whose results with a declared error have the theorem `<fn>_errs`, a callee before its
-callers, and why the others have none. `regs`: a function's register locals. -/
-def errLaws (funcs : Array Func) (regs : Func → Array InstId) : ErrSource := Id.run do
+callers, and why the others have none. `locals`: a function's locals, as `errRegions` has them. -/
+def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource := Id.run do
   let facts (src : ErrSource) (f : Func) (regions : Array (Array Inst × ErrRegion)) : Except String (Array ErrFact) := do
     unless hasErrTest f f.ret do throw "which gives a tagged union with an error in it"
     let #[(insts, r)] := regions | throw "which has a loop"
     insts.foldlM (init := #[]) fun out i => match i.op with
       | .ret v => return out ++ (← (errFacts src f r f.ret v).mapError (s!"which gives an error {·}"))
       | .retLoad (.inst p) =>
-        if !r.regs.contains p then return out.push (.load f.ret) else match r.stored p with
-          | some vs => vs.foldlM (init := out) fun out v =>
-            return out ++ (← (errFacts src f r f.ret v [p]).mapError (s!"which gives an error {·}"))
-          | none => throw "which has a loop"
+        let some a := r.localOf p | return out.push (.load f.ret)
+        let some vs := r.stored a | throw "which has a loop"
+        vs.foldlM (init := out) fun out (t, v) =>
+          return out ++ (← (errFacts src f r t v [a]).mapError (s!"which gives an error {·}"))
       | .retLoad _ => return out.push (.load f.ret)
       | _ => return out
   let mut src : ErrSource := {}
-  let mut left := (funcs.filter fun f => !f.body.isEmpty && hasDeclaredErr f f.ret).map fun f => (f, errRegions f (regs f))
+  let mut left := (funcs.filter fun f => !f.body.isEmpty && hasDeclaredErr f f.ret).map fun f => (f, errRegions f (locals f))
   for _ in [0:left.size] do
     let (more, rest) := left.partition fun (f, rs) => (facts src f rs).isOk
     if more.isEmpty then break
@@ -247,15 +260,14 @@ def errLaws (funcs : Array Func) (regs : Func → Array InstId) : ErrSource := I
 /-- For each store of `f` of a value with an error of a declared set: what says that the set has it, or why nothing does.
 A store of `undefined` writes no error. A function with a loop does not use the theorems about tasks, as the lemmas of its
 parts have no such rule. -/
-def errStores (f : Func) (regs : Array InstId) (src : ErrSource) : Array (InstId × Except String (Array ErrFact)) :=
-  let regions := errRegions f regs
+def errStores (f : Func) (locals : Array InstId) (src : ErrSource) : Array (InstId × Except String (Array ErrFact)) :=
+  let regions := errRegions f locals
   let types : Std.HashMap InstId TyId := regions.foldl (fun m (is, _) => is.foldl (fun m i => m.insert i.id i.ty) m) {}
   let src := { src with tasks := regions.size == 1 }
   regions.flatMap fun (insts, r) => insts.filterMap fun i => match i.op with
     | .store p v => match (match v with | .inst x => types[x]? | _ => v.constTy?) with
       | some t =>
-        -- A register local has the value itself.
-        if !hasDeclaredErr f t || (match p with | .inst p => regs.contains p | _ => false) then none
+        if !hasDeclaredErr f t || (match p with | .inst p => (r.localOf p).isSome | _ => false) then none
         else some (i.id, if v matches .undef _ then (if hasErrTest f t then pure #[] else errFacts src f r t v) else errFacts src f r t v)
       | none => none
     | _ => none

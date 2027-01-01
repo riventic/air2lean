@@ -1674,6 +1674,9 @@ def readOnlyCopies (f : Func) : Array InstId :=
   (allInsts f.body).filterMap fun i =>
     if (i.op matches .alloc) && !Sem.regAlloc f i.id i.ty && Sem.copyAlloc f i.id i.ty then some i.id else none
 
+/-- The locals of `f` that have the value itself, not its bytes. -/
+def valueLocals (f : Func) : Array InstId := registers f ++ readOnlyCopies f
+
 /-- Is it a loop, plain or of a labelled switch? -/
 def isLoop (op : Op) : Bool := op matches .loop _ | .loopSwitchBr ..
 
@@ -2867,7 +2870,7 @@ def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Ar
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
   let cells := cellPtrs f
-  let errs := errStores f (registers f) errSrc
+  let errs := errStores f (valueLocals f) errSrc
   let made := (madeConsts f).map (·.1.id)
   for i in insts do
     instReason f tyOfInst cells made i
@@ -3447,7 +3450,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
   let opens : Std.HashMap String (Except String CertModel) := .ofList <|
     (openTypes program).toList.map fun tn => (tn, certOpen program tn)
   let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
-  let errSrc := errLaws (funcs.filter fun f => !isView f memFuncs) registers
+  let errSrc := errLaws (funcs.filter fun f => !isView f memFuncs) valueLocals
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
   for f in funcs do
@@ -4146,10 +4149,16 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
       #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
     else #[]) ++ #["    | rfl)"]
 
+/-- The hypothesis of an optional or error union parameter with a declared error is that of a store or an argument, after
+a rule with a hypothesis of its own about the payload's encoding: one more than `simp`'s default depth. -/
+def nestedTests (f : Func) : String :=
+  if (errParams f).any fun (_, t) => !(f.types[t]? matches some (.errorSet _)) then " (maxDischargeDepth := 3)" else ""
+
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
+  let opt := opt ++ nestedTests f
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
     if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(calls ++ definedSteps f air).isEmpty || !tasks.isEmpty then
@@ -4229,8 +4238,8 @@ def errSteps (f : Func) (air : String) (callOf : String → Option DefinedStep) 
 /-- The theorems `<fn>_errs` that the certificates of `frag` use, a callee before its callers, and for each function what
 its proofs use (`StructCtx.errFacts`). -/
 def errPlan (frag : Array Func) (isView : Func → Bool) : Array Func × Array (String × Array ErrFact) :=
-  let src := errLaws (frag.filter (!isView ·)) registers
-  let stores (f : Func) : Array ErrFact := (errStores f (registers f) src).flatMap fun (_, r) => r.toOption.getD #[]
+  let src := errLaws (frag.filter (!isView ·)) valueLocals
+  let stores (f : Func) : Array ErrFact := (errStores f (valueLocals f) src).flatMap fun (_, r) => r.toOption.getD #[]
   let uses := frag.map fun f => (f.name, stores f)
   let called (facts : Array ErrFact) : Array String := facts.filterMap fun
     | .call n | .task n => some n
@@ -5300,7 +5309,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
     | some (.array _ c _) => (f.types[c]? matches some (.optional _) | some (.errorUnion ..))
     | _ => false
-  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
+  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else nestedTests f
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
   -- environment (`localsReason`).
