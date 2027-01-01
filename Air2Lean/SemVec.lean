@@ -447,6 +447,12 @@ include hn
   reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, floatMinMax, Value.asFloat]) v
 end
 
+/-- What is done with a checked result is done behind the check. -/
+@[air_sem] theorem softF80Chk_map {α β : Type} (g : α → β) (xs : List (Zig.Float .f80)) (r : Zig.Result α) :
+    g <$> Zig.Float.softF80Chk xs r = Zig.Float.softF80Chk xs (g <$> r) := by
+  unfold Zig.Float.softF80Chk
+  split <;> rfl
+
 /-- The lanes that the soft-float check (`softF80`) reads: those of an `f80` vector, and no others. -/
 @[air_sem] theorem f80_lanes (l : List (Zig.Float .f80)) : (l.map (Value.float .f80)).filterMap Value.f80? = l := by
   induction l with

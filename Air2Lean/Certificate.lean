@@ -5244,8 +5244,9 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
         out := out.push s!"theorem {air}_lanePlace{t}_{j} (env : Env) (k : Nat) (q : Zig.Ptr) :\n    storePlace {air} env ({air}_lane{t} k) {a} q {printVal v} false = (do Cert.putPlace {air} ({air}_lane{t} k) {a} q (← StateT.lift (operand {air} env {printVal v}))) :=\n  Cert.storePlace_put {air} env rfl {a} q rfl"
       names := names ++ ["laneAt", "putLane", "storeLane"].map (s!"{air}_{·}{t}") ++ (List.range vals.length).map (s!"{air}_lanePlace{t}_{·}")
     | .cell .. =>
-      -- The interpreter's arms give the lane's cell; the generated code checks the index with it.
-      names := names ++ ["Cert.storeCellAt_checked"]
+      let some (size, _) := Sem.layoutOf f c | continue
+      out := out.push s!"theorem {air}_laneAt{t} (a k : Nat) : laneAt? {air} {t} a k = some (.cell {c} (k * {size}), Nat.gcd a {size}) := rfl"
+      names := names ++ [s!"{air}_laneAt{t}", "Cert.storeCellAt_checked"]
   let made := (allInsts f.body).flatMap fun i => match i.op with
     | .elemPtr p _ | .bitcast _ p => match (valTy? tys p).bind fun t => (Sem.lanePtr? f t i.ty).join.map (t, ·) with
       | some (t, k) => #[(s!"lane{t}_{i.ty}", s!"lanePtr? {air} {t} {i.ty} = some (some {k})")]
