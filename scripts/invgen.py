@@ -124,16 +124,19 @@ FIRST = [
      'Waits'),
     ('tests/roadmap/loop-tactics/places/Counts/Inv.lean', 'tests/roadmap/loop-tactics/places', 'Counts.Forms',
      'Counts'),
+    ('tests/roadmap/loop-tactics/promises/Promises/Inv.lean', 'tests/roadmap/loop-tactics/promises', 'Promises.Forms',
+     'Promises'),
     ('tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean', 'tests/roadmap/loop-tactics/outcomes', 'Reads.Forms',
      'Reads'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
-    ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
-     'QueueAdt'),
+    *((f'tests/roadmap/queue-adt/QueueAdt/{inv}.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen', 'QueueAdt')
+      for inv in ('Inv', 'PushInv')),
     ('tests/roadmap/volatile-effects/DeviceEffects/Inv.lean', 'tests/roadmap/volatile-effects', 'DeviceEffects.Gen',
      'DeviceEffects'),
     ('tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean', 'tests/roadmap/deadline-budget', 'DeadlineBudget.Gen',
      'DeadlineBudget'),
+    ('tests/roadmap/event-reuse/EventReuse/PausedInv.lean', 'tests/roadmap/event-reuse', 'EventReuse.Gen', 'EventReuse'),
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
@@ -173,6 +176,7 @@ FIRST = [
     ('Proofs/Shared/Late/Inv.lean', '.', 'Proofs.Shared.Late.Forms', 'Zig.Late'),
     ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
     ('Proofs/Shared/MutexCounter/ThreadInv.lean', '.', 'Proofs.Shared.MutexCounter.ThreadForms', 'Zig.MutexCounter'),
+    ('Proofs/Shared/Counted/LoopInv.lean', '.', 'Proofs.Shared.Counted.Forms', 'Zig.Counted'),
     ('Proofs/Threads/CounterInv.lean', '.', 'Proofs.Threads.CounterForms', 'Threads.Counter'),
     ('Proofs/Atomics/StackLoopInv.lean', '.', 'Proofs.Atomics.StackForms', 'Atomics.Stack'),
     ('Proofs/Threadsync/EventInv.lean', '.', 'ZigLean.Sep.Std.ThreadEvent', 'Zig'),
@@ -185,8 +189,10 @@ FIRST = [
 # generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms',
               'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
-              'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
-              'Counts.Forms', 'Reads.Forms', 'Proofs.Atomics.StackForms', 'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
+              'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Shared.Counted.Forms',
+              'Proofs.Threads.CounterForms', 'Waits.Forms',
+              'Counts.Forms', 'Reads.Forms', 'Promises.Forms', 'Proofs.Atomics.StackForms',
+              'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
 
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
@@ -212,8 +218,10 @@ FIRST_CONTRACTS = {
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
     'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
+    'Proofs/Shared/Counted/LoopInv.lean': ('Proofs.Shared.Counted.Forms', ['Zig.Counted.Code.WorkStmt']),
     'Proofs/Threads/CounterInv.lean': (
-        'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
+        'Proofs.Threads.CounterForms',
+        [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join', 'start_ok')]),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
     'Proofs/Atomics/StackLoopInv.lean': (
         'Proofs.Atomics.StackInv', [f'Atomics.Stack.{step}' for step in ('wp_rload', 'wp_next', 'wp_cas')]),
@@ -227,6 +235,9 @@ FIRST_CONTRACTS = {
                                               'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
+    'tests/roadmap/loop-tactics/promises/Promises/Inv.lean': (
+        'Promises.Forms', [f'Promises.{f}' for f in ('TurnsStmt', 'TwiceStmt', 'SilentStmt', 'LateStmt', 'PaidStmt',
+                                                     'ValuedStmt', 'start_ok')]),
     'tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean': (
         'ZigLean.Sep.Sync.Event', ['Zig.FEvent.wp_load', 'Zig.FEvent.wp_cas', 'Reads.StayStep', 'Reads.LeaveStep', PLACE_SET]),
     **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
@@ -269,6 +280,11 @@ FIRST_CONTRACTS = {
     # (the statement of the function with the loop, and the calls through the two pointers)
     'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
         'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
+    # (the statement of the function with the loop, the push it calls and what one more pushed item does)
+    'tests/roadmap/queue-adt/QueueAdt/PushInv.lean': (
+        'QueueAdt.PushSpec', [f'QueueAdt.{c}' for c in ('PushAllStmt', 'ring_push', 'pushed_take_upd')]),
+    'tests/roadmap/event-reuse/EventReuse/PausedInv.lean': (
+        'EventReuse.PausedSpec', ['EventReuse.Paused.SolvePausedStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (

@@ -10,6 +10,7 @@ import Air2Lean.InvGenDigest
 import Air2Lean.InvGenCalls
 import Air2Lean.InvGenRetry
 import Air2Lean.InvGenCount
+import Air2Lean.InvGenCountProtocol
 import Air2Lean.InvGenWait
 import Air2Lean.InvGenSwap
 import Air2Lean.InvGenSwitch
@@ -40,8 +41,10 @@ it, the contract of a function that a loop calls or of an inner loop that it run
 parameters or a sum over a list's items (`Air2Lean/InvGenKeep.lean`), the specification of a loop's items (`Zig.ItemSpec`),
 what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`) or from the contents of a structure
 (`Air2Lean/InvGenContents.lean`), the
-statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`, `Air2Lean/InvGenCount.lean`), a step of a protocol
-(`Air2Lean/InvGenProtocol.lean`), or an equation between places of a thread (`Air2Lean/InvGenFollow.lean`).
+statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`, `Air2Lean/InvGenCount.lean`,
+`Air2Lean/InvGenCountProtocol.lean`), a step of a protocol
+(`Air2Lean/InvGenProtocol.lean`), a theorem that starts one (`Air2Lean/InvGenCountProtocol.lean`), or an equation between
+places of a thread (`Air2Lean/InvGenFollow.lean`).
 `MODULE` may also be a module of code structures, which stand for the
 generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
@@ -141,7 +144,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
           (shared := shared.map fun (s : Name × Name × Name) => (s.1, s.2.1))
-          #[Air2Lean.InvGen.protocolFamily,
+          #[Air2Lean.InvGen.countProtocolFamily, Air2Lean.InvGen.protocolFamily,
             Air2Lean.InvGen.switchFamily, Air2Lean.InvGen.countFamily, Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.waitFamily,
             Air2Lean.InvGen.sweptFamily,
             Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,

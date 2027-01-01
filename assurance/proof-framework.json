@@ -737,6 +737,12 @@
       "module": "ZigLean.Sep.Core.Extent",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
+    },
+    {
+      "name": "WorkStmt",
+      "module": "Proofs.Shared.Counted.Forms",
+      "status": "target",
+      "approved": "coordinator 2027-01-01, #1721: names the promise of a counted worker, a statement in the existing judgment P.WP (the generator's input); no new way to prove a program"
     }
   ],
   "tactics": [

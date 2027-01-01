@@ -1018,7 +1018,11 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   Used by the solver under a deadline (`solveUntil`, tests/roadmap/deadline-budget).
 - **A wait for an answer** (2026-12-31). Generated since [PR1712](https://github.com/riventic/air2lean/pull/1712) from the rule of one question,
   which says what a repeated question changes and keeps (`Air2Lean/InvGenWait.lean`, fixture loop-tactics/wait). Used by
-  the UART driver (`putc`, tests/roadmap/volatile-effects). 5 hand-written loop invariants remain, 3 of them over a protocol.
+  the UART driver (`putc`, tests/roadmap/volatile-effects).
+- **Counted statements with a cost, and in a protocol** (2027-01-01). A loop over any queue in any logic, which pays for its
+  steps (`pushAll`, tests/roadmap/queue-adt, #1719), and the last three loops over a protocol, whose invariant is the
+  specification at the count (`Air2Lean/InvGenCountProtocol.lean`, fixture loop-tactics/promises, #1721). 1 hand-written loop
+  invariant remains (`forEach`, tests/roadmap/callbacks).
 
 ## I01 — Zig build integration and root selection
 

@@ -170,11 +170,13 @@ def stmtBinders (text : Expr → MetaM String) (vs props : Array Expr) : MetaM S
     else out := out ++ (if d.binderInfo.isInstImplicit then s!"[{d.userName} : {ty}] " else s!"({d.userName} : {ty}) ")
   return out
 
-/-- The given statement of the function that runs the loop `body`, with the function. -/
-def statementOf? (body : Name) (contracts : Array (Name × Name)) : MetaM (Option (Name × Name)) := do
+/-- The given statement of the function that runs the loop `body`, with the function. `command?`: the command that a
+statement is about. -/
+def statementOf? (body : Name) (contracts : Array (Name × Name))
+    (command? : Expr → Option Expr := fun e => (tripleParts? e).map (·.2.1)) : MetaM (Option (Name × Name)) := do
   let statements ← contracts.filterMapM fun (_, rule) => do
-    Option.join <$> withStatement rule fun _ _ concl => do
-      let some (_, cmd, _) := tripleParts? concl | return none
+    Option.join <$> withStatement (says := (command? · |>.isSome)) rule fun _ _ concl => do
+      let some cmd := command? concl | return none
       let some F := cmd.headBeta.getAppFn.constName? | return none
       let some code ← codeOf? F | return none
       return if (← loopApps code).any (·.1 == body) then some (rule, F) else none
@@ -182,12 +184,15 @@ def statementOf? (body : Name) (contracts : Array (Name × Name)) : MetaM (Optio
     throwError "more than one statement of the function that runs the loop: {statements.map (·.1)}"
   return statements[0]?
 
-/-- The given contracts of the functions that `F` or its loop `body` calls, by name or through a pointer. -/
+/-- The given contracts of the functions that `F` or its loop `body` calls, by name or through a pointer, and the
+given updates of the ghost state. -/
 def rulesFor (body F : Name) (contracts : Array (Name × Name)) : MetaM (Array Name) := do
   let codes := (← #[F, body].mapM codeOf?).filterMap id
   let calls (f : Name) : Bool := codes.any fun c => (c.find? fun e =>
     if f == `Zig.Table.callOr then (Offer.indirect? e).isSome else e.isConstOf f).isSome
-  return contracts.filterMap fun (f, r) => if f != r && calls f then some r else none
+  contracts.filterMapM fun (f, r) => do
+    if f != r then return if calls f then some r else none
+    return if (← getConstInfo r).type.getForallBody.isAppOf `Zig.EUpd then some r else none
 
 /-- All ways to take one element of each list, the first elements first, at most `n`. -/
 def products {α : Type} (n : Nat) (ls : List (List α)) : List (List α) :=
@@ -205,8 +210,9 @@ def define (ns body again rule : Name) (rules : Array Name) :
   let againN := relName ns again
   withStatement rule fun ps qs concl => do
   let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
-  let triple := concl.getAppFn.constName!
-  let total := triple == `Zig.FTotalTriple || triple == `Zig.FTTotalTriple
+  let triple ← tripleHead text concl
+  -- (the loop rule of every logic, a variable `L : FLogic`, takes a measure too)
+  let total := [`Zig.FTotalTriple, `Zig.FTTotalTriple, `Zig.FLogic.T].any concl.isAppOf
   -- (the walk of the step is what shows that no iteration repeats)
   if total && grouped then
     throwError "the statement `{rule}` is of total correctness, and the loop's body is run through the recursion of \

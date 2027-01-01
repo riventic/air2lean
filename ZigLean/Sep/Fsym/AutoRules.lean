@@ -1061,6 +1061,9 @@ theorem emp_sep_eq' (P : FAssn) : (emp ⋆ P) = P := by rw [sep_comm_eq]; exact 
 
 theorem atom_eq {X Y : FAssn} (e : X = Y) : EUpd X Y := e ▸ EUpd.of_imp fun _ h => h
 
+/-- A counted atom at zero is nothing: any state holds it (`@[fsym_plan]`, a zero). -/
+theorem zero_intro {X P : FAssn} (e : X = emp) : EUpd P (X ⋆ P) := atom_eq (by rw [e, emp_sep_eq'])
+
 /-- A fact of the state of an update goes into the context. -/
 theorem eupd_lift_pre {φ : Prop} {R Q : FAssn} (h : φ → EUpd R Q) : EUpd (⟪φ⟫ ⋆ R) Q :=
   fun m r rF hh hp hs => (h (sep_lift.mp hp).1) m r rF hh (sep_lift.mp hp).2 hs

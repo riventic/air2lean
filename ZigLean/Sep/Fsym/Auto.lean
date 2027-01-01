@@ -6145,10 +6145,10 @@ def headKeyed (e : Expr) : MetaM Bool := do
 equation of the set rewrites (`headKeyed`: the planner's match runs on every pair of atoms of a
 head, and a simp run on a head no equation names is wasted), and not a number, which is the
 solver's, unless it is an item of a collection (`#v[a, b][i]`, in normal form `[a, b][i]`, ledger
-#literal-vector-item-atoms). The unknowns of `e` stay as they are (a new metavariable depth: simp
-never assigns them). -/
-def headNorm? (e : Expr) : MetaM (Option Simp.Result) := do
-  unless ← headKeyed e do return none
+#literal-vector-item-atoms). `keyed := false`: of any head. The unknowns of `e` stay as they are (a new
+metavariable depth: simp never assigns them). -/
+def headNorm? (e : Expr) (keyed := true) : MetaM (Option Simp.Result) := do
+  if keyed then unless ← headKeyed e do return none
   let ty ← whnfR (← inferType e)
   if ty.isSort || !isItemRead e &&
       (ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1) then return none
@@ -6366,6 +6366,10 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   if q.hasExprMVar && isItemRead q then
     if let some p' ← headNorm? p then return ← matchArgs q p'.expr
+  -- (an unknown list next to items that the normal form takes away: `?xs ++ ys.take 0`, the items at a loop's
+  -- entry, is `?xs`)
+  if q.hasExprMVar && q.isAppOfArity ``HAppend.hAppend 6 && (q.getArg! 2).isAppOfArity ``List 1 then
+    if let some q' ← headNorm? q (keyed := false) then return ← matchArgs q'.expr p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
@@ -6520,7 +6524,10 @@ as stated, the state's atoms of `X` (with the same other arguments) are joined i
 law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X r`. The rest `r` is
 `c` without the addends of `n` when they are among `c`'s (numerals as one sum), else `c - n` when
 the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
-receipts of several calls are one sum. -/
+receipts of several calls are one sum. Where the state holds no atom of `X`, an atom `X n` with `n = 0`
+is nothing by the head's zero (`X 0 = emp`, `spent_zero`): the receipts at the entry of a loop, whose
+invariant counts them. An unknown in a count is first the number that a fact of the postcondition gives it
+(`assignCounts`). -/
 
 /-- `x` with its count replaced by `n`. -/
 def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
@@ -6578,22 +6585,43 @@ def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option S
   let x := st.ats[i]!
   let some c := law.count? x | return none
   let c ← instantiateMVars c
-  let equal : TacticM (Option St) := do
-    let some e ← proveArith (← mkEq c n) (quick := true) | return none
+  let equal (quick : Bool) : TacticM (Option St) := do
+    let some e ← proveArith (← mkEq c n) (quick := quick) | return none
     return some (← st.recount law i n e)
-  let split (r : Expr) : TacticM (Option St) := do
+  -- (`e : c = n + r`)
+  let split (r e : Expr) : TacticM (Option St) := do
     let some (whole, h) ← law.inst x n r | return none
     let some sum := law.count? whole | return none
-    let some e ← proveArith (← mkEq c sum) (quick := true) | return none
-    let st ← st.recount law i sum e
+    unless ← withReducible (isDefEq sum (mkNatAdd n r)) do return none
+    let st ← st.recount law i sum (← mkExpectedTypeHint e (← mkEq c sum))
     return some (← st.step #[0] #[law.withCount x n, law.withCount x r] (← mkAppM ``atom_eq #[h]))
-  -- the rest by the addends, else by the facts
-  match natRest? c n with
-  | some r => if r.nat? == some 0 then equal else split r
-  | none =>
-    if let some st ← equal then return some st
-    let some _ ← proveArith (mkNatLE n c) (quick := true) | return none
-    split (mkNatSub c n)
+  -- the rest by the addends, else by the facts: a quick proof, then the whole solver (a count that a function
+  -- of the items gives, at the next item: `atomCongr`)
+  if let some r := natRest? c n then
+    if r.nat? == some 0 then return ← equal true
+    let some e ← proveArith (← mkEq c (mkNatAdd n r)) (quick := true) | return none
+    return ← split r e
+  let least (le : Expr) : TacticM (Option St) := do
+    split (mkNatSub c n) (← mkEqSymm (← mkAppM ``Nat.add_sub_of_le #[le]))
+  if let some st ← equal true then return some st
+  if let some le ← proveArith (mkNatLE n c) (quick := true) then return ← least le
+  -- `n ≤ c` first: a count that is too small costs one search
+  let some le ← proveArith (mkNatLE n c) (quick := false) | return none
+  if let some st ← equal false then return some st
+  least le
+
+/-- The state with the atom `a`, `X n`, where the head has a zero and the solver proves `n = 0`. -/
+def zeroCount (law : SumLaw) (st : St) (a n : Expr) : TacticM St := do
+  let some zero := zeroLaw? (← getEnv) law.head | throwError "the state holds none"
+  let some e ← proveArith (← mkEq n (mkNatLit 0)) (quick := true) | throwError "the state holds none"
+  let some h ← instLaw zero fun l _ => withReducible (isDefEq l (law.withCount a (mkNatLit 0)))
+    | throwError "{zero} is not about {a}"
+  let motive ← withLocalDeclD `z (mkConst ``Nat) fun z => mkLambdaFVars #[z] (law.withCount a z)
+  let e ← mkEqTrans (← mkCongrArg motive e) h
+  let cur := sepOf st.ats
+  let ats := #[a] ++ st.ats
+  let loc ← mkAppM ``eupd_ac #[← mkAppOptM ``zero_intro #[none, cur, e], ← mkEqRefl cur, ← acEq (mkSep a cur) (sepOf ats)]
+  return { ats, pf := ← mkAppM ``EUpd.trans #[st.pf, loc] }
 
 /-- The state's atoms of the law's head with the other arguments of `a` that no atom of `taken`
 takes (one each). -/
@@ -6618,15 +6646,41 @@ def joinCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : Tactic
     fr := freeCounts law st taken a
   return st
 
+/-- The conjuncts of a fact, through user definitions. -/
+partial def conjuncts (φ : Expr) (fuel : Nat := 16) : MetaM (Array Expr) := do
+  if fuel == 0 then return #[φ]
+  let φ ← instantiateMVars φ
+  let w ← whnfR φ
+  if w.isAppOfArity ``And 2 then
+    return (← conjuncts w.appFn!.appArg! (fuel - 1)) ++ (← conjuncts w.appArg! (fuel - 1))
+  if let .const c _ := φ.getAppFn then
+    unless ← isLibrary c do
+      if let some u ← unfold1 φ then return ← conjuncts u (fuel - 1)
+  return #[φ]
+
+/-- Assign each unknown number that a fact of the postcondition `qats` gives (`⟪?n = e⟫`, the runs left of a
+counted loop): a count that names it (`credits (R - (?n + 1))`) is then determined. -/
+def assignCounts (qats : Array Expr) : MetaM Unit := do
+  for a in qats do
+    unless a.isAppOfArity liftN 1 do continue
+    for φ in ← conjuncts a.appArg! do
+      let some (ty, l, r) := φ.eq? | continue
+      unless ty.isConstOf ``Nat do continue
+      for (x, e) in [(l, r), (r, l)] do
+        let (x, e) := (← instantiateMVars x, ← instantiateMVars e)
+        if x.isMVar && !e.hasExprMVar then discard <| isDefEq x e
+
 /-- **The sum planner**: each determined atom of the postcondition whose head has a sum law, and
 that the state does not hold as stated, is split off the join of the state's atoms of that head
 (with its other arguments) that no such atom takes. -/
 def planSums (st : St) (qats : Array Expr) : TacticM St := do
   let laws := sumLaws (← getEnv)
   -- the determined atoms of the postcondition whose head has a sum law (mostly none)
-  let qats ← qats.filterMapM fun a => do
+  let counts := qats.filter fun a => laws.any (a.isAppOf ·.head)
+  if ← counts.anyM fun a => return (← instantiateMVars a).hasExprMVar then assignCounts qats
+  let qats ← counts.filterMapM fun a => do
     let a ← instantiateMVars a
-    return if !a.hasExprMVar && laws.any (a.isAppOf ·.head) then some a else none
+    return if a.hasExprMVar then none else some a
   if qats.isEmpty then return st
   let mut st := st
   for law in laws do
@@ -6642,9 +6696,11 @@ def planSums (st : St) (qats : Array Expr) : TacticM St := do
       let s0 ← saveState
       try
         st ← joinCounts law st taken a
-        let some i := (freeCounts law st taken a)[0]? | throwError "the state holds none"
-        let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
-        st := st'
+        match (freeCounts law st taken a)[0]? with
+        | some i =>
+          let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
+          st := st'
+        | none => st ← zeroCount law st a n
         taken := taken.push a
       catch ex =>
         trace[fsym] "sums ({law.decl}): {a}: {ex.toMessageData}"
@@ -7150,18 +7206,6 @@ def planShares (st : St) (qshares0 : Array (Array Expr)) : TacticM St := do
               break
       s0.restore
   return st
-
-/-- The conjuncts of a fact, through user definitions. -/
-partial def conjuncts (φ : Expr) (fuel : Nat := 16) : MetaM (Array Expr) := do
-  if fuel == 0 then return #[φ]
-  let φ ← instantiateMVars φ
-  let w ← whnfR φ
-  if w.isAppOfArity ``And 2 then
-    return (← conjuncts w.appFn!.appArg! (fuel - 1)) ++ (← conjuncts w.appArg! (fuel - 1))
-  if let .const c _ := φ.getAppFn then
-    unless ← isLibrary c do
-      if let some u ← unfold1 φ then return ← conjuncts u (fuel - 1)
-  return #[φ]
 
 /-- The size of `bs` from a postcondition fact, or the required size supplied as matching data
 by a rule. Required sizes never enter the arithmetic context as facts. -/
@@ -10624,12 +10668,13 @@ where
       restoreArith
       (← caches).asks.set asks
 
-/-- The backend's loop rule (`Core/Loop`, `Thread/ThreadLoop`, `Conc`): with a measure in a total
-logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
-constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
-(`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
+/-- The backend's loop rule (`Core/Loop`, `Thread/ThreadLoop`, `Conc`): partial correctness without a
+measure in a partial logic, else with one. The rule with a measure of a sequential program is stated for every
+`FLogic`, so a proof over a variable `L : FLogic` has it as total correctness does. `none` in a thread logic that is not
+one of the constants. `ghost`: an invariant with a ghost measure
+(`B.inv … s n`), by `loop_ghost_ex` in a logic with a measure. In the credit mode: the backend's counted
 loop rule (`ZigLean/Sep/Core/Cost.lean`, named here without importing it: a proof that counts
-steps imports it), which only the sequential total logic and `CTriple` have. An error goal
+steps imports it), which the sequential logics and `CTriple` have. An error goal
 (`FErrTriple`) has no loop rule yet: its walk stops at a loop (fail closed). -/
 def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := false) :
     Option Name :=
@@ -10638,28 +10683,28 @@ def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := 
   -- and `Thread/ThreadLoop`; it has no steps to count, so it has no credit mode, `registeredLoop?`)
   else if lifted then
     if L.conc then none
-    else if L.L.isConstOf ``FLogic.total then
-      some (if ghost then ``FTotalTriple.liftLoop_ghost_ex else ``FTotalTriple.liftLoop_measure)
-    else if L.L.isConstOf ``FLogic.partial then some ``FTriple.liftLoop
-    else if L.L.isConstOf ``TLogic.total then
-      some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
-    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
-    else none
+    else if L.thr then
+      if L.L.isConstOf ``TLogic.total then
+        some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
+      else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
+      else none
+    else if L.part then some ``FTriple.liftLoop
+    else some (if ghost then ``FLogic.liftLoop_ghost_ex else ``FLogic.liftLoop_measure)
   else if mode == .credits then
     if L.dl.isSome then some `Zig.CTriple.deadline_loop_exact
     else if L.conc then some `Zig.CTriple.loop_exact
-    else if L.L.isConstOf ``FLogic.total then some `Zig.FTotalTriple.loop_exact
-    else none
+    else if L.thr then none
+    else some `Zig.FLogic.loop_exact
   else if L.dl.isSome then
     some (if ghost then ``CTriple.deadline_loop else ``CTriple.deadline_loop_measure)
   else if L.conc then some ``CTriple.loop
-  else if L.L.isConstOf ``FLogic.total then
-    some (if ghost then ``FTotalTriple.loop_ghost_ex else ``FTotalTriple.loop_measure)
-  else if L.L.isConstOf ``FLogic.partial then some ``FTriple.loop
-  else if L.L.isConstOf ``TLogic.total then
-    some (if ghost then ``FTTotalTriple.loop_ghost_ex else ``FTTotalTriple.loop_measure)
-  else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.loop
-  else none
+  else if L.thr then
+    if L.L.isConstOf ``TLogic.total then
+      some (if ghost then ``FTTotalTriple.loop_ghost_ex else ``FTTotalTriple.loop_measure)
+    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.loop
+    else none
+  else if L.part then some ``FTriple.loop
+  else some (if ghost then ``FLogic.loop_ghost_ex else ``FLogic.loop_measure)
 
 /-- A loop command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`):
 the loop, its body's definition `B` and `B`'s registered `inv`, `meas` and `post`. -/
@@ -10824,6 +10869,8 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
         pure (← named `inv, ← named `post, ← named `step, ← named `s)
       else pure (n - 4 - measured.toNat, n - 3, n - 2, n - 1)
     let mut data : Array (Expr × Nat) := #[(I, iInv), (post, iPost), (s₀, iS)]
+    -- (a rule of every logic, `FLogic.…`: at the goal's, before the step's type is read)
+    if lem.getPrefix == ``FLogic then data := data.push (L.L, ← named `L)
     if measured then
       let some measN := measN? | fail m!"no measure `{B}.meas` for total correctness"
       data := data.push (← atParams measN, ← if L.dl.isSome then named `μ else pure (n - 4))
@@ -12729,7 +12776,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
   -- plan at the entry: after the views of what its plan wanted, reported.
-  -- (a proof over a variable logic has no loop rule: the loop stays a residual)
+  -- (a proof over a variable thread logic has no loop rule: the loop stays a residual)
   -- The registrations are those of the walk's mode at the loop (`loopModeOf`: the credit mode
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
   -- invariant, and a logic without a counted loop rule is an error there, not a residual.
@@ -12739,7 +12786,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if R.mode == .credits && lem?.isNone then
       throwError "fsym: the loop of `{R.body}` is walked in the credit mode (the state holds \
         credits and no plain mode), and this logic has no counted loop rule (`loop_exact`: \
-        `FTotalTriple`, `CTriple`){indentExpr x}"
+        `FLogic`, `CTriple`){indentExpr x}"
   if let (some R, some lem) := (loop?, lem?) then
     if !wanted.isEmpty then
       if let some r ← viewed wanted then return r

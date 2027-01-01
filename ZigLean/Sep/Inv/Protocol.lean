@@ -42,6 +42,22 @@ theorem WP.loop_within (body : CM Tgt σ ε) (again : ε → Bool)
   WP.mono (fun _ _ _ _ hq => hq.2 hq.1)
     (WP.depth (WP.loop_on (Q := fun r G' m' d => d ≤ n₀ → Q r G' m' d) body again inv step h))
 
+/-- **A loop that passes no stop** (`WP.loop` with a measure), as one before the protocol starts, with the goal's post at its
+exits. -/
+theorem WP.loop_meas (body : CM Tgt σ ε) (again : ε → Bool)
+    (inv : σ → (ThreadId → γ) → Mem → Nat → Prop) (meas : σ → Nat)
+    {Q : ε × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (step : ∀ s G m n, inv s G m n → P.WP t (body.run s) (fun r G' m' d =>
+      if again r.1 then inv r.2 G' m' d ∧ d ≤ n ∧ meas r.2 < meas s else Q r G' m' d) G m n)
+    {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat} (h : inv s G m n) :
+    P.WP t ((Zig.loop body again).run s) Q G m n :=
+  WP.loop body again inv meas Q
+    (fun s G m n hi => WP.mono (fun r G' m' d hq => by
+      cases ha : again r.1
+      · simpa [ha] using hq
+      · simp only [ha, ↓reduceIte] at hq ⊢
+        exact ⟨hq.1, (Nat.lt_or_eq_of_le hq.2.1).imp_right (⟨·, hq.2.2⟩)⟩) (step s G m n hi)) s G m n h
+
 /-- **A loop that a local counts** (`WP.loop_on`): its exits are at the place `g i`, where `i` is what the local counts, and the
 code after the loop goes on from the place `g k` of the number `k` at which the loop ends. (`g` and `k` are the rule's
 arguments.) -/

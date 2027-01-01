@@ -210,6 +210,12 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
     let v ← norm args[1]!
     if v.isAppOfArity ``Except.error 3 then ret v.appArg!
     else if v.isAppOfArity ``Except.ok 3 then return #[]
+    -- (the result of a command that no rule is read for: an error, by the test before)
+    else if r.conds.any fun (b, o) => b.appArg! == v && (b.isAppOf `Zig.isNonErr && !o || b.isAppOf `Zig.isErr && o) then
+      ret (← unknown (← inferType e).appArg!)
+    else if r.anyCmd then
+      let res ← unknown (← inferType e).appArg!
+      return #[{ r with res, cmds := r.cmds.push (res, ← norm e) }]
     else throwError "the error of a result that no `match` tests: {v}"
   | ``MonadExcept.throw, _ | ``throwThe, _ => return #[]
   | `Zig.loop, _ =>

@@ -1501,15 +1501,16 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 | `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the posts of the wait and of the load, whose value says that the loop repeats; the loop's rule bounds the stops | yes |
 | `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | yes |
 | `Iogroup/Counter`, `Threads/CounterCode` (`bump`, the spawns, the joins) | the increments done, the threads spawned or joined so far | the steps' posts, and the local that counts | yes (4) |
-| `Shared/Counted/Loop` | the client's own fact `I k`, where a local is `k` | a parameter of the theorem, for every `I`; the walk of the body is a hypothesis (`hbody`) | no: no step of a protocol says what `I` is |
-| `Threads/CounterCode` (the contexts) | the slots below `i` are written, and no thread is spawned | the store's effect on the array | no: `main` runs alone before the protocol starts, so there is no place. It is a fill of an array, in a `WP` |
+| `Shared/Counted/Loop` | the client's own fact `I k`, where a local is `k` | the statement of `work` for every `I` (`I 0` to `I 2`), at the count | yes, by the counted statement in a protocol |
+| `Threads/CounterCode` (the contexts) | the slots below `i` are written, and no thread is spawned | what the protocol asks for at its start (`start_ok`), at the count: `main` runs alone before it, so there is no place | yes, by the counted statement in a protocol |
 | `Atomics/StackCode` | a place where the push is still to do (`g.pushing u`) | the outcomes of the `cmpxchg`, and the place at the loop's entry | yes |
 | `Threadsync/CondCode` (2 loops, one invariant) | the place that the last read state gives (`afterSRead h c (st s)`) | the outcome of the last read, whose value the local holds | yes (2) |
-| `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's specification | no |
+| `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's statement, at the count | yes, by the counted statement in a protocol |
 
 So the statement of the protocol is enough where each iteration ends at the place at which it started, or at one that a local
 counts, also for an operation that is a parameter. The same holds where the
-value read last gives the place. 15 of the 18 loops are generated.
+value read last gives the place. These are 15 of the 18 loops. The specification of what holds after the loop gives the other
+three ("The counted statement in a protocol").
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -1570,7 +1571,18 @@ retry loop) and no relation is guessed. The family (`Air2Lean/InvGenCount.lean`)
 * takes the statement's postcondition at the value for the exit of the loop's test, with the count in the place of the
   bound. Where a hypothesis says that the bound is a list's length (`items.len.toNat = ys.length`), the list's first
   items stand for the list. An assertion that the precondition has word for word is a frame and stays as it is;
-* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure.
+* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure;
+* reads a fact that gives the number of iterations (the function returns the count, and the statement says `r = N`) as the
+  bound `count ≤ N`, with the count in the place of `N` in the rest.
+
+**A statement that counts its steps** (credits `T` in the precondition and no plain mode, receipts `T` in the
+postcondition) gets the credit mode's definitions, `B.credits.inv` and `B.credits.post`. The exact count is `N - count` (the bound
+for `N` where the loop's test is its only exit), and the counted loop rule pays one credit for each run of the body. When `T` is more than
+`N + 1`, the iterations cost more, and the invariant holds the rest: the credits that the function needs **from the state after `i`
+iterations**, which is `T` with the precondition's variables as the postcondition gives them at the count (`xs` is now
+`xs ++ ys.take i`) and the part of the bound that is left (`ys.drop i`), and the receipts of what is spent. The laws
+that the walk needs are about `T`: how it splits into a credit for each run and the rest, and what one iteration takes
+off the rest (`pushAllSteps_eq`, `ranSteps_at`). The statement may be about every logic `L : FLogic`.
 
 Why the postcondition at the count is an invariant is said by laws of the statement's relations (`@[fsym]`), next to their
 definitions: they hold of no iteration and of one more, and an exit gives what the function promises
@@ -1579,13 +1591,53 @@ function against the statement, with the rules of the calls. A call through a po
 (`Table.callOr`).
 
 Outside the family, each with its reason in the record: a count that does not start at 0, a function that does more after
-the loop than return, a postcondition that does not depend on the number of iterations, and a statement whose
-postcondition at the count is no invariant.
+the loop than return, a postcondition that does not depend on the number of iterations, a statement whose
+postcondition at the count is no invariant, and a statement that counts its steps and does not say how many
+iterations of a loop with two exits run.
 
 Clients: `solveUntil` (`tests/roadmap/deadline-budget`, statement `SolveStmt` in `DeadlineBudget/Spec.lean`), whose
 hand-written invariant is deleted: a solver of any kind, called through a pointer until a clock's deadline or a
 cap; and `tests/roadmap/loop-tactics/upto` (`upto.zig`: a number of steps, a search with a cap, items sent while there is room,
-and four loops outside the family; mutants of the invariants and of the program).
+and four loops outside the family; mutants of the invariants and of the program); and `pushAll`
+(`tests/roadmap/queue-adt`, statement `PushAllStmt` in `QueueAdt/PushSpec.lean`), whose hand-written invariant is deleted: the pushes
+of a slice's items to any queue, in every logic, with the exact steps of a push of any cost, until the queue is full.
+
+### Implemented: the counted statement in a protocol (ledger #invgen-protocol-loop)
+
+Three loops over a protocol are in no family above, since no step gives the thread's place: what an iteration does is
+the client's (`I k` leads to `I (k + 1)`, for every `I`), or the function's own relation says it (a run of `k` rounds), or the
+protocol has not started. In all three the program says how often the loop runs, and the specification says what holds after
+that many iterations. So the invariant is **the specification at the count** (`Air2Lean/InvGenCountProtocol.lean`), as for the
+counted statement of a triple. The specification (`--contract`) is one of two:
+
+* **a statement about the function that runs the loop**, `params → Prop`, whose conclusion is `P.WP t (F …) Q G m d`: the
+  postcondition at the value for the exit of the loop's test. The function is a translated one or a field of a code structure;
+* **a theorem that starts the protocol**, `… → P.inv G m`, for a loop that makes none of the protocol's steps and that none
+  precedes: its premises, and the ghost values `G`. Such a loop passes no stop, so it has a measure too (`WP.loop_meas`).
+
+For example, with the statement that `work` leads from `I 0` to `I 2`, and with the start that asks for four filled contexts:
+
+    Code.body.inv K t I s G m _ := m.current = t ∧ ∃ k, (K.cnt s).toNat = k ∧ k ≤ 2 ∧ I k G m
+    CounterCode.l9.inv K n hOf s G m _ :=
+      K.hOf s = hOf ∧ G = G0 ∧ PreA m ∧ PreB m ∧ … ∧
+        ∃ k, (K.l6 s).toNat = k ∧ k ≤ 4 ∧ ∀ blk, m.blocks[1]? = some blk → ∀ j < k, SlotOk n blk.bytes j
+
+**Where the count goes.** A bound that is a term of the parameters (`cap`) is replaced where it occurs. A bound that is a
+number of the program (`4`) may be a size in another place, as in `curBytes m 0 0 4`. So it is replaced where a quantifier
+ranges over it (`∀ j < 4`), or if the specification has it once; else the loop is refused. The local has to start at 0 and to go
+up by 1 on every path that repeats the loop, after a test that it is below the bound. A local that every iteration keeps is a
+parameter. A bound on the stops left (`d' ≤ d`) is the loop rule's (`WP.loop_within`).
+
+The generator does not walk the step (`unwalked`), as for the other loops over a protocol. What makes the statement an
+invariant are the laws of its relations (`EventReuse.Paused.Answer.more`, …).
+
+Outside, each with its reason in the record (`tests/roadmap/loop-tactics/promises`): a specification that has the number twice
+without a quantifier (`twice`) or not at all (`silent`), a count that does not start at 0 (`late`), a postcondition that counts
+the stops (`paid`), and for a code structure one about the value that the function returns (`valued`).
+
+Clients: `solvePaused` (`tests/roadmap/event-reuse`, statement `SolvePausedStmt`), the worker of the counted clients
+(`Proofs/Shared/Counted`, `Code.WorkStmt`; its users are `MutexCounter/IoCode`, `Sync/RwRead` and `Sync/SemCounter`) and the first
+loop of `Proofs/Threads/CounterCode` (`start_ok`). Their hand-written invariants are deleted.
 
 ### Implemented: the wait (loops that ask until the answer ends them)
 
@@ -1824,7 +1876,7 @@ the fact that the exit's counter is a multiple of it (`roundUp_total` bounds the
 
 A pure function (`Zig.Result`) runs its loops over `Zig.M σ ε`, which has no memory; a caller
 runs such a loop lifted into memory, `StateT.lift ((Zig.loop body again).run s)`, and `fsym` steps
-it with the lifted loop rules (`FTotalTriple.liftLoop_measure`, `ZigLean/Sep/Core/Loop.lean`) and
+it with the lifted loop rules (`FLogic.liftLoop_measure`, `ZigLean/Sep/Core/Loop.lean`) and
 the same `@[fsym_inv]` registrations as a memory loop's. The generator reads such a body too
 (`candLoop`: a body whose declared type is `Zig.M σ ε`), and its step check is the lifted run
 (`Cand.lift`, `Cand.cmd`). It reads `Zig.call` of a pure computation: an item of an array
@@ -2187,18 +2239,16 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 
 ### Hand-written loop invariants that remain
 
-Counted on 2026-12-31 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+Counted on 2027-01-01 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
 files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
 `loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
 one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Shared`, `Threads`; `tests/roadmap/event-reuse` | 3 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
-| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call. The statement is for every queue and every logic `L` with `L.Pushes`, and it pays for each step. `fsym` has no loop rule for a variable `FLogic` and a counted rule for total and concurrent triples only, so the walk that would check an invariant stops at the loop |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 
-So 5 loops keep a hand-written invariant: 3 concurrent and 2 sequential.
+So 1 loop keeps a hand-written invariant, a sequential one.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2208,7 +2258,8 @@ waits of the hand-off (2), of `late` and of the gate are generated since, which 
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
 (4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10. The
 loops whose place the value read last gives (3) make it 7, and the counted statement (`solveUntil`) and the wait (`putc`)
-make it 5.
+make it 5. The counted statement that pays for each step (`pushAll`) makes it 4, and the counted statement in a protocol (3)
+makes it 1.
 
 ### Engine ledger rows
 
