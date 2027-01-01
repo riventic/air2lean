@@ -2179,9 +2179,9 @@
       ],
       "budget": {
         "recorded": {
-          "revision": "28f2779d311d07498e03ce51f83b5762812813ee",
-          "recorded_at": "2026-12-30T19:15:40+00:00",
-          "translator_sha256": "d0eb0496a5bff447b031bd02ee9c7412a42406f3f410149d0e8526dbdbfdd72f"
+          "revision": "a9ba938dddf9690be7a650bc8d05881c98395642",
+          "recorded_at": "2027-01-01T16:09:21+00:00",
+          "translator_sha256": "b3f92d1ab85baeb5dadf9608e6cf172de2587d2c25cb79f6e2623d9d87e37305"
         },
         "output": {
           "bytes": 79023,
@@ -2193,74 +2193,76 @@
         },
         "phases": {
           "check": {
-            "baseline_seconds": 0.022703,
-            "max_seconds": 0.273,
-            "portable_max_seconds": 1.023
+            "baseline_seconds": 0.023676,
+            "max_seconds": 0.274,
+            "portable_max_seconds": 1.024
           },
           "elaborate": {
-            "baseline_seconds": 4.3175,
-            "max_seconds": 14.317,
-            "portable_max_seconds": 34.318,
-            "baseline_peak_rss_kib": 987144,
-            "max_peak_rss_kib": 1283287,
-            "portable_max_peak_rss_kib": 1974288,
-            "baseline_ratio": 0.56,
-            "max_ratio": 2.56
+            "baseline_seconds": 4.1329,
+            "max_seconds": 14.133,
+            "portable_max_seconds": 34.133,
+            "baseline_peak_rss_kib": 968784,
+            "max_peak_rss_kib": 1259419,
+            "portable_max_peak_rss_kib": 1937568,
+            "baseline_ratio": 0.541,
+            "max_ratio": 2.541
           },
           "emit": {
-            "baseline_seconds": 0.05628,
-            "max_seconds": 0.306,
-            "portable_max_seconds": 1.056
+            "baseline_seconds": 0.056946,
+            "max_seconds": 0.307,
+            "portable_max_seconds": 1.057
           },
           "normalize": {
-            "baseline_seconds": 0.007742,
-            "max_seconds": 0.258,
-            "portable_max_seconds": 1.008
+            "baseline_seconds": 0.008624,
+            "max_seconds": 0.259,
+            "portable_max_seconds": 1.009
           },
           "parse": {
-            "baseline_seconds": 0.052289,
-            "max_seconds": 0.302,
-            "portable_max_seconds": 1.052
+            "baseline_seconds": 0.053709,
+            "max_seconds": 0.304,
+            "portable_max_seconds": 1.054
           },
           "proof.cold": {
-            "baseline_seconds": 173.9686,
-            "max_seconds": 260.953,
-            "portable_max_seconds": 1043.812,
-            "baseline_peak_rss_kib": 5643052,
-            "max_peak_rss_kib": 7335967,
-            "portable_max_peak_rss_kib": 11286104,
-            "baseline_ratio": 22.548,
-            "max_ratio": 45.096
+            "baseline_seconds": 162.0163,
+            "max_seconds": 243.024,
+            "portable_max_seconds": 972.098,
+            "baseline_peak_rss_kib": 5636908,
+            "max_peak_rss_kib": 7327980,
+            "portable_max_peak_rss_kib": 11273816,
+            "baseline_ratio": 21.195,
+            "max_ratio": 42.39
           },
           "proof.warm": {
-            "baseline_seconds": 0.1374,
-            "max_seconds": 10.137,
-            "portable_max_seconds": 30.137,
-            "baseline_peak_rss_kib": 124984,
-            "max_peak_rss_kib": 387128,
-            "portable_max_peak_rss_kib": 649272,
+            "baseline_seconds": 0.1339,
+            "max_seconds": 10.134,
+            "portable_max_seconds": 30.134,
+            "baseline_peak_rss_kib": 135172,
+            "max_peak_rss_kib": 397316,
+            "portable_max_peak_rss_kib": 659460,
             "baseline_ratio": 0.018,
             "max_ratio": 2.018
           },
           "translate.cold": {
-            "baseline_seconds": 0.3142,
-            "max_seconds": 0.628,
-            "portable_max_seconds": 3.142,
-            "baseline_peak_rss_kib": 108168,
-            "max_peak_rss_kib": 173704,
-            "portable_max_peak_rss_kib": 324504
+            "baseline_seconds": 0.3243,
+            "max_seconds": 0.649,
+            "portable_max_seconds": 3.243,
+            "baseline_peak_rss_kib": 108016,
+            "max_peak_rss_kib": 173552,
+            "portable_max_peak_rss_kib": 324048
           },
           "translate.warm": {
-            "baseline_seconds": 0.3195,
-            "max_seconds": 0.639,
-            "portable_max_seconds": 3.195,
-            "baseline_peak_rss_kib": 108416,
-            "max_peak_rss_kib": 173952,
-            "portable_max_peak_rss_kib": 325248
+            "baseline_seconds": 0.3223,
+            "max_seconds": 0.645,
+            "portable_max_seconds": 3.223,
+            "baseline_peak_rss_kib": 107736,
+            "max_peak_rss_kib": 173272,
+            "portable_max_peak_rss_kib": 323208
           }
         },
         "proof_modules": [
+          "Proofs.Shared.Counted.Forms",
           "Proofs.Shared.Counted.Loop",
+          "Proofs.Shared.Counted.LoopInv",
           "Proofs.Shared.Counted.Site",
           "Proofs.Shared.Handoff.IoCode",
           "Proofs.Shared.Handoff.IoForms",
@@ -2293,54 +2295,54 @@
         ],
         "modules": {
           "Proofs.Shared.Handoff.IoCode": {
-            "baseline_seconds": 20.0757,
-            "baseline_ratio": 2.602,
-            "max_ratio": 5.204
+            "baseline_seconds": 15.5528,
+            "baseline_ratio": 2.035,
+            "max_ratio": 4.069
           },
           "Proofs.Shared.MutexCounter.IoCode": {
-            "baseline_seconds": 37.3031,
-            "baseline_ratio": 4.835,
-            "max_ratio": 9.67
+            "baseline_seconds": 37.1099,
+            "baseline_ratio": 4.855,
+            "max_ratio": 9.709
           },
           "Proofs.Sync.Gen": {
-            "baseline_seconds": 4.8434,
-            "baseline_ratio": 0.628,
-            "max_ratio": 1.628
+            "baseline_seconds": 4.7426,
+            "baseline_ratio": 0.62,
+            "max_ratio": 1.62
           },
           "Proofs.Sync.Handoff": {
-            "baseline_seconds": 23.0799,
-            "baseline_ratio": 2.991,
-            "max_ratio": 5.983
+            "baseline_seconds": 22.8324,
+            "baseline_ratio": 2.987,
+            "max_ratio": 5.974
           },
           "Proofs.Sync.Mailbox.Main": {
-            "baseline_seconds": 3.0416,
-            "baseline_ratio": 0.394,
-            "max_ratio": 1.394
+            "baseline_seconds": 2.5533,
+            "baseline_ratio": 0.334,
+            "max_ratio": 1.334
           },
           "Proofs.Sync.Mutex": {
-            "baseline_seconds": 9.1505,
-            "baseline_ratio": 1.186,
-            "max_ratio": 2.372
+            "baseline_seconds": 8.846,
+            "baseline_ratio": 1.157,
+            "max_ratio": 2.314
           },
           "Proofs.Sync.SemCounter": {
-            "baseline_seconds": 25.0793,
-            "baseline_ratio": 3.251,
-            "max_ratio": 6.501
+            "baseline_seconds": 25.1555,
+            "baseline_ratio": 3.291,
+            "max_ratio": 6.582
           },
           "Proofs.Sync.SemCounter.Code": {
-            "baseline_seconds": 25.3797,
-            "baseline_ratio": 3.289,
-            "max_ratio": 6.579
+            "baseline_seconds": 21.5481,
+            "baseline_ratio": 2.819,
+            "max_ratio": 5.638
           },
           "Proofs.Sync.SemCounter.Start": {
-            "baseline_seconds": 2.6425,
-            "baseline_ratio": 0.342,
-            "max_ratio": 1.342
+            "baseline_seconds": 2.5439,
+            "baseline_ratio": 0.333,
+            "max_ratio": 1.333
           },
           "Proofs.Sync.SnapshotCache.Client": {
-            "baseline_seconds": 6.2436,
-            "baseline_ratio": 0.809,
-            "max_ratio": 1.809
+            "baseline_seconds": 5.1415,
+            "baseline_ratio": 0.673,
+            "max_ratio": 1.673
           }
         }
       }
