@@ -1,0 +1,246 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "arch8",
+  "features": [],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "union_places.putCall",
+ "module": "root",
+ "src": {
+  "file": "union_places.zig",
+  "module": "union_places",
+  "decl_line": 133
+ },
+ "params": [
+  0,
+  1
+ ],
+ "noalias": [],
+ "ret": 2,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 18
+  },
+  {
+   "id": 3,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "union_places.failing",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 2,
+     "val": "{}"
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 3,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "union",
+   "name": "union_places.Result",
+   "module": "root",
+   "layout": "auto",
+   "tag": 6,
+   "fields": [
+    {
+     "name": "read",
+     "ty": 7
+    },
+    {
+     "name": "maybe",
+     "ty": 8
+    },
+    {
+     "name": "code",
+     "ty": 9
+    },
+    {
+     "name": "count",
+     "ty": 10
+    },
+    {
+     "name": "none",
+     "ty": 2
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (u32) union_places.Result"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(union_places.Result).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 11,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "read",
+     "value": "0"
+    },
+    {
+     "name": "maybe",
+     "value": "1"
+    },
+    {
+     "name": "code",
+     "value": "2"
+    },
+    {
+     "name": "count",
+     "value": "3"
+    },
+    {
+     "name": "none",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 9,
+   "payload": 1,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 9,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Bad",
+    "Other"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

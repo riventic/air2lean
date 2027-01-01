@@ -15,8 +15,8 @@ so this file follows a value to its parts (`errFacts`), and names for each what 
   for the tagged unions, `Air2Lean/SemDefined.lean`), and so has the function of a task;
 * an error that moves to a larger set is one of it (`.within`).
 
-What has none of these is refused with its source as the reason: a value but a parameter that a loop
-takes from outside, one that it gives, and the result of a call without such a theorem.
+What has none of these is refused with its source as the reason: a value that a loop takes
+from outside, unless it is a parameter, or that it gives, and the result of a call without such a theorem.
 -/
 
 namespace Air2Lean.Certificate
@@ -77,8 +77,8 @@ structure ErrSource where
 def ErrSource.why (src : ErrSource) (n : String) : String :=
   ((src.noLaw.find? (·.1 == n)).map (·.2)).getD "which nothing describes"
 
-/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes, and the parameters,
-`brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
+/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes, and the
+parameters, `brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
 itself (register locals and read-only copies), and `stored` the values that the function writes to each and to its parts. -/
 structure ErrRegion where
   region : Std.HashMap InstId Inst

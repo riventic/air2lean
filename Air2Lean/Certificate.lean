@@ -376,7 +376,8 @@ about them. -/
 def unionName (n : String) : String := "union_" ++ nameText n
 
 /-- The test of a value of the type `t`, in the generated code's type, that each error in it is one of its declared set
-(`Sem.TypedOn`), for a type with one (`hasDeclaredErr`). That of a struct or a union is a definition (`structDecls`, `unionDecls`). -/
+(`Sem.TypedOn`), for a type with one (`hasDeclaredErr`). That of a struct or a union is a
+definition (`structDecls`, `unionDecls`). -/
 partial def errTest (f : Func) (t : TyId) : String :=
   if !hasDeclaredErr f t then "(fun _ => true)" else match f.types[t]? with
   | some (.errorSet (some names)) => s!"(fun e => List.contains {list str names} e)"
@@ -2554,8 +2555,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"theorem {x}.enc_ofSum : ∀ v, {x}.enc ({x}.ofSum v) =",
     s!"    {sum "encLast" "encCons" (fun sc => s!"(fun {sc.binder} => {sc.enc "v"})") true} v"] ++
     alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++
-    #[
-    s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
+    #[s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
     alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
     (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | ({U}.{hn s!"undef_{m}"} _ _), h => by cases h")
   if noPtrTy f t then
@@ -4137,9 +4137,16 @@ def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» .. | .tryPtr ..)
 
+/-- Is a `try` of `f` on a parameter? -/
+def paramTry (f : Func) : Bool :=
+  let insts := allInsts f.body
+  insts.any fun i => match i.op with
+    | .«try» (.inst x) _ => insts.any fun j => j.id == x && (j.op matches .arg _)
+    | _ => false
+
 /-- The rule that unfolds the generated definition `gen` of `f`: a definition that is one `match` on a
 parameter has an equation per constructor, and only its `eq_def` rewrites it at a variable. -/
-def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++ ".eq_def" else gen
+def unfoldName (f : Func) (gen : String) : String := if enumSwitch f || paramTry f then gen ++ ".eq_def" else gen
 
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
 that the AIR does not have (`boundsReason`): each branch and each result of `numLaws` that returns gives its
@@ -4413,12 +4420,12 @@ def loopAlt (info : LoopCertData) (d : String) (views : Array ViewParam) (held :
   let exact_ := if exits.isSome then ["⟨ha, hk⟩"] else []
   let names := ", ".intercalate (exact_ ++ if held.isSome then ["hj", "hi"] else [])
   let simp (rules at_ : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{rules}{set}]{at_}"
-  s!"    | ({start}\n       rintro {pat} {if exits.isSome && held.isNone then "⟨ha, hk⟩" else s!"⟨{names}⟩"}\n       cases e <;> " ++
+  s!"    | ({start}\n       rintro {pat} {if exits.isSome && held.isNone then "⟨ha, hk⟩" else s!"⟨{names}⟩"}\n       cases e <;>" ++
     match held with
-    | none => simp "" " at ha hk ⊢" ++ ")"
+    | none => s!" {simp "" " at ha hk ⊢"})"
     | some h =>
-      (if exits.isSome then s!"{simp "" " at ha hk"} <;>\n       " else "") ++
-        s!"((try dsimp only [heldExit_{h.d}] at hj); (try dsimp only [held_{h.d}] at hi);\n        first\n          | {simp "↓hj, ↓hi, " ""}\n          | {simp "↓hi, " ""}\n          | {simp "↓hj, " ""}\n          | {simp "" ""}))"
+      (if exits.isSome then s!" {simp "" " at ha hk"} <;>" else "") ++
+        s!"\n       ((try dsimp only [heldExit_{h.d}] at hj); (try dsimp only [held_{h.d}] at hi);\n        first\n          | {simp "↓hj, ↓hi, " ""}\n          | {simp "↓hi, " ""}\n          | {simp "↓hj, " ""}\n          | {simp "" ""}))"
 
 /-- What a certificate says of every result of a called function (`resultCert`), beside the Lean type. -/
 inductive ResultLaw where
@@ -6450,6 +6457,9 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
         let args := argsOf params
         out := out.push s!"      | exact {hyp} {args}"
         if let some s := e.steps.call decl.source callee.source then
+          -- The result of the call is the result here. An approximation of the clique has no fact that it is defined.
+          out := out.push <| s!"      | exact Lean.Order.PartialOrder.rel_trans ({hyp} {args}) " ++
+            "(Lean.Order.PartialOrder.rel_of_eq (bind_pure _).symm)"
           out := out.push <| bindPrefix s!"({hyp} {args})" "_" "(fun _ h => h)" ++
             s!"         rintro {if mem then "⟨r, m⟩" else "r"} h; {s.known}\n         {s.finish known})"
         else
