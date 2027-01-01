@@ -4962,9 +4962,10 @@ unknown alignment has none, nor has a cast of a nullable pointer to a `volatile`
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
   if f.volatileTy t && src.any f.nullable then none else castAlignOf f t
 
-/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
-stays the address of that copy, and one in a register local (only to a const pointer, `readStep`) stays that. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
-operand that an instruction reads it for, as `undefPtrProgram` gives every other one this cast. -/
+/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy stays the address of
+that copy, and one in a register local (only to a const pointer, `readStep`) stays that. An `undefined` pointer is the
+next word of the oracle (`Zig.undefPtr`): the one operand that an instruction reads it for, as `undefPtrProgram` gives
+every other one this cast. -/
 def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value :=
   if undefCast f a b then do pure (.ptr (← Zig.undefPtr))
   else do

@@ -171,6 +171,9 @@ These runners also report kills of mutants that are not edits of a retained tran
   alignment, an error lost in a coercion. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/operand_certificates.py` (V02): changes of the generated `==` of optionals: another
   operand, another constant. The certificate must fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/local_certificates.py` (V02): changes of the generated reads and writes of a local that is a
+  value: another field, an older value, a write lost, the length of another slice. The certificate must fail at the step
+  theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.

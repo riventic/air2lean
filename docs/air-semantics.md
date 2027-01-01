@@ -2672,6 +2672,9 @@ is an error of the run.
 * `tests/roadmap/air-semantics/operand_certificates.py`: the certificates of casts of constants, of slicings whose
   bounds come from a product or a quotient, and of `==` of optionals (`optionals/`), with mutants of the generated code;
   and the reasons of the slicings and constants that are refused.
+* `tests/roadmap/air-semantics/local_certificates.py`: the certificates of locals that are values (`locals/`: read through a
+  const pointer, `packed` and used field by field, a slice whose length is read in place), 64-bit little- and big-endian and
+  32-bit; the locals whose address something else sees, which are blocks; and mutants of the generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
