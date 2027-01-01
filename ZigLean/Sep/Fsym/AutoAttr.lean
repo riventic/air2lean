@@ -269,23 +269,48 @@ def SumLaw.ofDecl (decl : Name) : MetaM (Except MessageData SumLaw) := do
       return .error "the count is not a natural number"
     return .ok { decl, head, arg := i, symm }
 
+/-- The **zero** of a counted head (`@[fsym_plan]`): the theorem `decl` states `X … 0 … = emp`. -/
+structure ZeroLaw where
+  decl : Name
+  head : Name
+  deriving Inhabited
+
+open Meta in
+/-- The zero of `decl`, or why its statement is not one. -/
+def ZeroLaw.ofDecl (decl : Name) : MetaM (Except MessageData ZeroLaw) := do
+  forallTelescopeReducing (← getConstInfo decl).type fun _ concl => do
+    let some (_, l, r) := concl.eq? | return .error "the conclusion is not an equation"
+    unless r.isConstOf `Zig.FAssn.emp do return .error "the right side is not `emp`"
+    let some head := l.getAppFn.constName? | return .error "the left side is not a constant application"
+    unless (l.getAppArgs.filter (·.nat? == some 0)).size == 1 do
+      return .error "the left side has not one count `0`"
+    return .ok { decl, head }
+
 /-- A law that the planner plans a head's atoms by (`@[fsym_plan]`). -/
 inductive PlanLaw where
   | range (law : RangeLaw)
   | sum (law : SumLaw)
+  | zero (law : ZeroLaw)
   deriving Inhabited
 
 def PlanLaw.head : PlanLaw → Name
   | .range l => l.head
   | .sum l => l.head
+  | .zero l => l.head
+
+/-- A head has one law to split its atoms and one zero. -/
+def PlanLaw.isZero : PlanLaw → Bool
+  | .zero _ => true
+  | _ => false
 
 /-- The law's theorem and its kind, for a message. -/
 def PlanLaw.describe : PlanLaw → MessageData
   | .range l => m!"the range law {l.decl}"
   | .sum l => m!"the sum law {l.decl}"
+  | .zero l => m!"the zero {l.decl}"
 
 /-- The laws (`@[fsym_plan]`), in declaration order: the planner's declared table. A head has
-one law (its atoms are planned in one way). -/
+one law (its atoms are planned in one way), and a counted head its zero. -/
 initialize fsymPlanExt : SimpleScopedEnvExtension PlanLaw (Array PlanLaw) ←
   registerSimpleScopedEnvExtension {
     addEntry := fun s n => s.push n
@@ -300,10 +325,14 @@ def rangeLaws (env : Environment) : Array RangeLaw :=
 def sumLaws (env : Environment) : Array SumLaw :=
   (fsymPlanExt.getState env).filterMap fun | .sum l => some l | _ => none
 
+/-- The zero of the counted head `head`. -/
+def zeroLaw? (env : Environment) (head : Name) : Option Name :=
+  (fsymPlanExt.getState env).findSome? fun | .zero l => if l.head == head then some l.decl else none | _ => none
+
 initialize registerBuiltinAttribute {
   name := `fsym_plan
-  descr := "a range law `X lo m ⋆ X m hi = X lo hi` or a sum law `X (a + b) = X a ⋆ X b` that the \
-    full-state symbolic executor `fsym` plans by"
+  descr := "a range law `X lo m ⋆ X m hi = X lo hi`, a sum law `X (a + b) = X a ⋆ X b` or a zero \
+    `X 0 = emp` that the full-state symbolic executor `fsym` plans by"
   add := fun decl _ kind => do
     let law ← match ← (RangeLaw.ofDecl decl).run' {} {} with
       | .ok law => pure (PlanLaw.range law)
@@ -311,9 +340,13 @@ initialize registerBuiltinAttribute {
         match ← (SumLaw.ofDecl decl).run' {} {} with
         | .ok law => pure (PlanLaw.sum law)
         | .error noSum =>
-          throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
-            ({noRange}) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum})"
-    if let some l := (fsymPlanExt.getState (← getEnv)).find? (·.head == law.head) then
+          match ← (ZeroLaw.ofDecl decl).run' {} {} with
+          | .ok law => pure (PlanLaw.zero law)
+          | .error noZero =>
+            throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
+              ({noRange}), a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum}) or a zero \
+              `X … 0 … = emp` ({noZero})"
+    if let some l := (fsymPlanExt.getState (← getEnv)).find? fun l => l.head == law.head && l.isZero == law.isZero then
       throwError "@[fsym_plan] {decl}: `{law.head}` already has {l.describe}"
     fsymPlanExt.add law kind
 }

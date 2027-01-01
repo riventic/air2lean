@@ -9,7 +9,9 @@ smaller ghost measure `n' < n`, or exits with `post` (`floopNext`). The measure 
 invariant, so it can count what the locals alone do not give (the rest of a list, the free slots
 of a buffer); a measure on the locals is `FTotalTriple.loop_measure`.
 
-* `FTotalTriple.loop_ghost`: total correctness, by strong induction on the measure.
+* `FLogic.loop_ghost`, `loop_ghost_ex`, `loop_measure`: every logic of a sequential program (`L : FLogic`, a
+  variable too), by strong induction on the measure. `FTotalTriple.loop_ghost` and its siblings are total
+  correctness.
 * `FTotalTriple.loop_dispatch`: a dispatch loop (labelled `switch`, `continue :sw`): the invariant
   indexed by the selector's state, the measure `B * data + rank` (lexicographic for ranks below `B`).
 * `FTriple.loop`: partial correctness without a measure, by fixpoint induction
@@ -138,7 +140,7 @@ theorem floopNext_exit {again : ε → Bool} {inv : σ → Nat → FAssn} {post 
     floopNext again inv post n (e, s) r := by
   simpa only [floopNext, ha, Bool.false_eq_true, ↓reduceIte] using hp
 
-/-- A measure on the locals is the ghost measure `n = μ s` (every total loop rule's step). -/
+/-- A measure on the locals is the ghost measure `n = μ s` (the step of every loop rule with a measure). -/
 theorem floopNext_measure {again : ε → Bool} {I : σ → FAssn} {μ : σ → Nat} {post : ε × σ → FAssn}
     {s : σ} {n : Nat} (hn : n = μ s) (x : ε × σ) (r : Res)
     (h : (if again x.1 then ⟪μ x.2 < μ s⟫ ⋆ I x.2 else post x) r) :
@@ -150,51 +152,63 @@ theorem floopNext_measure {again : ε → Bool} {I : σ → FAssn} {μ : σ → 
     obtain ⟨hlt, hi⟩ := sep_lift.mp h
     exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)
 
-/-- **A loop with an invariant and a ghost measure** (total correctness): one run of the body
-from `inv s n` repeats with `inv s' n'` for some `n' < n`, or exits with `post`. -/
+/-- **A loop with an invariant and a ghost measure, in every logic**: one run of the body from
+`inv s n` repeats with `inv s' n'` for some `n' < n`, or exits with `post`. The measure makes the number of
+runs finite, so the rule needs nothing but the fields of the logic (`FLogic`: `bind`, `ex`, `lift` and
+the rule of `pure`), no property of `L`: a proof over a variable `L : FLogic` has it too. -/
+theorem FLogic.loop_ghost (L : FLogic) {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s n, L.T (inv s n) (body.run s) (floopNext again inv post n)) (s : σ) (n : Nat) :
+    L.T (inv s n) ((Zig.loop body again).run s) post := by
+  induction n using Nat.strongRecOn generalizing s with
+  | ind n ih =>
+    rw [loop_run]
+    refine L.bind (step s n) fun ⟨e, s'⟩ => ?_
+    cases h : again e
+    · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
+      exact L.ret _
+    · simp only [floopNext, h, ↓reduceIte]
+      exact L.ex fun n' => L.lift fun hlt => ih n' hlt s'
+
+/-- The loop from the invariant at some measure. -/
+theorem FLogic.loop_ghost_ex (L : FLogic) {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s n, L.T (inv s n) (body.run s) (floopNext again inv post n)) (s : σ) :
+    L.T (FAssn.ex (inv s)) ((Zig.loop body again).run s) post :=
+  L.ex fun n => L.loop_ghost inv post step s n
+
+/-- **A loop with an invariant and a measure on the locals, in every logic**: one run of the
+body from `I s` repeats with `I s'` and `μ s' < μ s`, or exits with `post`. -/
+theorem FLogic.loop_measure (L : FLogic) {body : MM σ ε} {again : ε → Bool} (I : σ → FAssn)
+    (μ : σ → Nat) (post : ε × σ → FAssn)
+    (step : ∀ s, L.T (I s) (body.run s)
+      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) :
+    L.T (I s) ((Zig.loop body again).run s) post :=
+  L.pre (L.loop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
+    (fun s _ => L.lift fun hn => L.post (step s) (floopNext_measure hn)) s (μ s))
+    fun _ hr => sep_lift.mpr ⟨rfl, hr⟩
+
+/-- `FLogic.loop_ghost` for total correctness. -/
 theorem FTotalTriple.loop_ghost {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
     (post : ε × σ → FAssn)
     (step : ∀ s n, FTotalTriple (inv s n) (body.run s) (floopNext again inv post n)) :
-    ∀ s n, FTotalTriple (inv s n) ((Zig.loop body again).run s) post := by
-  refine fun s n => FTotalTriple.rec_group
-    (fun sn : σ × Nat => (Zig.loop body again).run sn.1)
-    (fun sn => inv sn.1 sn.2) (fun _ => post) Prod.snd ?_ (s, n)
-  intro ⟨s, n⟩ ih
-  rw [loop_run]
-  refine FTotalTriple.bind (step s n) fun ⟨e, s'⟩ => ?_
-  cases h : again e
-  · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
-    exact FTotalTriple.ret _
-  · simp only [floopNext, h, ↓reduceIte]
-    exact FTotalTriple.ex fun n' => FTotalTriple.lift fun hlt => ih (s', n') hlt
+    ∀ s n, FTotalTriple (inv s n) ((Zig.loop body again).run s) post :=
+  FLogic.total.loop_ghost inv post step
 
-/-- The loop from the invariant at some measure. -/
+/-- `FLogic.loop_ghost_ex` for total correctness. -/
 theorem FTotalTriple.loop_ghost_ex {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
     (post : ε × σ → FAssn)
     (step : ∀ s n, FTotalTriple (inv s n) (body.run s) (floopNext again inv post n)) (s : σ) :
     FTotalTriple (FAssn.ex (inv s)) ((Zig.loop body again).run s) post :=
-  FTotalTriple.ex fun n => FTotalTriple.loop_ghost inv post step s n
+  FLogic.total.loop_ghost_ex inv post step s
 
-/-- A step with a measure on the locals is a step with the ghost measure `n = μ s`: the step of
-`loop_ghost` that `loop_measure` (and the lifted `liftLoop_measure`) take, for any command `c s`
-of one run of the body. -/
-theorem FTotalTriple.measure_step {c : σ → MemM (ε × σ)} {again : ε → Bool} (I : σ → FAssn)
-    (μ : σ → Nat) (post : ε × σ → FAssn)
-    (step : ∀ s, FTotalTriple (I s) (c s)
-      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) (n : Nat) :
-    FTotalTriple (⟪n = μ s⟫ ⋆ I s) (c s) (floopNext again (fun s n => ⟪n = μ s⟫ ⋆ I s) post n) :=
-  FTotalTriple.lift fun hn => (step s).post (floopNext_measure hn)
-
-/-- **A loop with an invariant and a measure on the locals** (total correctness): one run of the
-body from `I s` repeats with `I s'` and `μ s' < μ s`, or exits with `post`. -/
+/-- `FLogic.loop_measure` for total correctness. -/
 theorem FTotalTriple.loop_measure {body : MM σ ε} {again : ε → Bool} (I : σ → FAssn) (μ : σ → Nat)
     (post : ε × σ → FAssn)
     (step : ∀ s, FTotalTriple (I s) (body.run s)
       (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) :
-    ∀ s, FTotalTriple (I s) ((Zig.loop body again).run s) post := fun s =>
-  (FTotalTriple.loop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
-    (FTotalTriple.measure_step (c := fun s => body.run s) I μ post step) s (μ s)).pre
-    fun _ hr => sep_lift.mpr ⟨rfl, hr⟩
+    ∀ s, FTotalTriple (I s) ((Zig.loop body again).run s) post :=
+  FLogic.total.loop_measure I μ post step
 
 /-! ## Loops of pure functions
 
@@ -258,47 +272,40 @@ theorem FTriple.liftLoop {body : M σ ε} {again : ε → Bool} (inv : σ → FA
   · simp only [↓reduceIte]
     exact hl s'
 
-/-- **A pure function's loop with an invariant and a ghost measure** (total correctness), lifted
-into memory: `FTotalTriple.loop_ghost` for `StateT.lift ((Zig.loop body again).run s)`. -/
-theorem FTotalTriple.liftLoop_ghost {body : M σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
+/-- **A pure function's loop with an invariant and a ghost measure, in every logic**, lifted
+into memory: `FLogic.loop_ghost` for `StateT.lift ((Zig.loop body again).run s)`. -/
+theorem FLogic.liftLoop_ghost (L : FLogic) {body : M σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
     (post : ε × σ → FAssn)
-    (step : ∀ s n, FTotalTriple (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
-      (floopNext again inv post n)) :
-    ∀ s n, FTotalTriple (inv s n) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
-      post := by
-  refine fun s n => FTotalTriple.rec_group
-    (fun sn : σ × Nat => (StateT.lift ((Zig.loop body again).run sn.1) : MemM (ε × σ)))
-    (fun sn => inv sn.1 sn.2) (fun _ => post) Prod.snd ?_ (s, n)
-  intro ⟨s, n⟩ ih
-  dsimp only
-  rw [lift_loop_run]
-  refine FTotalTriple.bind (step s n) fun ⟨e, s'⟩ => ?_
-  cases h : again e
-  · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
-    exact FTotalTriple.ret _
-  · simp only [floopNext, h, ↓reduceIte]
-    exact FTotalTriple.ex fun n' => FTotalTriple.lift fun hlt => ih (s', n') hlt
+    (step : ∀ s n, L.T (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
+      (floopNext again inv post n)) (s : σ) (n : Nat) :
+    L.T (inv s n) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post := by
+  induction n using Nat.strongRecOn generalizing s with
+  | ind n ih =>
+    rw [lift_loop_run]
+    refine L.bind (step s n) fun ⟨e, s'⟩ => ?_
+    cases h : again e
+    · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
+      exact L.ret _
+    · simp only [floopNext, h, ↓reduceIte]
+      exact L.ex fun n' => L.lift fun hlt => ih n' hlt s'
 
 /-- The lifted pure loop from the invariant at some measure. -/
-theorem FTotalTriple.liftLoop_ghost_ex {body : M σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
-    (post : ε × σ → FAssn)
-    (step : ∀ s n, FTotalTriple (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
+theorem FLogic.liftLoop_ghost_ex (L : FLogic) {body : M σ ε} {again : ε → Bool}
+    (inv : σ → Nat → FAssn) (post : ε × σ → FAssn)
+    (step : ∀ s n, L.T (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
       (floopNext again inv post n)) (s : σ) :
-    FTotalTriple (FAssn.ex (inv s)) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
-      post :=
-  FTotalTriple.ex fun n => FTotalTriple.liftLoop_ghost inv post step s n
+    L.T (FAssn.ex (inv s)) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
+  L.ex fun n => L.liftLoop_ghost inv post step s n
 
-/-- **A pure function's loop with an invariant and a measure on the locals** (total
-correctness), lifted into memory: `FTotalTriple.loop_measure` for
-`StateT.lift ((Zig.loop body again).run s)`. -/
-theorem FTotalTriple.liftLoop_measure {body : M σ ε} {again : ε → Bool} (I : σ → FAssn)
+/-- **A pure function's loop with an invariant and a measure on the locals, in every logic**,
+lifted into memory: `FLogic.loop_measure` for `StateT.lift ((Zig.loop body again).run s)`. -/
+theorem FLogic.liftLoop_measure (L : FLogic) {body : M σ ε} {again : ε → Bool} (I : σ → FAssn)
     (μ : σ → Nat) (post : ε × σ → FAssn)
-    (step : ∀ s, FTotalTriple (I s) (StateT.lift (body.run s) : MemM (ε × σ))
-      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) :
-    ∀ s, FTotalTriple (I s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
-  fun s =>
-  (FTotalTriple.liftLoop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
-    (FTotalTriple.measure_step (c := fun s => StateT.lift (body.run s)) I μ post step) s (μ s)).pre
+    (step : ∀ s, L.T (I s) (StateT.lift (body.run s) : MemM (ε × σ))
+      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) :
+    L.T (I s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
+  L.pre (L.liftLoop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
+    (fun s _ => L.lift fun hn => L.post (step s) (floopNext_measure hn)) s (μ s))
     fun _ hr => sep_lift.mpr ⟨rfl, hr⟩
 
 /-- **A dispatch loop** (a labelled `switch` whose prongs `continue :sw`; the selector is the
