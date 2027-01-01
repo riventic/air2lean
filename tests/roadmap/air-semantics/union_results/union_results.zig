@@ -175,6 +175,18 @@ pub fn itemOf(s: []const Side, p: *u32) u32 {
     p.* = 1;
     return value(s[0]);
 }
+/// Without memory, the items are a view: with a loop, with a call that gets the slice, and recursive.
+pub noinline fn total(s: []const Side) u32 {
+    var sum: u32 = 0;
+    for (s) |x| sum +%= value(x);
+    return sum;
+}
+pub fn twice(s: []const Side) u32 {
+    return if (s.len == 0) 0 else total(s) +% value(s[0]);
+}
+pub fn from(s: []const Side, i: usize) u32 {
+    return if (i >= s.len) 0 else value(s[i]) +% @call(.never_inline, from, .{ s, i + 1 });
+}
 /// Concurrent callers.
 pub fn useShared(p: *std.atomic.Value(u32)) u32 {
     return switch (shared(p)) {
@@ -258,6 +270,9 @@ comptime {
     _ = &looped;
     _ = &itemAt;
     _ = &itemOf;
+    _ = &total;
+    _ = &twice;
+    _ = &from;
     _ = &useShared;
     _ = &useSharedMaybe;
     _ = &found;
