@@ -4057,39 +4057,27 @@ parameter has an equation per constructor, and only its `eq_def` rewrites it at 
 def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++ ".eq_def" else gen
 
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
-that the AIR does not have (`boundsReason`): each branch and each sum or difference that returns gives its
+that the AIR does not have (`boundsReason`): each branch and each result of `numLaws` that returns gives its
 inequality, and a check that these decide goes away. `with_reducible`: the result of any other step (a read of a
 slice) is no sum, and unfolding it to find out is slow. `conc`: the step is one of trees (`Air2Lean/SemConc.lean`),
 where a pure step and a check are lifted. -/
 def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
+  let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
+  let simpOnly (rules : String) := s!"simp (config := \{ failIfUnchanged := false }) only [{rules}]"
+  let at_ := simpOnly s!"le_toNat, lt_toNat, eq_toNat, {nums}" ++ " at h"
   let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
     else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
-  dropChecks (simpOnly boundNums) done ++ #[
+  -- The bound is a goal of its own: only the rewrite knows its numbers.
+  let drop (rule : String) :=
+    s!"    | (rw [{rule} ?bound]; (case bound => {simpOnly nums}; omega); simp only [{done}, pure_bind])"
+  let results := " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")
+  #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
-    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {boundNums}"}; omega))"
+    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {nums}"}; omega))"
       else s!"    | (refine ({count} (by omega) ..).trans ?_)",
-    s!"    | ({congr} fun _ h => ?_; {boundOfResult f})",
-    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {simpOnly boundFacts} at h)"]
-where
-  simpOnly (rules : String) : String := s!"simp (config := \{ failIfUnchanged := false }) only [{rules}]"
-  boundNums : String := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
-  boundFacts : String := s!"le_toNat, lt_toNat, eq_toNat, {boundNums}"
-  /-- A check that the bounds in the context decide goes away. `norm` puts them into the normal form of `omega`. The
-  bound is a goal of its own: only the rewrite knows its numbers. -/
-  dropChecks (norm done : String) : Array String := #["checkSliceEnd_of", "checkCopyLen_of"].map fun rule =>
-    s!"    | (rw [{rule} ?bound]; (case bound => {norm}; omega); simp only [{done}, pure_bind])"
-  /-- The bound `h` of the result of a sum, a difference, a product or a quotient. -/
-  boundOfResult (f : Func) : String :=
-    "first | " ++ " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {simpOnly boundFacts} at h)")
-
-/-- As `boundsStep`, where the generated code of `f` is below its run (`CompleteEnv.step`): the branches are cases, whose
-conditions have no normal form yet. -/
-def boundsBelow (f : Func) : Array String :=
-  if !checksBounds f then #[] else
-  let norm := s!"{boundsStep.simpOnly boundsStep.boundFacts} at *"
-  (boundsStep.dropChecks norm "StateT.run_pure" ++ #[
-    s!"    | (with_reducible refine bind_le_ok _ _ (fun _ h => h) fun _ h => ?_; {boundsStep.boundOfResult f})"]).map ("  " ++ ·)
+    s!"    | ({congr} fun _ h => ?_; first | {results})",
+    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- At Sema's check of a shift count, the rules for the branch `h` where it holds: the semantics' check holds too. One
 group for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
@@ -6158,7 +6146,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   for s in definedSteps decl.source air ++ e.steps.all decl.source do
     out := out.push <| s!"      | (refine bind_le_ok _ _ (fun _ h => h) ?_; " ++
       s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; {s.known}; {s.finish known})"
-  pure <| out ++ boundsBelow decl.source ++ #[
+  pure <| out ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
     s!"         intro r _; {simplify})"] ++
