@@ -107,6 +107,7 @@ pub noinline fn setWord(w: Word, hi: u16) Word {
     r.s.hi = hi;
     return r;
 }
+/// Refused: the pointer to the field puts the local in memory in the semantics, and the translator has a register.
 pub noinline fn setBits(b: Bits, v: u32) Bits {
     var r = b;
     r.u = v;
@@ -120,7 +121,8 @@ pub noinline fn constWord(second: bool) Word {
     return if (second) b else a;
 }
 pub noinline fn constSmall() Mixed {
-    return .{ .small = 7 };
+    const m = Mixed{ .small = 7 };
+    return m;
 }
 pub noinline fn constBits(second: bool) Bits {
     const a = Bits{ .f = 1.5 };
@@ -222,7 +224,7 @@ pub noinline fn partsOfWord(w: Word) Parts {
     return @bitCast(w);
 }
 
-// `==`, from Zig 0.16 on.
+// `==` and `switch`, from Zig 0.16 on.
 pub noinline fn equal(a: Bits, b: Bits) bool {
     return a == b;
 }
@@ -232,6 +234,13 @@ pub noinline fn differ(a: Odd, v: u24) bool {
 }
 pub noinline fn isConst(a: Bits) bool {
     return a == Bits{ .u = 77 };
+}
+pub noinline fn chosen(a: Bits) u8 {
+    return switch (a) {
+        Bits{ .u = 1 } => 1,
+        Bits{ .f = 2 }, Bits{ .s = .{ .lo = 5, .hi = 6 } } => 2,
+        else => 0,
+    };
 }
 
 /// Refused: the items of a view hold no pointer's bytes, which those of an untagged union can be.
@@ -302,5 +311,6 @@ export fn roots() void {
         _ = &equal;
         _ = &differ;
         _ = &isConst;
+        _ = &chosen;
     }
 }

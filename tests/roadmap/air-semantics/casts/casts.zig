@@ -71,7 +71,7 @@ pub fn bump(p: *P) void {
     p.* = @bitCast(bits +% 16);
 }
 
-/// Not certified: the bits of an array and of a packed union have no rule.
+/// Not certified: the bits of an array have no rule.
 pub fn toBytes(v: R) [4]u8 {
     return @bitCast(v);
 }

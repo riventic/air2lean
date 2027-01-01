@@ -40,7 +40,7 @@
  "src": {
   "file": "untagged.zig",
   "module": "untagged",
-  "decl_line": 208
+  "decl_line": 210
  },
  "params": [
   0

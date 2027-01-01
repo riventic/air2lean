@@ -42,7 +42,7 @@ pub fn advanceRatio(p: *R, from: R, to: R) bool {
     return true;
 }
 
-/// Not certified: the bits of a packed union have no rule.
+/// A packed struct with a packed union, whose bits can be undefined.
 pub fn sameChoice(a: Choice, b: Choice) bool {
     return a == b;
 }

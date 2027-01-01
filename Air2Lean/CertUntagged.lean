@@ -290,10 +290,13 @@ theorem rawInit_ext {ft : TyId} {fname : String} {e : Zig.Enc E}
   rw [e'] at hb
   simp only [rawInit, rawField?_extern hT hl hf hs hd he, ok, ↓reduceIte, encRaw, hi, Zig.Raw.init, hb]
 
+theorem rawInit_noBody (f : Func) (t : TyId) (idx : Nat) (v : Value) : rawInit f.noBody t idx v = rawInit f t idx v := rfl
+
 /-- A constant: the bytes of its payload. -/
 theorem constAgg_rawUnion {v : Val} {w w' : Value} (ht : unionTagVal? f t idx = none)
-    (hc : constAgg f v = pure w) (hi : rawInit f t idx w = pure w') : constAgg f (.unionVal t idx v) = pure w' := by
-  simp only [constAgg, ht, hc, pure_bind, hi]
+    (hc : constAgg f.noBody v = pure w) (hi : rawInit f t idx w = pure w') :
+    constAgg f.noBody (.unionVal t idx v) = pure w' := by
+  simp only [constAgg, unionTagVal?_noBody, ht, hc, pure_bind, rawInit_noBody, hi]
 
 end
 

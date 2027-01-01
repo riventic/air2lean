@@ -41,7 +41,7 @@
  "src": {
   "file": "untagged.zig",
   "module": "untagged",
-  "decl_line": 130
+  "decl_line": 132
  },
  "params": [],
  "noalias": [],

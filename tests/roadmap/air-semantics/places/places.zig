@@ -119,7 +119,7 @@ pub fn copyParts(p: *P, q: *const P) void {
     setParts(p, getParts(q));
 }
 
-/// Not certified: a packed struct with a packed union.
+/// A packed struct with a packed union.
 pub fn getChoice(p: *const Choice) Choice {
     return p.*;
 }

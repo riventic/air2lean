@@ -2524,7 +2524,18 @@ def rawUnionDecls (c : StructCtx) (n : String) : Except String (Array String) :=
     s!"theorem {x}.storeAs \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)",
     s!"    (ptr : Zig.Ptr → motive) (other : Value → motive) :",
     s!"    storeAs.match_1 (motive := fun _ => motive) ({x}.enc u) int bool ptr other = other ({x}.enc u) := (rfl)",
-    s!"attribute [local air_sem] {x}.dec_enc {x}.noCell {x}.storeAs", ""]
+    -- The arms of a comparison, as `cmpPtr_ofOpt` and `cmpPure_ofOpt` (Air2Lean/CertOptEq.lean).
+    s!"theorem {x}.cmpPtr \{motive : Type} (u : {x}) (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    ptrOf?.match_1 (motive := fun _ => motive) ({x}.enc u) ptr other = other ({x}.enc u) := (rfl)",
+    s!"theorem {x}.cmpPure \{motive : Type} (u : {x}) (bool : Bool → motive)",
+    s!"    (float : (v : Value) → (fmt : Zig.FloatFmt) → (x : Zig.Float fmt) → v = .float fmt x → motive) (other : Value → motive) :",
+    s!"    evalPure.match_13 (motive := fun _ => motive) ({x}.enc u) bool float other = other ({x}.enc u) := (rfl)",
+    -- The selector of a `switch` and one of its items (`Sem.itemEq`).
+    s!"theorem {x}.selector (u : {x}) : ({x}.enc u).selector = pure ({x}.enc u) := (rfl)",
+    s!"theorem {x}.itemEq \{motive : Type} (u v : {x}) (bool : Bool → Bool → motive) (err : String → String → motive)",
+    s!"    (other : Value → Value → motive) :",
+    s!"    itemEq.match_1 (motive := fun _ _ => motive) ({x}.enc u) ({x}.enc v) bool err other = other ({x}.enc u) ({x}.enc v) := (rfl)",
+    s!"attribute [local air_sem] {x}.dec_enc {x}.noCell {x}.storeAs {x}.cmpPtr {x}.cmpPure {x}.selector {x}.itemEq", ""]
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
@@ -4688,7 +4699,7 @@ def rawUnionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Arr
     let stored := s!"((fun n : Nat => {storedTerm c f air (typeDepth f p) p}) {fuel})"
     let typed := s!"((fun n : Nat => {typedTerm c f air (typeDepth f p) p}) {fuel})"
     let (rule, field, value) := if layout == "packed" then ("pkd", s!"rfl {air}_packed{p}.via", "")
-      else ("ext", s!"rfl rfl rfl rfl rfl {stored}", s!" {typed}")
+      else ("ext", s!"rfl rfl rfl (by decide +kernel) rfl {stored}", s!" {typed}")
     if make then
       let some term := rawInitTerm? c f t k "a" | throw s!"function {f.name}: a `union_init` of {n} without a generated term"
       let proof := if layout == "packed" && !big then "(fun a => (initOf_little a).symm)" else "(fun _ => rfl)"
