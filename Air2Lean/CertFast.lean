@@ -214,6 +214,9 @@ variable {f : Func} {fmt : FloatFmt} {d : TyId} {n : Nat} (v w : Vec (FExpr fmt)
 @[air_sem] theorem fastUn_leaves (v : Vec (Zig.Float fmt) n) : runLanes (fastUnLane f fmt .leaf d)
     (v.lanes.toList.map (Value.float fmt)) = pure (.ofVec (.expr fmt) (Vec.map FExpr.leaf v)) := by
   rw [runLanes_lift (g := fun x => pure (FExpr.leaf x)) (er := Value.expr fmt) (fun _ => fastUn_leaf _) v, mapM_pure]; rfl
+/-- `fastUn_leaves` for a vector made from an array, whose lanes `simp` writes as the array's items. -/
+@[air_sem low] theorem fastUn_leafItems (v : Vector (Zig.Float fmt) n) : runLanes (fastUnLane f fmt .leaf d)
+    (v.toList.map (Value.float fmt)) = pure (.ofVec (.expr fmt) (Vec.map FExpr.leaf ⟨v⟩)) := fastUn_leaves ⟨v⟩
 @[air_sem] theorem fastUn_observes : runLanes (fastUnLane f fmt .observe d) (v.lanes.toList.map (Value.expr fmt)) =
     Value.ofVec (.float fmt) <$> Vec.mapM Zig.Float.fastObserve v := runLanes_vec (fun _ => fastUn_observe _) v
 @[air_sem] theorem fastUn_toInts (safe : Bool) : runLanes (fastUnLane f fmt (.toInt safe) d) (v.lanes.toList.map (Value.expr fmt)) =

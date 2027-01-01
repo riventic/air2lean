@@ -6285,7 +6285,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   -- An enum in a local is decoded from its cell, which is no `rfl` for a variable.
   let known (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }) only [{hyp}{simpSet}]"
   let normalize := if decl.loop.isSome || !(enumsOf #[decl.source]).isEmpty then simplify else "simp only [bind_map_left]"
-  let bindPrefix (hxy q hx : String) (refine := "refine") : String :=
+  let bindPrefix (hxy q hx : String) (refine := "refine") (normalize := normalize) : String :=
     let descend := s!"refine bind_le_ok _ {q} {hx} ?_"
     s!"      | ({refine} Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left {hxy})\n" ++
     s!"         {normalize}\n" ++
@@ -6300,8 +6300,10 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   for (helper, _, _) in available do
     if let some info := helper.loop then
       let nproofs := info.caps.size + info.cells.size + (frameCells helper.source).size
+      -- A captured array of optionals or error unions: that its decoded value is the value is no `rfl` for a variable.
       let opt := dischargeOpt helper.source (info.caps.filterMap fun (k, _) => (instTys helper.source)[k]?) 3
-      let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp{opt} only [{simpSet}])")
+      let normalize := if opt.isEmpty then normalize else s!"simp (config := \{ failIfUnchanged := false }){opt} only [{simpSet}]"
+      let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp only [{simpSet}])")
       let args := " ".intercalate (List.replicate helper.emitted.params.size "_")
       -- The slices that the loop captures are the ones that this declaration has.
       let slices := String.join (helper.captured.toList.map fun (v, _) => s!"p{v.idx} hs{v.idx} r{v.idx} ")
@@ -6309,7 +6311,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
         helper.uncaptured.toList.map fun _ => "_ ")
       out := out.push <|
         bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ {" ".intercalate (info.parts.map fun _ => "_")} {" ".intercalate (info.parts.map fun _ => "rfl")} {proofs}{memArg})" "_"
-          s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" ++
+          s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" (normalize := normalize) ++
         s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨ha, hk⟩\n" ++
         s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at ha hk ⊢)"
   for (callee, _, hyp) in available do
