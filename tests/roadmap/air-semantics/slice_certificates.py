@@ -22,7 +22,7 @@ import test_lean  # noqa: E402
 
 ITEMS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/slice_items'
 EXPORTS = 12  # 4 Zig versions, 3 targets
-# The function without a certificate, and the reason.
+# The function without a certificate, and the reason. Before Zig 0.16 the AIR loads the whole item.
 EXCLUDED = {'lanesAt': 'an item, through its pointer, of a vector whose lanes have no byte of their own'}
 # A cast to a pointer to a function, which reads its alignment (`fnAlignFacts`).
 ALONE = [(test_lean.ROOT / 'tests/roadmap/pointer-bytes' / air, 'ptrbytes.', 'fnPtr')
@@ -73,8 +73,10 @@ def main():
             gen, cert, certified = test_lean.certify(args.binary, air, here, 'SliceItems', 'slice_items.')
             names = {p.stem.removeprefix('slice_items.') for p in air.glob('*.json')}
             text = cert.read_text()
-            assert {n.removeprefix('slice_items.') for n in certified} == names - EXCLUDED.keys(), (export, certified)
-            for name, reason in EXCLUDED.items():
+            excluded = {} if air.parent.name in ('0.14.1', '0.15.2') else EXCLUDED
+            missing = names - {n.removeprefix('slice_items.') for n in certified}
+            assert missing == excluded.keys(), (export, missing)
+            for name, reason in excluded.items():
                 assert re.search(rf'^\* `slice_items\.{name}`: .*{re.escape(reason)}', text, re.M), (export, name)
             checks.append((check, gen, cert, here, export))
         assert len(checks) == EXPORTS, 'an export is gone'

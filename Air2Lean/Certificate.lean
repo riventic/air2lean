@@ -2492,7 +2492,7 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
     (if encs.isEmpty && !has (· matches .optional _) then [] else ["noPtr_ofOpt"]) ++ encs ++
     (if has (· matches .union ..) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
     (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++
-    (if has (· matches .vector ..) then ["noPtr_ofVec"] else []) ++
+    (if has (· matches .vector ..) then ["Cert.noPtr_ofVec", "Cert.lanesAll_true"] else []) ++
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
 /-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
