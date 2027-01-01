@@ -3889,7 +3889,7 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
-  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
+  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure, Zig.CNorm.liftMem_lift_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
     else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
@@ -3897,7 +3897,7 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of"] ++
   -- The value of a shift may be the result of the step: then nothing is left to normalize.
   (if guardsShift f then #["shlChk_of", "shrChk_of"].map fun rule =>
-    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); all_goals simp (config := \{ failIfUnchanged := false }) only [{done}, Zig.CNorm.liftMem_lift_pure, pure_bind, map_pure])"
+    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); all_goals simp (config := \{ failIfUnchanged := false }) only [{done}, pure_bind, map_pure])"
     else #[]) ++ #[
     -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
     if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}]; omega))"
