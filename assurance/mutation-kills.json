@@ -1246,47 +1246,54 @@
       },
       "entry_sha256": "fc358f22aa90357f90675fdac05aeb5184891c86df7cadd70e26fe1fa618b583"
     },
+    "tests/roadmap/air-semantics/cast_certificates.py#coercion-drops-error": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/cast_certificates.py"
+      },
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
+    },
     "tests/roadmap/air-semantics/cast_certificates.py#logical-cast-nan-bits": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/cast_certificates.py#logical-cast-reversed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/cast_certificates.py#repr-cast-little-endian": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/cast_certificates.py#repr-cast-padding-defined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/cast_certificates.py#repr-cast-swapped-items": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/cast_certificates.py#slice-align-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/cast_certificates.py"
       },
-      "block_sha256": "9610d07a7ac27da8457d6f99c959b771a1b7e5845e235e01756aa9e1be9e577b"
+      "block_sha256": "1eaac3df1bee4005859c699e986d4c6432af4b56959937bd29d34dd47de6b67d"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-copies-unchecked": {
       "killed_by": {
