@@ -209,7 +209,7 @@ def brValues (regions : Array (Array Inst)) : Std.HashMap InstId (Array (InstId 
 
 /-- The locals of a function that have the value itself, `locals`, which a pointer is into. -/
 partial def localOf? (insts : Std.HashMap InstId Inst) (locals : Array InstId) (p : InstId) : Option InstId :=
-  if locals.contains p then some p else match (insts[p]?).map (·.op) with
+  if locals.contains p then some p else match (insts[p]?).map Inst.op with
     | some (.fieldPtr (.inst b) _) | some (.elemPtr (.inst b) _) | some (.sliceFieldPtr _ (.inst b)) | some (.bitcast _ (.inst b)) =>
       localOf? insts locals b
     | _ => none
@@ -226,7 +226,7 @@ def errRegions (f : Func) (locals : Array InstId) : Array (Array Inst × ErrRegi
     some <| (regions.flatMap id).filterMap fun i => match i.op with
       | .store (.inst q) v =>
         if localOf q != some a || v matches .undef _ then none else
-          (match v with | .inst x => (all[x]?).map (·.ty) | _ => v.constTy?).map (·, v)
+          (match v with | .inst x => (all[x]?).map Inst.ty | _ => v.constTy?).map (·, v)
       | _ => none
   regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) {}, brs, localOf, stored })
 
@@ -239,7 +239,7 @@ def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource :=
     insts.foldlM (init := #[]) fun out i => match i.op with
       | .ret v => return out ++ (← (errFacts src f r f.ret v).mapError (s!"which gives an error {·}"))
       | .retLoad (.inst p) =>
-        let some a := r.localOf p | return out.push (.load f.ret)
+        let some a := r.localOf p | do return out.push (.load f.ret)
         let some vs := r.stored a | throw "which has a loop"
         vs.foldlM (init := out) fun out (t, v) =>
           return out ++ (← (errFacts src f r t v [a]).mapError (s!"which gives an error {·}"))

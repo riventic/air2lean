@@ -1268,11 +1268,17 @@ def check_constants(binary, tmp):
     check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
 
 
-# The functions of errstores/ without a certificate, and why: a word of the reason.
-ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(
-    ('inLoop', 'called', 'calledGlobal', 'copied', 'unionConstant', 'unionUndefined'),
-    'a store of a type outside the fragment: an error of a declared set')}
-# Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
+# The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
+ERR_STORE_EXCLUDED = {'errstores': {
+    name: f'inst \\d+: a store of a type outside the fragment: an error of a declared set {source}$' for name, source in {
+        'inLoop': 'that a loop takes from outside, or gives',
+        'narrowed': 'of a larger set',
+        'calledLoop': 'from the call of `errstores.search`, which has a loop',
+        'unionConstant': 'in a tagged union, which has no test of its errors',
+        'unionUndefined': 'in a tagged union, which has no test of its errors',
+    }.items()}}
+# Mutants as in `CAST_MUTANTS`: another error, another place, a store that is left out, a called function with an error
+# outside its set, another argument of a call, and a copy from another place.
 ERR_STORE_MUTANTS = {
     'errstores': {
         'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
@@ -1280,6 +1286,10 @@ ERR_STORE_MUTANTS = {
         'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
         'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
+        'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
+                                  'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
+        'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
+        'err-store-copy-other-place': ('copied', 'Zig.load (Zig.ErrName) 2 p1)', 'Zig.load (Zig.ErrName) 2 p0)'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
             'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
@@ -1288,7 +1298,7 @@ ERR_STORE_MUTANTS = {
 
 
 def check_errstores(binary, tmp):
-    """Stores in memory of values with an error of a declared set."""
+    """Stores in memory of values with an error of a declared set: constants, parameters, results of calls and copies."""
     check_packed(binary, tmp, ERR_STORE_EXCLUDED, ERR_STORE_MUTANTS)
 
 
