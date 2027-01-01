@@ -1623,9 +1623,9 @@ def check_modeled_panic_cycle(binary, tmp):
 
 
 def check_regressions():
-    """Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
-    with padding bits in memory."""
-    for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt'):
+    """Audit regressions for the placement and same-arbitrary-oracle boundaries, for an integer
+    with padding bits in memory and for a packed local stored field by field."""
+    for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt', 'PackedLocalCounterexample'):
         result = lean(ROOT / f'tests/roadmap/air-semantics/{name}.lean')
         assert result.returncode == 0, result.stdout + result.stderr
 

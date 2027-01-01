@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 382 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -100,6 +100,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | V02, claude/v02-x-locals (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
@@ -4169,6 +4170,17 @@ Progress: PR #1656: a function without a loop gets its certificate (61 of 82). O
 Request: `simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-cert-nested-locals-cost"></a>
+### #cert-nested-locals-cost The certificate of a function with many register locals in nested bodies costs too much time to check
+
+Status: **open**. Requester: V02, claude/v02-x-locals (2027-01-01).
+
+Progress: The certificate rule exists for a register local at any place (Air2Lean/CertLocals.lean); this row is about time, not meaning. `localsReason` refuses the fifth register local in nested bodies of a function: the 88 functions `signed` of tests/roadmap/c-ptr-arith (22 for x86_64-linux in each of 0.14.1, 0.15.2, 0.16.0 and 0.17.1). Measured with the refusal off: each of the four certificates exceeds the 1800 s limit of certificate_check.py, run alone on a quiet host. Single functions of 0.14.1 check, timed on a loaded host without the axiom audit: `signed.read8` 221 s, `signed.write8` 493 s.
+
+Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
+
+Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
 
 <a id="row-cert-vector-operands"></a>
 ### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors

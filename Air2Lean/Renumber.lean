@@ -2160,6 +2160,20 @@ def InvEnv (f : Func) (env : Env) : Prop := ∀ j t v, env j = some (t, v) → S
 def BodyOk (f : Func) (l : List Inst) : Prop :=
   ∀ P, cntBody P f.body.toList = 0 → cntBody P l = 0
 
+/-- What an instruction gives the slot `j` from the environment `env`: `SlotOk`, where the address in a register
+local comes from a slot of `env` with an address in the same local. -/
+def SlotFrom (f : Func) (env : Env) (j : InstId) (v : Value) : Prop :=
+  Slot f j v ∨ (RegAt f j ∧ ∃ k pt path, v = .cell k pt path ∧ ∃ a t pt' path', env a = some (t, .cell k pt' path'))
+
+theorem SlotFrom.slotOk {f : Func} {env : Env} (hinv : InvEnv f env) {j : InstId} {v : Value}
+    (h : SlotFrom f env j v) : SlotOk f j v := by
+  rcases h with h | ⟨hr, k, pt, path, e, a, t, pt', path', ha⟩
+  · exact .inl h
+  · rcases hinv a t _ ha with (h | ⟨_, h⟩) | ⟨_, _, _, _, h, hk⟩
+    · simp [Value.noCell] at h
+    · simp [IsRef] at h
+    · cases h; exact .inr ⟨hr, k, pt, path, e, hk⟩
+
 /-- `BodyOk` of one instruction with its nested bodies. -/
 def InstOk (f : Func) (i : Inst) : Prop := ∀ P, cntBody P f.body.toList = 0 → cntInst P i = 0
 
@@ -2598,9 +2612,9 @@ theorem cast_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
 that is used as a register, or that of a part of a read-only copy in a slot that only `load`s read. -/
 theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty : TyId}
     {op : Op} {x : Val} (hb : partBase? op = some x) (h : InstOk f ⟨id, ty, op⟩) :
-    ∀ m, OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := by
+    ∀ m, OkR (SlotFrom f env id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := by
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
-      OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := fun hx m r hr => by
+      OkR (SlotFrom f env id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := fun hx m r hr => by
     have hv : ∀ v ∈ topVals op, OkR (Value.noCell · = true) (operand f env v) := by
       cases op <;> cases hb <;> simpa [topVals] using hx
     exact .inl (.inl (evalMem_cf f env _ (evalPure_cf f env _ hv) (evalLanes_cf f env _ hv)
@@ -2611,7 +2625,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
     | none => exact hplain (by simp only [operand, ha]; exact rok_stuck)
     | some p =>
       obtain ⟨u, w⟩ := p
-      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl, hk⟩
+      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl, _⟩
       · exact hplain (by simp only [operand, ha]; exact rok_pure hw)
       · refine fun m r hr' => .inl (.inr ⟨h.partRef hb hr, ?_⟩)
         cases op <;> cases hb
@@ -2621,7 +2635,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
       · obtain ⟨hr, idx, rfl⟩ := h.partReg hb hr
         rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
         · exact mok_lift rok_stuck
-        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl, hk⟩))
+        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl, _, _, _, _, ha⟩))
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
 /-- What `evalMem` gives an instruction's slot. -/
@@ -2929,9 +2943,9 @@ theorem evalStep_slot {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f e
     · exact ok_liftMem (evalMem_slot hinv h hl hs hf)
 
 /-- `evalStep_slot` for every operation that has no arm of `execInst`, pointers to a part included. -/
-theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+theorem evalStep_slotFrom {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
-    Ok (SlotOk f i.id) (evalStep w f env i : StateT Frame M Value) := by
+    Ok (SlotFrom f env i.id) (evalStep w f env i : StateT Frame M Value) := by
   by_cases hf : ∃ x, partBase? i.op = some x
   · obtain ⟨x, hf⟩ := hf
     obtain ⟨id, ty, op⟩ := i
@@ -2939,6 +2953,11 @@ theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f
       (ok_liftMem (M := M) (part_slot hinv hf h))
     cases op <;> cases hf <;> exact hm
   · exact ok_mono (evalStep_slot hinv h hl hs fun x e => hf ⟨x, e⟩) fun _ hv => .inl hv
+
+theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
+    Ok (SlotOk f i.id) (evalStep w f env i : StateT Frame M Value) :=
+  ok_mono (evalStep_slotFrom hinv h hl hs) fun _ hv => hv.slotOk hinv
 
 end OkMem
 

@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(381 rows: 95 open, 286 closed); the open rows are [below](#open-engine-rows).
+(382 rows: 96 open, 286 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -220,6 +220,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
+| [cert-nested-locals-cost](docs/engine-ledger.md#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |

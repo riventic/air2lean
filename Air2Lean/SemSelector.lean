@@ -3,18 +3,20 @@ import Air2Lean.Renumber
 import Air2Lean.SemLocals
 
 /-!
-# The selector cells of labelled switches
+# The cells that a run starts with
 
-The frame cell of a labelled switch is absent until the switch runs, and keeps its last selector afterwards. The
-generated state has a field for it from the start. Nothing can tell: only the switch's own rounds read the cell,
-and its entry writes it first. `execFunc_selectors` proves this once for every function and every call oracle that
+The frame cell of a labelled switch or of a register local is absent until the switch or the `alloc` runs, and
+keeps its last value afterwards. The generated state has a field for it from the start. Nothing can tell: only the
+switch's own rounds and the instructions with the local's address read the cell, and the entry of the switch and the
+`alloc` write it first. `execFunc_selectors` proves this once for every function and every call oracle that
 does not name cells: a run gives the same result and memory from the empty frame and from a frame that has any
-values in the cells of switches (`selFrame`), of cells that are no locals of the function. A certificate starts
-from the defaults of the generated fields, so that each state of the frame is that of a generated state.
+values in any cells (`selFrame`). A certificate starts from the defaults of the generated fields, so that each
+state of the frame is that of a generated state, wherever in the body the `alloc` is.
 
 The proof: `Blind D x` says that `x` gives the same, up to the cells `D`, from two frames that are equal up to
-`D`. A body is blind to every `D` without its locals and without the switches that enclose it
-(`execBody_blind`); a labelled switch writes its cell and then runs rounds that read it.
+`D`. A body is blind to every `D` without the cells whose address its environment has (`Shut`) and without the
+switches that enclose it (`execBody_blind`); a labelled switch and an `alloc` write their cell, and what follows
+may read it (`blind_open`).
 -/
 
 namespace Air2Lean.Renumber
@@ -150,31 +152,89 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lea
 variable {c : Ctx M} (hcf : CallsFree c) (hargs : c.args.all Value.noCell = true)
   (hview : ∀ k items, c.view k = some items → items.all Value.noCell = true)
 
-/-- `D` has no local of `f`. -/
-def NoLocal (f : Func) (D : InstId → Bool) : Prop := ∀ k, LocalAt f k → D k = false
+/-- No slot of `env` has an address in a cell of `D`: no instruction can read one. -/
+def Shut (D : InstId → Bool) (env : Env) : Prop := ∀ j t k pt path, env j = some (t, .cell k pt path) → D k = false
 
-theorem NoLocal.openAt {f : Func} {D : InstId → Bool} (h : NoLocal f D) (id : InstId) : NoLocal f (openAt D id) :=
-  fun k hk => by simp only [Renumber.openAt, h k hk, Bool.false_and]
+theorem Shut.openAt {D : InstId → Bool} {env : Env} (h : Shut D env) (id : InstId) : Shut (openAt D id) env :=
+  fun j t k pt path e => by simp only [Renumber.openAt, h j t k pt path e, Bool.false_and]
+
+theorem Shut.setSlot {D : InstId → Bool} {env : Env} (h : Shut D env) (id : InstId) (t : TyId) {v : Value}
+    (hv : ∀ k pt path, v = .cell k pt path → D k = false) : Shut D (env.set id t v) := by
+  intro j t' k pt path e
+  simp only [Env.set] at e
+  split at e
+  · cases e; exact hv _ _ _ rfl
+  · exact h j t' k pt path e
+
+theorem Shut.set {D : InstId → Bool} {env : Env} (h : Shut D env) (id : InstId) (t : TyId) {v : Value}
+    (hv : v.noCell = true) : Shut D (env.set id t v) :=
+  h.setSlot id t fun _ _ _ e => by subst e; simp [Value.noCell] at hv
+
+theorem Shut.setFrom {f : Func} {D : InstId → Bool} {env : Env} (h : Shut D env) (id : InstId) (t : TyId) {v : Value}
+    (hv : SlotFrom f env id v) : Shut D (env.set id t v) :=
+  h.setSlot id t fun k pt path e => by
+    subst e
+    rcases hv with (hv | ⟨_, hv⟩) | ⟨_, _, _, _, e, a, t', pt', path', ha⟩
+    · simp [Value.noCell] at hv
+    · simp [IsRef] at hv
+    · cases e; exact h a t' _ pt' path' ha
+
+theorem Shut.hold {f : Func} {D : InstId → Bool} {env : Env} (h : Shut D env) {p : Val} {held : Option Value}
+    (hv : Held f p held) : Shut D (env.hold p held) := by
+  cases held with
+  | none => exact h
+  | some w =>
+    obtain ⟨hw, a, rfl, _⟩ := hv w rfl
+    intro j t k pt path e
+    simp only [Env.hold] at e
+    split at e
+    · cases hq : env a with
+      | none => rw [hq] at e; cases e
+      | some q => rw [hq] at e; cases e; simp [IsRef] at hw
+    · exact h j t k pt path e
+
+/-- The `alloc` of a register local clears its cell, and only then has a slot its address. -/
+theorem Shut.setReg {D : InstId → Bool} {env : Env} (h : Shut D env) (id : InstId) (t : TyId) :
+    Shut (Renumber.openAt D id) (env.set id t (.cell id t [])) :=
+  (h.openAt id).setSlot id t fun k pt path e => by cases e; simp [Renumber.openAt]
+
+/-- An operand with an address in a cell has it from a slot. -/
+theorem Shut.operand {f : Func} {D : InstId → Bool} {env : Env} (h : Shut D env) (v : Val) {k : InstId} {pt : TyId}
+    {path : List Nat} (hw : (operand f env v).run = some (.ok (.cell k pt path))) : D k = false := by
+  cases v
+  case inst j =>
+    simp only [Sem.operand] at hw
+    cases hj : env j with
+    | none => rw [hj] at hw; cases hw
+    | some p =>
+      obtain ⟨t, u⟩ := p
+      rw [hj] at hw
+      have e : Value.cell k pt path = u := rok_pure (P := fun x => x = u) rfl _ hw
+      subst e
+      exact h j t k pt path hj
+  all_goals
+    have h := rok_operand_const f env _ (by intro _ h; cases h) _ hw
+    simp [Value.noCell] at h
 
 /-- A read through the operand `p`: of a local's cell, or a step that does not read the frame. -/
-theorem blind_read {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId → Bool} (hD : NoLocal f D) (p : Val)
+theorem blind_read {f : Func} {env : Env} {D : InstId → Bool} (hD : Shut D env) (p : Val)
     {α : Type} {g : Value → StateT Frame M α} (hcell : ∀ k pt path, D k = false → Blind D (g (.cell k pt path)))
     (hg : ∀ w, (∀ k pt path, w ≠ .cell k pt path) → Blind D (g w)) : Blind D (liftR (operand f env p) >>= g) :=
   blind_bind' (Q := fun w => (operand f env p).run = some (.ok w)) (blind_liftR _) (ok_lift fun _ h => h) fun w hw => by
     by_cases h : ∃ k pt path, w = .cell k pt path
     · obtain ⟨k, pt, path, rfl⟩ := h
-      exact hcell k pt path (hD k (operand_local hinv p hw))
+      exact hcell k pt path (hD.operand p hw)
     · exact hg w fun k pt path e => h ⟨k, pt, path, e⟩
 
 /-- An assembly block reads and writes the cells of locals only. -/
-theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId → Bool} (hD : NoLocal f D)
+theorem blind_asmStep {f : Func} {env : Env} {D : InstId → Bool} (hD : Shut D env)
     (run : AsmRun) (i : Inst) : Blind D (asmStep run f env i : StateT Frame M Value) := by
   have hk : ∀ {o : AsmOperand} {d : AsmCell}, asmCell? f env o = some d → D d.1 = false := by
     intro o d h
     obtain ⟨r, -, h⟩ := Option.bind_eq_some_iff.mp h
     unfold cellOf? at h
     split at h
-    · rename_i hw; cases h; exact hD _ (operand_local hinv r hw)
+    · rename_i hw; cases h; exact hD.operand r hw
     · cases h
   have hcells : ∀ d, some d ∈ asmCells f env i.op → D d.1 = false := by
     intro d h
@@ -226,19 +286,19 @@ theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId �
 
 include hcf hargs hview
 
-/-- A body is blind to cells that are neither a local's nor an enclosing labelled switch's. -/
-theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → ∀ D, NoLocal c.func D →
+/-- A body is blind to cells whose address its environment does not have and that are no enclosing labelled switch's. -/
+theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → ∀ D, Shut D env →
     Blind D (execBody c l env) := by
   have flow := execBody_flow hcf hargs hview
   apply execBody.induct c
-    (motive2 := fun i rest env => InvEnv c.func env → BodyOk c.func (i :: rest) → ∀ D, NoLocal c.func D →
+    (motive2 := fun i rest env => InvEnv c.func env → BodyOk c.func (i :: rest) → ∀ D, Shut D env →
       Blind D (execInst c i rest env))
     (motive4 := fun x cs el env => InvEnv c.func env → CasesOk c.func cs ∧ BodyOk c.func el.toList →
-      ∀ D, NoLocal c.func D → Blind D (execSwitch c x cs el env))
-    (motive5 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList → ∀ D, NoLocal c.func D →
+      ∀ D, Shut D env → Blind D (execSwitch c x cs el env))
+    (motive5 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList → ∀ D, Shut D env →
       Blind D (execLoop c id body env))
     (motive3 := fun id cs el env => InvEnv c.func env → CasesOk c.func cs.toList ∧ BodyOk c.func el.toList →
-      ∀ D, NoLocal c.func D → D id = false → Blind D (execDispatch c id cs el env))
+      ∀ D, Shut D env → D id = false → Blind D (execDispatch c id cs el env))
   case case1 => intro env _ _ D _; simp only [execBody]; exact blind_liftR _
   case case2 => intro i rest env ih hinv hreg; simp only [execBody]; exact ih hinv hreg
   case case33 => intro x el env ih hinv hreg D hD; simp only [execSwitch]; exact ih hinv hreg.2 D hD
@@ -276,7 +336,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     have hc : v.noCell = true := List.all_eq_true.mp hargs v (List.mem_of_getElem? hv)
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst, hv]
-    exact ih (hinv.set _ _ hc) (BodyOk.cons hreg).2 D hD
+    exact ih (hinv.set _ _ hc) (BodyOk.cons hreg).2 D (hD.set _ _ hc)
   case case4 =>
     intro i rest env index hop hv _ _ D _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -290,7 +350,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     split
     · rename_i t v
       split
-      · subst_vars; exact ihr _ _ rfl (hinv.set _ _ he) h2 D hD
+      · subst_vars; exact ihr _ _ rfl (hinv.set _ _ he) h2 D (hD.set _ _ he)
       · exact blind_pure _
     · exact blind_pure _
   case case6 =>
@@ -327,13 +387,14 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     intro i rest env hop hr ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst, hr, ite_true]
-    exact blind_bind (blind_setCell _ _) fun _ =>
-      ih (hinv.setReg hr (BodyOk.cons hreg).1) (BodyOk.cons hreg).2 D hD
+    exact blind_open id none
+      (ih (hinv.setReg hr (BodyOk.cons hreg).1) (BodyOk.cons hreg).2 _ (hD.setReg id ty))
   case case15 =>
     intro i rest env hop hr v hv ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst, hr, Bool.false_eq_true, ite_false, hv]
-    exact ih (hinv.setSlot _ _ (.inl (slot_allocVal? hv))) (BodyOk.cons hreg).2 D hD
+    have hs := slot_allocVal? hv
+    exact ih (hinv.setSlot _ _ (.inl hs)) (BodyOk.cons hreg).2 D (hD.setFrom _ _ (.inl hs))
   case case16 =>
     intro i rest env hop hr hv _ _ D _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -343,8 +404,8 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     intro i rest env p hop ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst]
-    refine blind_bind' (Q := (Value.noCell · = true)) ?_ ?_ fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
-    · refine blind_read hinv hD p (fun k pt path hk =>
+    refine blind_bind' (Q := (Value.noCell · = true)) ?_ ?_ fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D (hD.set _ _ hv)
+    · refine blind_read hD p (fun k pt path hk =>
         blind_cell hk (g := fun o => liftR (cellRead c.func ty o path)) fun _ => blind_liftR _) fun w hw => ?_
       split
       · exact absurd rfl (hw _ _ _)
@@ -360,8 +421,8 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst]
     refine blind_bind' ?_ (ok_held hinv _ (p, v)) fun held hh =>
-      ih held ((hinv.hold hh).set _ _ rfl) (BodyOk.cons hreg).2 D hD
-    refine blind_read hinv hD p (fun k pt path hk => blind_bind (blind_liftR _) fun x =>
+      ih held ((hinv.hold hh).set _ _ rfl) (BodyOk.cons hreg).2 D ((hD.hold hh).set _ _ rfl)
+    refine blind_read hD p (fun k pt path hk => blind_bind (blind_liftR _) fun x =>
       blind_cell hk (g := fun o => liftR (cellWrite c.func pt o x path) >>= fun w =>
         modify (fun fr : Frame => fr.setCell k w) >>= fun _ => pure none) fun _ =>
         blind_bind (blind_liftR _) fun _ => blind_bind (blind_setCell _ _) fun _ => blind_pure _) fun w hw => ?_
@@ -380,7 +441,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     simp only [execInst, hn]
     exact blind_bind' (blind_offFrame (offFrame_callValue c env name sp args))
       (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1 (by simp [asks, hn])) name sp fun v hv => ho v (List.mem_cons_of_mem _ hv))
-      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
+      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D (hD.set _ _ hv)
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -388,7 +449,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     rw [execInst_call hnf]
     exact blind_bind' (blind_offFrame (offFrame_callPtr c env callee args))
       (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1 (asks_ptr hnf)) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
-      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
+      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D (hD.set _ _ hv)
   case case21 | case22 =>
     intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop ih hinv hreg D hD
     simp only at hop; subst hop
@@ -405,7 +466,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       · exact ho v (by simp [topVals])
       · exact rok_stuck
     · split
-      · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D hD
+      · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D (hD.set _ _ (v := x) hw)
       · exact ihe hinv h1.try D hD
       · exact blind_liftR _
   case case24 =>
@@ -415,7 +476,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     refine blind_bind (blind_liftR _) fun a => blind_bind (blind_liftR _) fun j => ?_
     split
     · exact blind_bind' (blind_liftR _) (ok_lift (rok_index (hview k items hv) j)) fun v hv =>
-        ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
+        ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D (hD.set _ _ hv)
     · exact blind_liftR _
   case case25 =>
     intro i rest env k idx hop hv ih hinv hreg D hD
@@ -424,7 +485,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     simp only [execInst, hv]
     exact blind_bind' (blind_liftMem _)
       (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho) nofun nofun))
-      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
+      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D (hD.set _ _ hv)
   case case26 =>
     intro i rest env p hop hinv _ D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -433,7 +494,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     cases (operandTy env p).bind (retLoadTy? c.func) with
     | none => cases (operandTy env p).bind (retUnit? c.func) <;> first | exact blind_liftR _ | exact blind_pure _
     | some t =>
-      refine blind_read hinv hD p (fun k pt path hk =>
+      refine blind_read hD p (fun k pt path hk =>
         blind_cell hk (g := fun o => liftR (cellRead c.func t o path)) fun _ => blind_liftR _) fun w hw => ?_
       split
       · exact absurd rfl (hw _ _ _)
@@ -446,7 +507,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     refine blind_bind' (Q := (Value.noCell · = true)) (blind_liftMem _)
       (ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)) fun w hw => ?_
     split
-    · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D hD
+    · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D (hD.set _ _ (v := x) hw)
     · exact ihe hinv h1.tryPtr D hD
     · exact blind_liftR _
   case case31 =>
@@ -462,11 +523,11 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
     have hstep : Blind D (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) := by
       cases hm : asmOp op with
-      | true => cases op <;> first | (cases hm; done) | exact blind_onEnv (blind_asmStep hinv hD _ _)
+      | true => cases op <;> first | (cases hm; done) | exact blind_onEnv (blind_asmStep hD _ _)
       | false => exact blind_offFrame (offFrame_evalStep c.prog.toProgramEnv c.func env _ hm)
     exact blind_bind' hstep
-      (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
-      ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2 D hD
+      (evalStep_slotFrom hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
+      ih v (hinv.setSlot _ _ (hv.slotOk hinv)) (BodyOk.cons hreg).2 D (hD.setFrom _ _ hv)
 
 end Body
 
@@ -482,20 +543,12 @@ theorem all_noCell {α : Type} {enc : α → Value} (h : ∀ x, (enc x).noCell =
     (a.map enc).all Value.noCell = true := by
   simp only [Array.all_map, Function.comp_def, h, Array.all_eq_true, implies_true]
 
-/-- None of the cells `sel` is a local of `f`. -/
-abbrev noLocals (f : Func) (sel : List (InstId × Value)) : Prop :=
-  cntBody (fun i => i.op matches .alloc && sel.any (·.1 == i.id)) f.body.toList = 0
-
 /-- No instruction of a body satisfies `P`, evaluated by the kernel over the flat list of its instructions
 (`Air2Lean/SemLocals.lean`). -/
 theorem cntBody_zero (n : Nat) {P : Inst → Bool} {l : List Inst} (h : (flat n l).map (cntFlat P) = some 0) :
     cntBody P l = 0 := by
   obtain ⟨xs, hx, h⟩ := Option.map_eq_some_iff.mp h
   exact (cntBody_flat hx).trans h
-
-theorem noLocals.noLocal {f : Func} {sel : List (InstId × Value)} (h : noLocals f sel) :
-    NoLocal f fun k => sel.any (·.1 == k) := fun k ⟨t, hk⟩ => by
-  simpa only [Bool.true_and] using hk _ h
 
 theorem hide_selFrame : ∀ sel : List (InstId × Value), ∀ D : InstId → Bool, (∀ p ∈ sel, D p.1 = true) →
     hide D (selFrame sel) = hide D {}
@@ -510,8 +563,8 @@ theorem hide_selFrame : ∀ sel : List (InstId × Value), ∀ D : InstId → Boo
     · subst hj; simp only [hk, ↓reduceIte]
     · simp only [hj, ↓reduceIte]
 
-/-- `execFunc` from the frame `fr`. Not the meaning of AIR: a certificate of a function with labelled switches
-starts from their default selectors, and `execFunc_selectors` relates it to `execFunc`. -/
+/-- `execFunc` from the frame `fr`. Not the meaning of AIR: a certificate of a function with loops starts from the
+defaults of the generated fields, and `execFunc_selectors` relates it to `execFunc`. -/
 def execFuncAt {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
     [BodyMonad M Tgt] (fr : Frame) (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) : M Value :=
   if argsOk f f.params.toList args then do
@@ -545,25 +598,26 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lea
 
 /-- What follows a body and reads only its exit is the same from both frames. -/
 theorem run_selectors {c : Ctx M} (hcf : CallsFree c) (hargs : c.args.all Value.noCell = true)
-    (hview : ∀ k items, c.view k = some items → items.all Value.noCell = true) {sel : List (InstId × Value)}
-    (h : noLocals c.func sel) {α : Type} (k : Exit → M α) :
+    (hview : ∀ k items, c.view k = some items → items.all Value.noCell = true) (sel : List (InstId × Value))
+    {α : Type} (k : Exit → M α) :
     ((execBody c c.func.body.toList fun _ => none).run {} >>= fun r => k r.1) =
       (execBody c c.func.body.toList fun _ => none).run (selFrame sel) >>= fun r => k r.1 := by
   have hb := execBody_blind hcf hargs hview c.func.body.toList (fun _ => none) (fun _ _ _ h => by cases h)
-    (fun _ h => h) _ h.noLocal {} (selFrame sel) (hide_selFrame sel _ fun p hp =>
+    (fun _ h => h) (fun k => sel.any (·.1 == k)) (fun _ _ _ _ _ h => by cases h) {} (selFrame sel) (hide_selFrame sel _ fun p hp =>
       List.any_eq_true.mpr ⟨p, hp, by simp⟩).symm
   have := congrArg (· >>= fun r => k r.1) hb
   simpa only [bind_map_left, mapRes, id_eq] using this
 
-/-- **A run does not depend on the selectors it starts with**: `execFunc` from the empty frame is the run from any
-values `sel` in cells that are no locals of `f`. -/
+/-- **A run does not depend on the cells it starts with**: `execFunc` from the empty frame is the run from any
+values `sel` in any cells. The entry of a labelled switch writes the cell of its selector, and the `alloc` of a
+register local clears its cell, before anything reads it. -/
 theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : Oracle M) (f : Func) (args : List Value)
-    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0) (h : noLocals f sel) :
+    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0) :
     execFunc prog call f args = execFuncAt (selFrame sel) prog call f args := by
   unfold execFunc execFuncAt
   by_cases ha : argsOk f f.params.toList args = true
   · have key := fun slots => run_selectors (c := ⟨prog, f, args, call, fun _ => none, slots⟩) hcf
-      (noCell_of_argsOk f _ _ ha) (fun _ _ h => by cases h) h fun e => do
+      (noCell_of_argsOk f _ _ ha) (fun _ _ h => by cases h) sel fun e => do
         slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
         if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
         match e with
@@ -581,13 +635,13 @@ theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : 
 /-- `execFunc_selectors` for a run with a view. -/
 theorem execFuncV_selectors (sel : List (InstId × Value)) (prog : Prog) (call : Oracle)
     (view : InstId → Option (Array Value)) (f : Func) (args : List Value)
-    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0) (h : noLocals f sel)
+    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0)
     (hview : ∀ k items, view k = some items → items.all Value.noCell = true) :
     execFuncV prog call view f args = execFuncVAt (selFrame sel) prog call view f args := by
   unfold execFuncV execFuncVAt
   by_cases ha : argsOk f f.params.toList args = true
   · have key := run_selectors (c := ⟨prog, f, args, call, view, []⟩) hcf
-      (noCell_of_argsOk f _ _ ha) hview h fun e => do
+      (noCell_of_argsOk f _ _ ha) hview sel fun e => do
         if prog.framed f.name then Zig.leaveFrame
         match e with
         | .ret v => pure v

@@ -279,11 +279,12 @@ four lemmas of [§Loops](#loops) are the same, over `execRound` (`Air2Lean/SemDi
   state by the write that the exit names: the generated map `pend_f_<m>` does it, for a loop `m` inside a labelled
   switch. `loop_settle` proves that such a map commutes with a loop if it changes nothing at an exit that
   repeats the loop, and `loop_comm_exit` and its variants are `loop_comm` with it.
-* **A selector before its switch runs.** The cell is absent, the field has its default. `Renumber.execFunc_selectors`
-  (`Air2Lean/SemSelector.lean`) proves for every function that its run does not depend on the cells of its labelled
-  switches at the start: only a switch's own rounds read its cell, after its entry wrote it. The step of a
-  certificate therefore starts from the defaults. The premises: the cells are no locals (evaluated), and no answer of
-  the call oracle names a cell, which the certificate proves of its generated oracles (`gen_cellFree`, …).
+* **A cell before its switch, or its `alloc`, runs.** The cell is absent, the field has its default. `Renumber.execFunc_selectors`
+  (`Air2Lean/SemSelector.lean`) proves for every function that its run does not depend on any cell of the frame it
+  starts with: only a switch's own rounds read its cell, after its entry wrote it, and only the instructions with a
+  register's address read a register's cell, after its `alloc` cleared it. The step of a certificate therefore starts
+  from the defaults (`Certificate.startCells`). The premise: no answer of the call oracle names a cell, which the
+  certificate proves of its generated oracles (`gen_cellFree`, …).
 
 Rejected: clearing the cell when the switch ends (a change of the semantics for the proof's sake, and an exit to an outer
 switch still differs), and an optional field in the generated code (each read then needs a proof that it is set).
@@ -384,8 +385,17 @@ Escaping locals are blocks on both sides, and both sides allocate all of a funct
 entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `alloc` in a nested
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
 in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a
-certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell starts undefined, so a register must be set by the
-instructions after its `alloc`: by one store or assembly output of the whole, or of all of its fields (`Certificate.setBy`).
+certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell has no value
+from the `alloc` until it is set: the local is *open*. `Certificate.openReason` (`Air2Lean/CertLocals.lean`) follows the
+open locals through the body, nested bodies included, with one invariant for a local at any place. No instruction reads
+an open local, `undefined` is stored only to an open one, and no local is open where a loop is entered, repeated or
+left. It is set by one store or assembly output of the whole, or of all of its fields, and where branches join, by each
+of them. A local whose `alloc` does not run before the first loop starts from its default ([§Labelled
+switches](#labelled-switches)), so that every state of the frame at a loop is that of a generated state.
+Refused for its cost: the fifth local in nested bodies of one function (`signed` of `c-ptr-arith`; ledger
+[`cert-nested-locals-cost`](engine-ledger.md#row-cert-nested-locals-cost)), and a local that is not allocated before the first loop, in a function with a loop that stores more than
+twice from its first store through a pointer on (an inner loop's stores do not count). `simp` takes time exponential in these steps
+([ledger](engine-ledger.md#row-cert-late-register)).
 A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
 the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
 a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
@@ -2388,7 +2398,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
   leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/LocalReasons.lean` (`lake env lean --run`): which instructions set a register local
-  for a certificate (`Certificate.setBy`): a store, an output of an assembly block, `undefined` before but not after them.
+  for a certificate (`Certificate.openReason`): a store, an output of an assembly block, `undefined` before but not after them;
+  in a nested body, in branches that join, and in, before and after a loop. Its mutants: `local_mutations.py`.
+* `tests/roadmap/air-semantics/PackedLocalCounterexample.lean`: a `packed` local whose fields are stored one by one is no
+  cell with a place per field where its host has padding (big endian from 0.17): both fields stay undefined in memory.
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
   with a write of another item and the read of one item does not (`whole_race`), and `itemReads`
   leaves such a load alone, also of a local, where a fold would hide an undefined item
