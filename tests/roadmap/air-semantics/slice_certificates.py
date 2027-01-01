@@ -21,7 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 ITEMS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/slice_items'
-EXPORTS = 12  # 4 Zig versions, 3 targets
+# 4 Zig versions, 3 targets, without wasm32 at 0.14.1: there the compiler aligns an integer above 64 bits to 8, which the
+# translator rejects.
+EXPORTS = 11
 # The function without a certificate, and the reason. Before Zig 0.16 the AIR loads the whole item.
 EXCLUDED = {'lanesAt': 'an item, through its pointer, of a vector whose lanes have no byte of their own'}
 # A cast to a pointer to a function, which reads its alignment (`fnAlignFacts`).

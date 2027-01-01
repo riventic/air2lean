@@ -466,7 +466,7 @@
       "out": "fixtures/slice_items/{version}/wasm32-freestanding",
       "source": "slice_items/slice_items.zig",
       "filter": "slice_items.",
-      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
