@@ -138,6 +138,7 @@ def rejectOtherLayout (dir : System.FilePath) (name : Name) : MetaM Unit := do
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.table ``Threads.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable ``Threads.AirCert.program
 #eval checkTable "tests/golden/variants/air" Variants.AirCert.table ``Variants.AirCert.program
+#eval checkTable "tests/golden/variants/air" Variants.AirCert.views ``Variants.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table ``Vectors.AirCert.program
 
 #eval checkRaw "tests/golden/asm/air" ``Asm.AirCert.rawProgram

@@ -293,8 +293,9 @@ switch still differs), and an optional field in the generated code (each read th
 The completeness of a recursive clique with memory or slices is stated below every oracle that its bodies do not leave
 (`CompleteEnv.least`), also one whose answers name cells: `Renumber.least_of_cellFree` reduces it to the others.
 
-A loop over a tagged union stays outside, plain or labelled: the generated type has values with an undefined payload,
-which are no encodings, and a loop's lemmas are over every state.
+A tagged union in the state of a loop, or in what a loop gives to a block outside it, stays outside, plain or labelled:
+the generated type has values with an undefined payload, which are no encodings, and a loop's lemmas are over every
+state. A union that an iteration makes, loads or gets from a call, and uses there, is no part of the state.
 
 ### Locals
 
@@ -449,10 +450,10 @@ instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
 * a field whose kind is not a value of the fragment (a function pointer);
-* a parameter, and an item of a `@memset`, that holds an error of a declared set (`Certificate.hasDeclaredErr`): the
-  Lean type `Zig.ErrName` has every name, and a hypothesis per part would have to pass through every call. A load, a
-  local, an operand and a result of one are in the fragment, and so is a store whose errors the step knows
-  ([§Stores of declared errors](#stores-of-declared-errors));
+* an item of a `@memset`, and of a viewed slice, that holds an error of a declared set (`Certificate.hasDeclaredErr`),
+  and a parameter that holds a tagged union with one: the Lean type `Zig.ErrName` has every name, and no hypothesis says
+  which the value has. A parameter of another type, a load, a local, an operand and a result are in the fragment, and so
+  is a store whose errors the step knows ([§Stores of declared errors](#stores-of-declared-errors));
 * a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
   struct, an `extern` or `packed` union, a struct without fields, a tuple with a part of unknown size
   ([§Tuples](#tuples));
@@ -485,12 +486,35 @@ a side condition for a type with such a set in it: a test of the value that asks
 `Sem.TypedOn` states, with a rule per kind of type, that a value which passes is one of the type (`Sem.valOkIn`); a part
 without a declared set has the law `Sem.Typed` and no test. The step computes the test on each path. It knows
 the error of a constant, that of a parameter by the hypothesis `e<i>`, and those in payloads, fields, items and values of
-blocks that are made of these.
+blocks that are made of these. An error that moves to a larger set (`try`, a coercion) is one of that set by
+`contains_sub`.
 
-`Certificate.errStores` (`Air2Lean/CertErrStore.lean`) finds the stores where it does not, which stay outside the
-fragment with their reason: the error comes from a call (but the task of an `Io.async`, `errs_<fn>`) or a load, was a parameter before the round of a loop, or is
-in a tagged union. The interpreter does not test the result of a function (`Sem.execFunc` tests the arguments only),
-so nothing in a caller's step says which errors a callee returns.
+**From a load.** The dictionary of a declared set decodes only the codes of its errors, for an error, an optional, an
+error union, and the items and fields of a value. `encOf_errsIn` says it of the interpreter's dictionary of every type,
+`Stored.readErrs` (`Air2Lean/SemErrLoad.lean`) of the generated one, and the step after a load uses it
+(`<air>_loadErrs<t>`).
+
+**From a call.** `Sem.execFunc` tests the arguments of a function and not its result, so nothing in a caller's step says
+which errors a callee returns. The callee's certificate does: `<g>_errs` is an equation between two runs, as
+`<g>_defined` is for the tagged unions ([§Tagged unions](#tagged-unions)) and proved by the same lines
+(`Certificate.resultCert`): the test of the results, mapped over them, gives `true`. `<g>_errs_ok` states it of one
+result, for a concurrent function of every result under every schedule. A function with a declared error among its
+parameters has the hypotheses `e<i>` there, and the caller proves them of its arguments.
+
+**From a parameter.** `Sem.argsOk` tests each argument at the entry of the function (`TypedOn.arg`). `e<i>` is the test of
+the whole value: of an error, and of an optional, error union, struct, tuple or array with errors in it.
+
+`Certificate.errFacts` (`Air2Lean/CertErrStore.lean`) follows each stored value to its parts and names the rule for each
+(`ErrFact`), and `Certificate.errPlan` makes only the theorems that some certificate uses. A store stays outside the
+fragment, with the source of the error as its reason, when the error comes
+
+* from a call of a function that has a loop or a slice parameter that it only reads, calls itself, has no certificate,
+  or is a registry model or an open interface: no `<g>_errs` is proved there;
+* from outside a loop, or out of one: the lemma of a round holds for any values that the loop captures;
+* from a larger set, in the prong of a `switch` whose errors are of the smaller one (the translator rejects an
+  `@errorCast` with a check);
+* in an item of an array by a runtime index;
+* in a tagged union, which has no test. A parameter with one is outside too.
 
 ### Tuples
 
@@ -517,6 +541,17 @@ A `std.Thread`, a `std.Io` and a `std.Io.Group` are opaque values on both sides 
 states the two laws of any scalar for them (`Typed`, `Stored`), so one can be a part of another value and be loaded and
 stored. In memory their bytes are the model handle's, at every pointer width for a thread and at 64 bits for the others;
 elsewhere a load or store of one has no certificate.
+
+### Shift counts
+
+The interpreter checks the count of every `<<` and `>>` (`Zig.shiftCountOk`). The generated code checks it too, with three
+exceptions: a constant count, a width that is a power of two, and a shift after Sema's own check (`shiftCountCheck?`).
+After that check, the step goes into the branch where it holds, and there the interpreter's check holds too
+(`shlChk_lt`, `shrChk_lt` in `Air2Lean/SemShift.lean`). On every other path both sides check.
+
+Sema checks a `>>` after the shift. For a count out of range, the interpreter is then at illegal behaviour and the
+generated code at the panic that follows. They disagree, so such a shift has no certificate; `right` in
+`tests/roadmap/air-semantics/shift_counts` is an example (`u24`, count 24).
 
 ### Tagged unions
 
@@ -547,6 +582,22 @@ The dictionaries agree on the values of the type only: the generated store of `u
 AIR value has these bytes. What a load gives has a defined payload (`load_range`, `Stored.unionRange`), which the
 step after the load uses in place of a hypothesis `u<i>`.
 
+**From a call.** A called function whose result holds a union has the theorem `<g>_defined`: mapping `U.dec ∘ U.enc`
+over its results changes nothing. That is an equation between two runs, as a step is, and the same proof lines give it:
+the function's own unions come from its parameters (`u<i>`), its loads, its calls or a constructor. `<g>_ok` states it of
+one result (`map_ok`, `map_run_ok`), for a concurrent function of every result under every schedule (`Returns`,
+`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `load_range` after a load, with a case for
+each optional and error union around the union.
+
+**From another value.** The payload of a defined value is defined: that of an optional or error union by `optPayload_ok`
+and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`. An item that a function reads through a
+viewed slice is defined because the caller read it from memory (`readSlice_range`); the view's theorems have this as the
+hypothesis `ho<i>`. A function of slices may pass it on to one with a union parameter: `viewGen_<g>` has the hypothesis
+`u<i>`. All of these rules are in `Air2Lean/SemDefined.lean`.
+
+**Without a tag.** An old AIR sets the tag of an `extern` or `packed` union, which has none. Both sides do nothing
+(`untaggedUnion`), by one fact for each such type.
+
 A `switch` on an enum or a union's tag is a `match` on constructors in the generated code and a comparison
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
 (`Certificate.enumSwitch`).
@@ -557,11 +608,11 @@ the name of an instance, `<member>__anon_<n>`. The interpreter (`Sem.panicOf?`) 
 
 Excluded, each with its reason:
 
-* a union from a call, or from the payload of an optional, an error union or another union: nothing on
-  the interpreter's side says that its payload is defined there, so `u` would have to be a result of the
-  callee's certificate;
-* a load of a value that holds a union without being one (an optional, a struct or a union of unions), an item of
-  a slice, and a register local of a union type in a loop;
+* a union from a called function that has a loop or a slice parameter, that calls itself for a union, or that has no
+  certificate, and one from an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
+* a parameter that is an optional or an error union of a union;
+* a load of a value that holds a union without being one (an optional, a struct or a union of unions), also as an item
+  of a slice, and a union in the state of a loop ([§Labelled switches](#labelled-switches));
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).
@@ -613,7 +664,7 @@ slicing with runtime safety off has no comparison and no certificate.
 
 Excluded, each with its reason:
 
-* items that are tagged unions, of a slice or an array;
+* an array of tagged unions, and a slice of values that hold a union without being one;
 * a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
   `sentinelMismatch__anon_<n>`;
 * a `@memset` to a constant that is no number or `bool` (`@memset(s, .red)`).
@@ -948,7 +999,7 @@ says nothing where the program has no behaviour.
 
 Outside stay a caller without memory, a concurrent caller (`Near` relates memories, not the trees of sync
 ops, and another thread can observe the reads), a caller where it or a callee has a parameter of a declared error set
-(the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
+or a tagged union (the calls are answered only at arguments of the parameters' types, which the Lean type does not
 say), and a callee of slices that returns a pointer.
 
 #### Recursive cliques
@@ -1132,16 +1183,14 @@ theorem: the two runs are the same tree if the two dictionaries of the result ty
 its last step, the store of the result in the record.
 
 Outside, with the reason in the certificate: an `Io.async` whose result has a tagged union, or an error of a
-declared set without a theorem `errs_<fn>` (below), a futex wait on a word that is no 32-bit
+declared set without a theorem `<fn>_errs_ok` (below), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), and a worker outside the fragment.
 
 A task that the caller runs itself has its result stored in the future, and the interpreter's store is stuck at an error
-outside the declared set. `Sem` does not say that a call returns only errors of the set, so the certificate proves it of
-the generated function of the task: `errs_<fn>`, every result has an error of the set (`Sem.Returns`, over any
-arguments). The proof walks the generated definition: an error is a constant, or one of a call with such a theorem or of
-`Io.checkCancel` (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store.
-`errResults` (`Air2Lean/CertErrStore.lean`) says for which functions the theorem is made: none with a loop, or with
-an error from memory or from a parameter. The spawner has no loop either.
+outside the declared set. The theorem about the results of the task's function, `<fn>_errs_ok`
+([§Stores of declared errors](#stores-of-declared-errors)), says that it is none; `Io.checkCancel` gives one of its own
+set (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store. Outside is a task with a
+declared error among its parameters, as its theorem would need the hypothesis at the spawn, and a spawner with a loop.
 
 A spawn may capture a value with parts: a struct at any nesting, with pointers and slices, an optional, an error
 union, an array or a tagged union. The program can pass it as a whole or make it at the spawn, so `target_<fn>` is over any
@@ -2030,16 +2079,16 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `floatconv` | all 10: `bits32`, `ofBits64`, `f16ToF128`, `f64ToF16`, `f80ToF64`, `fromI64`, `fromU128`, `toByte`, `toI32`, `toU64` | `_run` |
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
 | `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
-| `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
+| `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent`; `totalArea` (a slice of tagged unions, a loop) | `_run`; `totalArea`: `_view`, `_step` up to reads |
 | `asm` | `bswap32`, `divmod` (an output into a local, and a fault), `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-131 of the 146 functions of these 14 examples certify. Every other function is listed in its
+132 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these; an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2619,6 +2668,12 @@ is an error of the run.
 * `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
   spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
+* `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
+  call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
+  mutants of a generated module.
+* `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
+  with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
+  version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2690,8 +2745,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
-   a union (`pointers.bumpOpt`, `variants.scale`, `variants.totalArea`).
-2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
+   a union (`pointers.bumpOpt`, `variants.scale`).
+2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
@@ -2700,7 +2755,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, `Io.Group`
-   values, which the interpreter has and the certificates do not, and an `Io.async` whose result has an error of a
-   declared set.
+   values, which the interpreter has and the certificates do not, and an `Io.async` whose task has a declared
+   error among its parameters.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

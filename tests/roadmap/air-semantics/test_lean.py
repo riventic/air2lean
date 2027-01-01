@@ -848,13 +848,12 @@ def check_struct_values(binary, tmp):
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'orSide': 'in an optional',
-    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
-    'lefts': 'payload of another value',
+    'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
-    ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
+    ['coarse', 'lefts', 'score'],
+    ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
@@ -910,9 +909,11 @@ def certify_some(binary, air, prefix, names, tmp, namespace):
 
 def reject_together(mutants, gen, cert, tmp):
     """Every function of `mutants` (name -> (function, text, mutated text, and the suffixes of its theorems, by default
-    `step`)) is changed at once in the generated module `gen`: its certificate `cert` fails at exactly these theorems."""
+    `step`)) is changed at once in the generated module `gen`: its certificate `cert` fails at exactly these theorems.
+    In place of a function, a tuple names the theorems."""
     text = gen.read_text()
-    theorems = {name: [f'{fn}_{s}' for s in suffixes or ['step']] for name, (fn, _, _, *suffixes) in mutants.items()}
+    theorems = {name: [f'{fn}_{s}' for s in suffixes or ['step']] if isinstance(fn, str) else fn
+                for name, (fn, _, _, *suffixes) in mutants.items()}
     for name, (_, old, *_) in mutants.items():
         assert text.count(old) == 1, (name, old)
     changed = {old: new for _, old, new, *_ in mutants.values()}
@@ -933,7 +934,7 @@ def check_union_values(binary, tmp):
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
-    'diagonal': 'local', 'sides': 'payload of another value', 'trusting': 'does not check',
+    'diagonal': 'local', 'trusting': 'does not check',
     'redAll': 'a constant that is no number',
 }
 # Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
@@ -944,7 +945,7 @@ ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll', 'trustingCopy'],
-    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
+    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'sides', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
 ARRAY_MUTANTS = {
@@ -1280,11 +1281,17 @@ def check_constants(binary, tmp):
     check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
 
 
-# The functions of errstores/ without a certificate, and why: a word of the reason.
-ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(
-    ('inLoop', 'called', 'calledGlobal', 'copied', 'unionConstant', 'unionUndefined'),
-    'a store of a type outside the fragment: an error of a declared set')}
-# Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
+# The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
+ERR_STORE_EXCLUDED = {'errstores': {
+    name: f'inst \\d+: a store of a type outside the fragment: an error of a declared set {source}$' for name, source in {
+        'inLoop': 'that a loop takes from outside, or gives',
+        'narrowed': 'of a larger set',
+        'calledLoop': 'from the call of `errstores.search`, which has a loop',
+        'unionConstant': 'in a tagged union, which has no test of its errors',
+        'unionUndefined': 'in a tagged union, which has no test of its errors',
+    }.items()}}
+# Mutants as in `CAST_MUTANTS`: another error, another place, a store that is left out, a called function with an error
+# outside its set, another argument of a call, and a copy from another place.
 ERR_STORE_MUTANTS = {
     'errstores': {
         'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
@@ -1292,6 +1299,10 @@ ERR_STORE_MUTANTS = {
         'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
         'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
+        'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
+                                  'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
+        'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
+        'err-store-copy-other-place': ('copied', 'Zig.load (Zig.ErrName) 2 p1)', 'Zig.load (Zig.ErrName) 2 p0)'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
             'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
@@ -1300,7 +1311,7 @@ ERR_STORE_MUTANTS = {
 
 
 def check_errstores(binary, tmp):
-    """Stores in memory of values with an error of a declared set."""
+    """Stores in memory of values with an error of a declared set: constants, parameters, results of calls and copies."""
     check_packed(binary, tmp, ERR_STORE_EXCLUDED, ERR_STORE_MUTANTS)
 
 
