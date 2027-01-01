@@ -6519,7 +6519,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   for _ in frag do
     kept := frag.filter fun g => kept.any fun f => f.name == g.name || (usesIn f).contains g.name
   let callers := frag.filter fun f => isCaller f && !kept.any (·.name == f.name)
-  let enums := enumsOf frag
+  -- The signatures of the open types that they call: a constant argument's type is at none of their instructions.
+  let opened := ((openTypes program).filter fun tn => frag.any (callsIn · |>.contains tn)).filterMap fun tn =>
+    (certOpen program tn).toOption.map (·.func)
+  let enums := enumsOf (frag ++ opened)
   let errorNames := frag.any (allInsts ·.body |>.any (·.op.isErrorName))
   -- `head`: the function term (default: the generated definition).
   let genRes (f : Func) (args : String) (head := genName f) : String := genResult f args head (isMem f)

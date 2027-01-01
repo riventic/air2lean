@@ -13,6 +13,7 @@ it names. The runner is test_lean.py's.
 import argparse
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -34,7 +35,7 @@ ONLY = {
 PARTS = {
     'tuples': {None: {'chosenValue': 'parameter', 'lanes': 'whose size has no rule'},
                SMALL: {'text': 'parameter'}, '0.14.1/x86_64-linux': {'looped': 'register local set late'}},
-    'lanes': {None: {'reduced': 'reduction'}},
+    'lanes': {None: {'reduced': 'reduction'}, SMALL: {'castBack': '32-bit pointers'}},
     'lane_index': {None: {}},
     'equal': {None: {}},
     'handles': {None: {}},
@@ -70,6 +71,20 @@ def check_export(binary, part, export, tmp):
                             for name, mutation in mutants])
 
 
+def check_constant_arguments(binary, tmp):
+    """An open call whose argument is a constant of an enum or struct that nothing else in the program has."""
+    opencalls = test_lean.ROOT / 'tests/roadmap/air-semantics/opencalls'
+    for name in ('checked', 'field'):
+        air = tmp / f'{name}-air'
+        air.mkdir()
+        shutil.copy(FIXTURES / f'opencalls/0.17.1/{NATIVE}/opencalls.{name}.json', air)
+        gen, cert, certified = test_lean.certify(binary, air, tmp, name.title(), 'opencalls.',
+                                                 '--model-registry', str(opencalls / 'registry.json'))
+        assert certified == [f'opencalls.{name}'], certified
+        test_lean.check_module(gen, cert, tmp)
+        print(f'constant argument of an open call, {name}: certificate checks')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('binary', type=Path)
@@ -77,6 +92,7 @@ def main():
     args = parser.parse_args()
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
+        check_constant_arguments(args.binary, Path(tempfile.mkdtemp(dir=tmp)))
         test_lean.together([(check_export, args.binary, part, export, Path(tempfile.mkdtemp(dir=tmp)))
                             for part in PARTS for export in ONLY.get(part, EXPORTS)])
     print('certificates of types: passed')

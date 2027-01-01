@@ -56,7 +56,7 @@
  "src": {
   "file": "lanes.zig",
   "module": "lanes",
-  "decl_line": 56
+  "decl_line": 65
  },
  "params": [
   0,

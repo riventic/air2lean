@@ -56,7 +56,7 @@
  "src": {
   "file": "equal.zig",
   "module": "equal",
-  "decl_line": 19
+  "decl_line": 20
  },
  "params": [
   0
