@@ -20,7 +20,7 @@ from mutations import one  # noqa: E402
 RUNS = {
     'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'values'),
     'run-result-no-congr': one('@[congr] theorem afterRes_congr', 'theorem afterRes_congr', 'straight branches'),
-    'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'cases'),
+    'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'chosen'),
     # The round's body without the frame, and then again on it.
     'run-round-not-first': one('run_iteration run_execIteration', 'run_iteration', 'round'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),

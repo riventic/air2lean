@@ -35,6 +35,11 @@ def branch (b : InstId) : List Inst := [⟨b + 5, 3, .condBr (.inst 9) (br b).to
 def switch (b : InstId) : List Inst :=
   [⟨b + 5, 3, .switchBr (.inst 0) #[{ items := #[.int 0 3], ranges := #[], body := (br b).toArray }] (br b).toArray⟩]
 
+/-- Left by a switch on a constant, whose arms store different values to the block's local. -/
+def known (b : InstId) : List Inst :=
+  [⟨b + 5, 3, .switchBr (.int 0 3) #[{ items := #[.int 0 3], ranges := #[], body := (⟨b + 6, 2, .store (.inst (b + 1)) (.inst 0)⟩ :: br b).toArray }]
+    (⟨b + 7, 2, .store (.inst (b + 1)) (.int 0 5)⟩ :: br b).toArray⟩]
+
 /-- A local, `n` blocks, and the local's value returned. -/
 def body (exit : InstId → List Inst) (n : Nat) : List Inst :=
   ⟨1, 1, .alloc⟩ :: ⟨2, 2, .store (.inst 1) (.inst 0)⟩ :: (List.range n).map (fun k => block exit (100 + 10 * k)) ++
@@ -63,7 +68,7 @@ theorem regs {f : Func} {ks : List InstId}
     (h : ks.all (fun k => (flat 9 f.body.toList).map (regFlat f · k 1) == some true) = true) : ∀ k ∈ ks, regAlloc f k 1 = true :=
   fun k hk => regAlloc_flat 9 (eq_of_beq (List.all_eq_true.mp h k hk))
 
-attribute [local air_sem] result body block br branch switch func_types func_layouts func_dialect func_name types layouts
+attribute [local air_sem] result body block br branch switch known func_types func_layouts func_dialect func_name types layouts
   List.range List.range.loop List.map List.cons_append List.nil_append
 
 def straight : Bool := by
@@ -93,6 +98,16 @@ def cases : Bool := by
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 13000) only [air_sem, r]
+    exact true
+  | exact false
+
+def chosen : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result known 8 call x c fr = pure (.ret (.int false 32 x)) := by
+      have r := regs (f := func known 8) (ks := locals 8) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
+      simp (maxSteps := 4000) only [air_sem, r]
     exact true
   | exact false
 
@@ -147,7 +162,7 @@ def tries : Bool := by
   | exact false
 
 def checks : List (String × Bool) :=
-  [("straight", straight), ("branches", branches), ("cases", cases), ("values", values), ("round", round), ("try", tries), ("wrong", !wrong)]
+  [("straight", straight), ("branches", branches), ("cases", cases), ("chosen", chosen), ("values", values), ("round", round), ("try", tries), ("wrong", !wrong)]
 
 def main : IO UInt32 := do
   for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"
