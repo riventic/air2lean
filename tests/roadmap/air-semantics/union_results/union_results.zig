@@ -178,14 +178,17 @@ pub fn itemOf(s: []const Side, p: *u32) u32 {
 /// Without memory, the items are a view: with a loop, with a call that gets the slice, and recursive.
 pub noinline fn total(s: []const Side) u32 {
     var sum: u32 = 0;
-    for (s) |x| sum +%= value(x);
+    for (s) |x| sum +%= if (x == .left) x.left else 1;
     return sum;
 }
 pub fn twice(s: []const Side) u32 {
-    return if (s.len == 0) 0 else total(s) +% value(s[0]);
+    return if (s.len == 0) 0 else total(s) +% @intFromBool(s[0] == .right);
 }
-pub fn from(s: []const Side, i: usize) u32 {
-    return if (i >= s.len) 0 else value(s[i]) +% @call(.never_inline, from, .{ s, i + 1 });
+pub noinline fn from(s: []const Side, i: usize) u32 {
+    return if (i >= s.len) 0 else switch (s[i]) {
+        .left, .right => |v| v,
+        .none => from(s, i +% 1),
+    };
 }
 /// Concurrent callers.
 pub fn useShared(p: *std.atomic.Value(u32)) u32 {
