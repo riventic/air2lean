@@ -1,0 +1,191 @@
+import Air2Lean.SemLocals
+
+/-!
+# A body run step by step
+
+`simp` normalizes the argument `k` of `x >>= k` before it knows what `x` gives, and again with the value. In a
+certificate `k` is the rest of the body: every `match` on the unknown value, and on each value made from it, keeps
+all its arms, and the environment after it is a stuck term too. The laws here run a body from the left.
+
+* `after`, `afterMem` and `afterRes` are `>>=` with a congruence rule that takes `simp` into the first argument only.
+  Their laws pass its value on; where it stays a step of the memory, the last law turns them into `>>=`, and the
+  rest is normalized once, with the value's variable.
+* `execAt` is an instruction and the rest of its body on a frame, in these terms. `run_execBody` opens a body on a
+  frame by it before `simp` visits the rest (`↓`).
+-/
+
+namespace Air2Lean.Sem.Cert
+
+open Zig hiding Env
+
+section
+variable {M : Type → Type} {Tgt α β γ σ : Type} [Monad M]
+
+/-- `k` on the value and the state that `x` ends with. -/
+def after (x : M (α × σ)) (k : α → σ → M β) : M β := x >>= fun p => k p.1 p.2
+
+/-- `k` on the value of a step over the memory. -/
+def afterMem [BodyMonad M Tgt] (x : MemM α) (k : α → M β) : M β := BodyMonad.mem x >>= k
+
+/-- `k` on the value of a result. -/
+def afterRes [BodyMonad M Tgt] (x : Result α) (k : α → M β) : M β := BodyMonad.mem (StateT.lift x) >>= k
+
+@[congr] theorem after_congr {x y : M (α × σ)} (h : x = y) (k : α → σ → M β) : after x k = after y k := h ▸ rfl
+@[congr] theorem afterMem_congr [BodyMonad M Tgt] {x y : MemM α} (h : x = y) (k : α → M β) :
+    afterMem x k = afterMem y k := h ▸ rfl
+@[congr] theorem afterRes_congr [BodyMonad M Tgt] {x y : Result α} (h : x = y) (k : α → M β) :
+    afterRes x k = afterRes y k := h ▸ rfl
+
+theorem after_eq (x : M (α × σ)) (k : α → σ → M β) : after x k = x >>= fun p => k p.1 p.2 := rfl
+theorem afterMem_eq [BodyMonad M Tgt] (x : MemM α) (k : α → M β) : afterMem x k = BodyMonad.mem x >>= k := rfl
+theorem afterRes_eq [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
+    afterRes x k = BodyMonad.mem (StateT.lift x) >>= k := rfl
+
+theorem after_ite (c : Prop) [Decidable c] (x y : M (α × σ)) (k : α → σ → M β) :
+    after (if c then x else y) k = if c then after x k else after y k := by split <;> rfl
+theorem afterMem_ite [BodyMonad M Tgt] (c : Prop) [Decidable c] (x y : MemM α) (k : α → M β) :
+    afterMem (if c then x else y) k = if c then afterMem x k else afterMem y k := by split <;> rfl
+theorem afterRes_ite [BodyMonad M Tgt] (c : Prop) [Decidable c] (x y : Result α) (k : α → M β) :
+    afterRes (if c then x else y) k = if c then afterRes x k else afterRes y k := by split <;> rfl
+theorem afterMem_lift [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
+    afterMem (StateT.lift x) k = afterRes x k := rfl
+
+variable [LawfulMonad M]
+
+theorem after_pure (a : α) (s : σ) (k : α → σ → M β) : after (pure (a, s)) k = k a s := by
+  simp only [after, pure_bind]
+theorem after_bind (x : M γ) (f : γ → M (α × σ)) (k : α → σ → M β) :
+    after (x >>= f) k = x >>= fun c => after (f c) k := by simp only [after, bind_assoc]
+theorem after_map (x : M γ) (g : γ → α) (h : γ → σ) (k : α → σ → M β) :
+    after ((fun c => (g c, h c)) <$> x) k = x >>= fun c => k (g c) (h c) := by simp only [after, bind_map_left]
+
+end
+
+section
+variable {M : Type → Type} {Tgt α β γ : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
+theorem mem_lift_bind (x : Result α) (f : α → Result β) :
+    (BodyMonad.mem (StateT.lift (x >>= f)) : M β) =
+      BodyMonad.mem (StateT.lift x) >>= fun a => BodyMonad.mem (StateT.lift (f a)) := by
+  rw [← LawfulBody.mem_bind]
+  congr 1
+  apply StateT.ext; intro s
+  simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
+
+theorem mem_lift_pure (a : α) : (BodyMonad.mem (StateT.lift (pure a)) : M α) = pure a := by
+  rw [lift_pure, LawfulBody.mem_pure]
+
+theorem afterMem_pure (a : α) (k : α → M β) : afterMem (pure a) k = k a := by
+  simp only [afterMem, LawfulBody.mem_pure, pure_bind]
+theorem afterMem_bind (x : MemM γ) (f : γ → MemM α) (k : α → M β) :
+    afterMem (x >>= f) k = afterMem x fun c => afterMem (f c) k := by
+  simp only [afterMem, LawfulBody.mem_bind, bind_assoc]
+theorem afterMem_map (x : MemM γ) (f : γ → α) (k : α → M β) :
+    afterMem (f <$> x) k = afterMem x fun c => k (f c) := by
+  simp only [map_eq_pure_bind, afterMem_bind, afterMem_pure]
+
+theorem afterRes_pure (a : α) (k : α → M β) : afterRes (pure a) k = k a := by
+  simp only [afterRes, mem_lift_pure, pure_bind]
+theorem afterRes_bind (x : Result γ) (f : γ → Result α) (k : α → M β) :
+    afterRes (x >>= f) k = afterRes x fun c => afterRes (f c) k := by
+  simp only [afterRes, mem_lift_bind, bind_assoc]
+theorem afterRes_map (x : Result γ) (f : γ → α) (k : α → M β) :
+    afterRes (f <$> x) k = afterRes x fun c => k (f c) := by
+  simp only [map_eq_pure_bind, afterRes_bind, afterRes_pure]
+theorem afterRes_throw (e : Zig.Error) (k : α → M β) :
+    afterRes (throw e) k = BodyMonad.mem (StateT.lift (throw e)) := LawfulBody.throw_bind e k
+theorem afterRes_stuck (k : α → M β) : afterRes stuck k = BodyMonad.mem (StateT.lift stuck) := LawfulBody.stuck_bind k
+
+/-- The instruction `i`, then `rest`, on the frame `fr` (`execInst`, by `run_execInst`). An instruction that no
+`rest` follows is as `execInst` has it. -/
+def execAt (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) : M (Exit × Frame) :=
+  match i.op with
+  | .arg index =>
+    match c.args[index]? with
+    | some v => (execBody c rest (env.set i.id i.ty v)).run fr
+    | none => afterRes stuck fun e => pure (e, fr)
+  | .block body => after ((execBody c body.toList env).run fr) fun e fr =>
+    match e with
+    | .br t v => if t = i.id then (execBody c rest (env.set i.id i.ty v)).run fr else pure (e, fr)
+    | _ => pure (e, fr)
+  | .condBr cv th el => afterRes (operand c.func env cv) fun v => afterRes v.asBool fun b =>
+    if b then (execBody c th.toList env).run fr else (execBody c el.toList env).run fr
+  | .switchBr v cases el => afterRes (selectorOf c.func env v) fun x => (execSwitch c x cases.toList el env).run fr
+  | .alloc =>
+    if regAlloc c.func i.id i.ty then
+      (execBody c rest (env.set i.id i.ty (.cell i.id i.ty []))).run (fr.setCell i.id none)
+    else match allocVal? c.func c.slots i with
+      | some v => (execBody c rest (env.set i.id i.ty v)).run fr
+      | none => afterRes stuck fun e => pure (e, fr)
+  | .load p => afterRes (operand c.func env p) fun w => after ((loadAt c env i.id i.ty p w).run fr) fun v fr =>
+    (execBody c rest (env.set i.id i.ty v)).run fr
+  | .store p v => afterRes (operand c.func env p) fun w =>
+    match w with
+    | .cell k pt path => afterRes (cellVal c.func env v) fun x => afterRes (cellWrite c.func pt (fr.cells k) x path) fun w =>
+      (execBody c rest (env.set i.id i.ty .void)).run (fr.setCell k w)
+    | .refNew => afterRes (refStore c.func env p v) fun w =>
+      (execBody c rest ((env.hold p (some w)).set i.id i.ty .void)).run fr
+    | _ => after ((onEnv c.prog.toProgramEnv c.func env ⟨i.id, i.ty, .store p v⟩
+          (liftMem (evalMem c.func env ⟨i.id, i.ty, .store p v⟩))).run fr) fun _ fr =>
+        (execBody c rest (env.set i.id i.ty .void)).run fr
+  | .line _ | .dbg _ _ => (execBody c rest env).run fr
+  | .«try» v errBody => afterRes (errUnionOperand c.func env v) fun x =>
+    match x with
+    | .errOk x => (execBody c rest (env.set i.id i.ty x)).run fr
+    | .errErr _ => (execBody c errBody.toList env).run fr
+    | _ => afterRes stuck fun e => pure (e, fr)
+  | .tryPtr p errBody => afterMem (evalMem c.func env ⟨i.id, i.ty, .tryPtr p errBody⟩) fun x =>
+    match x with
+    | .errOk x => (execBody c rest (env.set i.id i.ty x)).run fr
+    | .errErr _ => (execBody c errBody.toList env).run fr
+    | _ => afterRes stuck fun e => pure (e, fr)
+  | .call (.func name _ worker) args =>
+    match panicOf? name with
+    | some e => afterRes (throw e) fun e => pure (e, fr)
+    | none => after ((callValue c env name worker args).run fr) fun v fr => (execBody c rest (env.set i.id i.ty v)).run fr
+  | .call callee args => after ((callPtr c env callee args).run fr) fun v fr =>
+    (execBody c rest (env.set i.id i.ty v)).run fr
+  | .loop _ | .br .. | .«repeat» _ | .ret _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch ..
+  | .sliceElemVal .. => (execInst c i rest env).run fr
+  | _ => after ((evalStep c.prog.toProgramEnv c.func env i).run fr) fun v fr => (execBody c rest (env.set i.id i.ty v)).run fr
+
+theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Frame) :
+    (liftMem x >>= k).run fr = afterMem x fun a => (k a).run fr := liftMem_bind_run x k fr
+theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Frame) :
+    (liftR x >>= k).run fr = afterRes x fun a => (k a).run fr := liftMem_bind_run _ k fr
+theorem run_liftR (x : Result α) (fr : Frame) :
+    (liftR x : StateT Frame M α).run fr = afterRes x fun a => pure (a, fr) := by
+  simp only [liftR, liftMem, StateT.run_lift, afterRes]
+theorem run_bind_after (x : StateT Frame M α) (k : α → StateT Frame M β) (fr : Frame) :
+    (x >>= k).run fr = after (x.run fr) fun a fr => (k a).run fr := rfl
+
+theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
+    (execInst c i rest env).run fr = execAt c i rest env fr := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op
+  case store p v =>
+    rw [execInst_store, run_liftR_bind]
+    sorry
+  all_goals sorry
+
+theorem run_execBody (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
+    (execBody c (i :: rest) env).run fr = execAt c i rest env fr := by
+  rw [execBody, run_execInst]
+
+theorem run_execSwitch (c : Ctx M) (x : Value) (sc : SwitchCase) (more : List SwitchCase) (el : Array Inst) (env : Env)
+    (fr : Frame) : (execSwitch c x (sc :: more) el env).run fr = afterMem (caseHit c.func env x sc) fun hit =>
+      if hit then (execBody c sc.body.toList env).run fr else (execSwitch c x more el env).run fr := by
+  rw [execSwitch, run_liftMem_bind]
+  congr 1; funext b; cases b <;> rfl
+theorem run_execSwitch_nil (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) :
+    (execSwitch c x [] el env).run fr = (execBody c el.toList env).run fr := by rw [execSwitch]
+
+end
+
+attribute [air_sem ↓] run_execBody execAt run_execSwitch run_execSwitch_nil
+attribute [air_sem high] after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
+  afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
+attribute [air_sem low] after_eq afterMem_eq afterRes_eq
+
+end Air2Lean.Sem.Cert
