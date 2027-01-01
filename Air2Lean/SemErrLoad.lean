@@ -128,7 +128,7 @@ private theorem optEncOf_errsIn {c : TyId} {e0 : Option (Zig.Enc Value)} {e : Zi
   · next hk =>
     obtain ⟨_, rfl⟩ | rfl := optSliceEnc_some he <;> obtain ⟨o, _, rfl⟩ := Result.map_ok_inv hv <;>
       exact opt o fun p _ => errsIn_ptr (ptr_of_plainSlice hk) _
-  split at he
+  obtain he | he := ite_eq_or he
   · obtain ⟨⟨b, d⟩, hd, rfl⟩ := Option.map_eq_some_iff.1 he
     have hc : errCodes? f c = some (b, some d) := by
       unfold optErr? at hd
@@ -141,7 +141,7 @@ private theorem optEncOf_errsIn {c : TyId} {e0 : Option (Zig.Enc Value)} {e : Zi
     cases o with
     | none => exact none_ok
     | some e => exact some_ok (errsIn_errName (errIn_of_codes hc (optionalErrorEncW_decode ho)))
-  split at he
+  obtain he | he := ite_eq_or he
   · split at he
     · cases he
       obtain ⟨o, ho, rfl⟩ := Result.map_ok_inv hv
@@ -225,7 +225,7 @@ private theorem structEncOf_errsIn {ι : Type} (g : ι → TyId) (ih : ∀ t e, 
     · split at he
       · next hn =>
         cases he
-        obtain ⟨vs, hvs, hv⟩ := Result.bind_ok (x := List.mapM (fun part => @Zig.Enc.decodeAt Value part.2 bs part.1) _) hv
+        obtain ⟨vs, hvs, hv⟩ := Result.bind_ok (x := List.mapM (fun part : Nat × Zig.Enc Value => @Zig.Enc.decodeAt Value part.2 bs part.1) _) hv
         cases hv
         obtain ⟨hl, ha⟩ := parts_errsIn g ih bs fields.toList es _ hes (by simpa using hn) vs hvs
         rw [Value.hasCount, Value.items?_ofList, Option.getD_some, ha, Bool.and_true]

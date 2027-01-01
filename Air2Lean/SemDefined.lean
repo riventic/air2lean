@@ -8,9 +8,15 @@ import Air2Lean.SemView
 The generated type of a tagged union has values with an undefined payload, which no AIR value is
 (`Air2Lean/SemUnion.lean`). So a certificate has to know of a union that a step gives that its payload is defined:
 that the value `r` is the decoding of its encoding, `f r = r` for `f := dec ∘ enc`. For a called function it states this
-once, as an equation of the generated definition: mapping its results by `f` changes nothing (`<g>_defined`). The
-equation has the form of a certificate's step, and the same tactic lines prove it. Here is what it says of a single
-result, in a run (`map_ok`) and in a tree (`returns_of_map_eq`), and how the payloads of a defined value are defined.
+once, as an equation of the generated definition: mapping its results by `f` changes nothing (`<g>_defined`).
+
+Nor does the type of an error say that its declared set has it, which a store of it needs (`Air2Lean/SemErrStore.lean`).
+The theorem about a called function has the same form: the test of the errors in its results gives what the constant
+`true` gives (`<g>_errs`).
+
+The equations have the form of a certificate's step, and the same tactic lines prove them. Here is what they say of a
+single result, in a run (`map_eq_ok`, `map_ok`) and in a tree (`returns_of_maps_eq`, `returns_of_map_eq`), and how the
+payloads of a defined value are defined.
 -/
 
 namespace Air2Lean.Sem
@@ -19,22 +25,23 @@ open Zig
 
 variable {α β : Type}
 
-/-- Every result of a run that `f` leaves as it is is a fixed point of `f`. -/
-theorem map_ok {x : Result α} {f : α → α} (e : f <$> x = x) {r : α} (h : x.run = some (.ok r)) : f r = r := by
+/-- At every result of a run over which `F` and `G` give the same, `F` and `G` are the same. -/
+theorem map_eq_ok {x : Result α} {F G : α → β} (e : F <$> x = G <$> x) {r : α} (h : x.run = some (.ok r)) : F r = G r := by
   have := congrArg ExceptT.run e
-  rw [ExceptT.run_map, h] at this
+  rw [ExceptT.run_map, ExceptT.run_map, h] at this
   exact Except.ok.inj (Option.some.inj this)
 
-/-- `map_ok` for the value of a run in memory. -/
-theorem map_run_ok {x : MemM α} {m : Zig.Mem} {f : α → α}
-    (e : (fun r : α × Zig.Mem => (f r.1, r.2)) <$> x.run m = x.run m) {m' : Zig.Mem} {r : α}
-    (h : (x.run m).run = some (.ok (r, m'))) : f r = r := congrArg Prod.fst (map_ok e h)
+/-- `map_eq_ok` for the value of a run in memory. -/
+theorem map_run_eq_ok {x : MemM α} {m : Zig.Mem} {F G : α → β}
+    (e : (fun r : α × Zig.Mem => (F r.1, r.2)) <$> x.run m = (fun r => (G r.1, r.2)) <$> x.run m) {m' : Zig.Mem} {r : α}
+    (h : (x.run m).run = some (.ok (r, m'))) : F r = G r := congrArg Prod.fst (map_eq_ok e h)
 
-/-- `map_ok` for a tree: every result after every schedule. -/
-theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f : α → α} (e : f <$> x = x) :
-    Returns (fun r => f r = r) x := by
+/-- `map_eq_ok` for a tree: every result after every schedule. -/
+theorem returns_of_maps_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {F G : α → β} (e : F <$> x = G <$> x) :
+    Returns (fun r => F r = G r) x := by
   intro n m
-  have h : Zig.CoN.bind (x n m) (fun r _ => .leaf (some (.ok (f r.1, r.2)))) = x n m := congrFun (congrFun e n) m
+  have h : Zig.CoN.bind (x n m) (fun r _ => .leaf (some (.ok (F r.1, r.2)))) =
+      Zig.CoN.bind (x n m) (fun r _ => .leaf (some (.ok (G r.1, r.2)))) := congrFun (congrFun e n) m
   revert h
   generalize x n m = y
   intro h
@@ -48,6 +55,19 @@ theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f 
   | sync op m₀ k ih =>
     simp only [Zig.CoN.bind, Zig.CoN.sync.injEq, heq_eq_eq, true_and] at h
     exact fun r m => ih r m (congrFun (congrFun h r) m)
+
+/-- Every result of a run that `f` leaves as it is is a fixed point of `f`. -/
+theorem map_ok {x : Result α} {f : α → α} (e : f <$> x = x) {r : α} (h : x.run = some (.ok r)) : f r = r :=
+  map_eq_ok (G := id) (e.trans (id_map x).symm) h
+
+/-- `map_ok` for the value of a run in memory. -/
+theorem map_run_ok {x : MemM α} {m : Zig.Mem} {f : α → α}
+    (e : (fun r : α × Zig.Mem => (f r.1, r.2)) <$> x.run m = x.run m) {m' : Zig.Mem} {r : α}
+    (h : (x.run m).run = some (.ok (r, m'))) : f r = r := congrArg Prod.fst (map_ok e h)
+
+/-- `map_ok` for a tree: every result after every schedule. -/
+theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f : α → α} (e : f <$> x = x) :
+    Returns (fun r => f r = r) x := returns_of_maps_eq (G := id) (e.trans (id_map x).symm)
 
 section Conc
 variable {Tgt : Type} [SpawnTargets Tgt]
@@ -76,28 +96,43 @@ theorem bind_congr_memC {x : MemM α} {k₁ k₂ : α → ConcM Tgt β}
 
 end Conc
 
-/-! A step that is the last one: mapping its results by `f` changes nothing when each is a fixed point of `f`. -/
+/-! A step that is the last one: two maps of its results are the same when they are the same at each. `map_self`: one of
+the maps is none. -/
 
-theorem map_self_result {x : Result α} {f : α → α} (h : ∀ r, x.run = some (.ok r) → f r = r) : f <$> x = x := by
-  rw [map_eq_pure_bind]
-  exact (bind_congr_result fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
+theorem map_congr_result {x : Result α} {F G : α → β} (h : ∀ r, x.run = some (.ok r) → F r = G r) : F <$> x = G <$> x := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact bind_congr_result fun r hr => congrArg pure (h r hr)
+
+theorem map_self_result {x : Result α} {f : α → α} (h : ∀ r, x.run = some (.ok r) → f r = r) : f <$> x = x :=
+  (map_congr_result (G := id) h).trans (id_map x)
 
 section Conc
-variable {Tgt : Type} [SpawnTargets Tgt] {f : α → α}
+variable {Tgt : Type} [SpawnTargets Tgt] {f : α → α} {F G : α → β}
 
-theorem map_self_treeC {x : ConcM Tgt α} (h : ∀ r, (∀ Q : α → Prop, Returns Q x → Q r) → f r = r) : f <$> x = x := by
-  rw [map_eq_pure_bind]
-  exact (bind_congr_treeC fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
+theorem map_congr_treeC {x : ConcM Tgt α} (h : ∀ r, (∀ Q : α → Prop, Returns Q x → Q r) → F r = G r) :
+    F <$> x = G <$> x := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact bind_congr_treeC fun r hr => congrArg pure (h r hr)
+
+theorem map_congr_memC {x : MemM α} (h : ∀ r, (∃ m m', (x.run m).run = some (.ok (r, m'))) → F r = G r) :
+    F <$> (ConcM.liftMem x : ConcM Tgt α) = G <$> ConcM.liftMem x := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact bind_congr_memC fun r hr => congrArg pure (h r hr)
+
+theorem map_congr_pureC {x : Result α} (h : ∀ r, x.run = some (.ok r) → F r = G r) :
+    F <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = G <$> ConcM.liftMem (StateT.lift x) := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact bind_congr_pureC fun r hr => congrArg pure (h r hr)
+
+theorem map_self_treeC {x : ConcM Tgt α} (h : ∀ r, (∀ Q : α → Prop, Returns Q x → Q r) → f r = r) : f <$> x = x :=
+  (map_congr_treeC (G := id) h).trans (id_map x)
 
 theorem map_self_memC {x : MemM α} (h : ∀ r, (∃ m m', (x.run m).run = some (.ok (r, m'))) → f r = r) :
-    f <$> (ConcM.liftMem x : ConcM Tgt α) = ConcM.liftMem x := by
-  rw [map_eq_pure_bind]
-  exact (bind_congr_memC fun r hr => congrArg pure (h r hr)).trans (bind_pure _)
+    f <$> (ConcM.liftMem x : ConcM Tgt α) = ConcM.liftMem x := (map_congr_memC (G := id) h).trans (id_map _)
 
 theorem map_self_pureC {x : Result α} (h : ∀ r, x.run = some (.ok r) → f r = r) :
-    f <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = ConcM.liftMem (StateT.lift x) := by
-  rw [map_eq_pure_bind]
-  exact (bind_congr_pureC fun r hr => congrArg pure (h r hr)).trans (bind_pure _)
+    f <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = ConcM.liftMem (StateT.lift x) :=
+  (map_congr_pureC (G := id) h).trans (id_map _)
 
 end Conc
 
