@@ -187,6 +187,10 @@ def Value.toSlice32 (v : Value) : Zig.Slice32 := ⟨v.toSlice.ptr, v.toSlice.len
 /-- The length of a slice of a 32-bit target is a `u32`: what `sliceFits` asks. -/
 @[air_sem] theorem wide_fits (k : BitVec 32) : ((k.setWidth 64).toNat < 4294967296) = True :=
   eq_true (toNat_wide (by decide) k ▸ k.isLt)
+/-- The same of the slice. `↓`: as a premise (`typed_<d>_ok`) the test needs a proof about `wideSlice s` itself, and
+after `wideSlice_len`, a step without a proof, `simp` would have one about the widened length. -/
+@[air_sem ↓] theorem wideSlice_fits (s : Zig.Slice32) : ((wideSlice s).len.toNat < 4294967296) = True :=
+  wide_fits s.len
 theorem toNat_wide32 (k : BitVec 32) : (k.setWidth 64).toNat = k.toNat := toNat_wide (by decide) k
 
 @[air_sem] theorem optIsSome_ofOptSlice32 (o : Option Zig.Slice32) :
