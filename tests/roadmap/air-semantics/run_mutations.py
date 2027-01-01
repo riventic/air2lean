@@ -23,6 +23,11 @@ RUNS = {
     'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'chosen'),
     # The round's body without the frame, and then again on it.
     'run-round-not-first': one('run_iteration run_execIteration', 'run_iteration', 'round'),
+    # What follows a panic and an unreachable point.
+    'run-panic-goes-on': one('| some x => afterRes (lead (throw x)) fun e => k e fr',
+                             '| some x => after (lead ((liftR (throw x)).run fr)) k', 'panic'),
+    'run-unreachable-goes-on': one('| .unreach => afterRes (lead (throw .illegal)) fun e => k e fr',
+                                   '| .unreach => after (lead ((liftR (throw .illegal)).run fr)) k', 'unreachable'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 

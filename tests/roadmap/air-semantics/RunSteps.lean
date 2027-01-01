@@ -4,7 +4,7 @@ import Air2Lean.SemRun
 What a step of `simp` costs in a body (`Air2Lean/SemRun.lean`, docs/air-semantics.md §Locals): each instruction once.
 
 `body exit 8` stores a parameter to a register local and has eight blocks with a register local each. `simp` finds the
-result in about 200 steps for each block (250 with a branch in it, 1400 with a switch), also as a round of a loop, and in
+result in about 200 steps for each block (250 with a branch or a safety check in it, 1400 with a switch), also as a round of a loop, and in
 `values` in about 500 for each instruction. Where it visits the rest of a body before it knows the value that the rest
 starts with, the steps double with each block, and the limit here stops it. A wrong result has no proof.
 
@@ -40,6 +40,11 @@ def known (b : InstId) : List Inst :=
   [⟨b + 5, 3, .switchBr (.int 0 3) #[{ items := #[.int 0 3], ranges := #[], body := (⟨b + 6, 2, .store (.inst (b + 1)) (.inst 0)⟩ :: br b).toArray }]
     (⟨b + 7, 2, .store (.inst (b + 1)) (.int 0 5)⟩ :: br b).toArray⟩]
 
+/-- Left if %9 holds, and a panic or an unreachable point if not. -/
+def guarded (b : InstId) : List Inst :=
+  [⟨b + 5, 3, .condBr (.inst 9) (br b).toArray #[⟨b + 6, 3, .call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[]⟩, ⟨b + 7, 3, .unreach⟩]⟩]
+def reached (b : InstId) : List Inst := [⟨b + 5, 3, .condBr (.inst 9) (br b).toArray #[⟨b + 6, 3, .unreach⟩]⟩]
+
 /-- A local, `n` blocks, and the local's value returned. -/
 def body (exit : InstId → List Inst) (n : Nat) : List Inst :=
   ⟨1, 1, .alloc⟩ :: ⟨2, 2, .store (.inst 1) (.inst 0)⟩ :: (List.range n).map (fun k => block exit (100 + 10 * k)) ++
@@ -68,6 +73,9 @@ theorem regs {f : Func} {ks : List InstId}
     (h : ks.all (fun k => (flat 9 f.body.toList).map (regFlat f · k 1) == some true) = true) : ∀ k ∈ ks, regAlloc f k 1 = true :=
   fun k hk => regAlloc_flat 9 (eq_of_beq (List.all_eq_true.mp h k hk))
 
+theorem panics : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
+
+attribute [local air_sem] guarded reached panics
 attribute [local air_sem] result body block br branch switch known func_types func_layouts func_dialect func_name types layouts
   List.range List.range.loop List.map List.cons_append List.nil_append
 
@@ -88,6 +96,30 @@ def branches : Bool := by
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 2600) only [air_sem, r]
+    exact true
+  | exact false
+
+def panic : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result guarded 8 call x c fr =
+        if c then pure (.ret (.int false 32 x)) else StateT.lift (throw .outOfBounds) := by
+      have r := regs (f := func guarded 8) (ks := locals 8) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
+      simp (maxSteps := 2400) only [air_sem, r]
+      cases c <;> rfl
+    exact true
+  | exact false
+
+def «unreachable» : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result reached 8 call x c fr =
+        if c then pure (.ret (.int false 32 x)) else StateT.lift (throw .illegal) := by
+      have r := regs (f := func reached 8) (ks := locals 8) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
+      simp (maxSteps := 2400) only [air_sem, r]
+      cases c <;> rfl
     exact true
   | exact false
 
@@ -162,7 +194,7 @@ def tries : Bool := by
   | exact false
 
 def checks : List (String × Bool) :=
-  [("straight", straight), ("branches", branches), ("cases", cases), ("chosen", chosen), ("values", values), ("round", round), ("try", tries), ("wrong", !wrong)]
+  [("straight", straight), ("branches", branches), ("panic", panic), ("unreachable", «unreachable»), ("cases", cases), ("chosen", chosen), ("values", values), ("round", round), ("try", tries), ("wrong", !wrong)]
 
 def main : IO UInt32 := do
   for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"

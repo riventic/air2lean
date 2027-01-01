@@ -133,7 +133,9 @@ theorem execBody_bind {β : Type} (c : Ctx M) (l : List Inst) (env : Env) (fr : 
 
 /-- The instruction `i`, then `rest`, from the frame `fr`, then `k` (`execInst`, by `after_execInst`). Where a value that
 may stay unknown selects what follows (`try`), `k` is after the selection, as in the generated code. An instruction that
-no `rest` follows is as `execInst` has it. -/
+no `rest` follows is as `execInst` has it. An instruction that ends the run has its `throw` in `afterRes` itself: with the
+`match` on `panicOf?` there, `simp` proves the congruence rule's hypothesis by the `rfl` of the name's table, whose type
+it does not accept, and visits `k`. -/
 def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) : M β :=
   match i.op with
   | .arg index => afterRes (lead (match c.args[index]? with | some v => pure v | none => stuck)) fun v => bodyTo rest c (env.set i.id i.ty v) fr k
@@ -174,8 +176,9 @@ def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     | .errErr _ => bodyTo (lead errBody.toList) c env fr fun e fr => pure (e, fr)
     | _ => afterRes (lead stuck) fun e => pure (e, fr))) k
   | .call (.func name _ worker) args =>
-    afterRes (lead (match panicOf? name with | some e => throw e | none => pure ())) fun _ =>
-      after (lead ((callValue c env name worker args).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
+    match panicOf? name with
+    | some x => afterRes (lead (throw x)) fun e => k e fr
+    | none => after (lead ((callValue c env name worker args).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
   | .call callee args => after (lead ((callPtr c env callee args).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
   | .sliceElemVal (.inst j) idx =>
     match c.view j with
@@ -189,7 +192,9 @@ def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   | .br t v => afterRes (lead (operand c.func env v)) fun v => k (.br t v) fr
   | .«repeat» t => k (.rep t) fr
   | .ret v => afterRes (lead (operand c.func env v)) fun v => k (.ret v) fr
-  | .loop _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
+  | .unreach => afterRes (lead (throw .illegal)) fun e => k e fr
+  | .trap => afterRes (lead (throw .panic)) fun e => k e fr
+  | .loop _ | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
     after (lead ((execInst c i rest env).run fr)) k
   | _ => after (lead ((evalStep c.prog.toProgramEnv c.func env i).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
 
@@ -281,6 +286,11 @@ theorem after_stuck (fr : Frame) (k : Exit → Frame → M β) :
     after ((liftR stuck : StateT Frame M Exit).run fr) k = afterRes stuck fun e => k e fr := by
   rw [run_liftR, lead, afterRes_stuck, afterRes_stuck, after, LawfulBody.stuck_bind]
 
+omit [LawfulMonad M] in
+theorem after_throw (x : Zig.Error) (fr : Frame) (k : Exit → Frame → M β) :
+    after ((liftR (throw x) : StateT Frame M Exit).run fr) k = afterRes (throw x) fun e => k e fr := by
+  rw [run_liftR, lead, afterRes_throw, afterRes_throw, after, LawfulBody.throw_bind]
+
 theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) :
     after ((execInst c i rest env).run fr) k = execTo c i rest env fr k := by
   obtain ⟨id, ty, op⟩ := i
@@ -319,9 +329,8 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   case call callee args =>
     cases callee
     case func name ty w =>
-      cases h : panicOf? name <;> simp only [execInst, execTo, bodyTo, lead, h, afterRes_pure]
-      · exact after_run_bind ..
-      · rw [run_liftR, lead, afterRes_throw, afterRes_throw, after, LawfulBody.throw_bind]
+      cases h : panicOf? name <;> simp only [execInst, execTo, bodyTo, lead, h, after_throw]
+      exact after_run_bind ..
     all_goals simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..
   case «try» v b =>
     simp only [execInst, execTo, lead, after_liftR]
@@ -343,6 +352,8 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
+  case unreach => simp only [execInst, execTo, lead, after_throw]
+  case trap => simp only [execInst, execTo, lead, after_throw]
   all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead] <;> exact after_run_bind ..)
 
 omit [LawfulMonad M] in

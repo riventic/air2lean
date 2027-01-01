@@ -322,7 +322,7 @@ KEYWORD = re.compile(r'(?:@(\[[^]]*\]) ?)?(?:private |noncomputable )*'
 
 
 def commands(cert):
-    """The commands of a certificate, in order: their texts are the whole of it."""
+    """The commands of a certificate, in order: their texts are the whole of it. Comments at its end belong to the last."""
     out, lines, start, head, comment = [], [], 1, None, False
 
     def close():
@@ -337,9 +337,12 @@ def commands(cert):
         if match and not line.endswith(' in'):
             head = match
         lines.append(line)
-    if head is None:
+    if head is not None:
+        close()
+    elif out and not re.sub(r'/-.*?-/|--[^\n]*', '', '\n'.join(lines), flags=re.S).strip():
+        out[-1] = dataclasses.replace(out[-1], text='\n'.join([out[-1].text, *lines]))
+    else:
         raise census.Error(f'line {start} of the certificate begins no command')
-    close()
     return out
 
 
