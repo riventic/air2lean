@@ -288,6 +288,13 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "fixtures/futureerrors/{version}/x86_64-linux",
+      "source": "futureerrors/futureerrors.zig",
+      "filter": "futureerrors.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "fixtures/spawntls/{version}/x86_64-linux",
       "source": "spawntls/spawntls.zig",
       "filter": "spawntls.",

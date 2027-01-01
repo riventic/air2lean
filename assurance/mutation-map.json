@@ -8833,6 +8833,7 @@
         {"name": "taken-model-dropped", "path": "tests/roadmap/air-semantics/taken_certificates.py", "category": "forwarding"},
         {"name": "taken-model-void-argument", "path": "tests/roadmap/air-semantics/taken_certificates.py", "category": "other"},
         {"name": "future-worker-other-type", "path": "tests/roadmap/air-semantics/future_certificates.py", "category": "other"},
+        {"name": "future-error-outside", "path": "tests/roadmap/air-semantics/future_certificates.py", "category": "other"},
         {"name": "future-record-lost", "path": "tests/roadmap/air-semantics/future_certificates.py", "category": "other"},
         {"name": "future-other-argument", "path": "tests/roadmap/air-semantics/future_certificates.py", "category": "other"},
         {"name": "future-caller-other-argument", "path": "tests/roadmap/air-semantics/future_certificates.py", "category": "other"},
