@@ -5422,11 +5422,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     | _ => false
   let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
-  -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
-  -- environment (`localsReason`).
+  -- id order (`Frame.setCell_comm`'s normal form). Its other fields are hypotheses (`LoopLocals`).
   let frameOf := loopFrame sh regs cellScalar
-  -- The generated state of a frame and an environment.
-  let stateOf := loopState sh regs cellScalar L
   let mut out : Array String := (← fieldFacts f air) ++ #["",
     s!"/-- The generated exits of `{f.name}` as AIR exits. -/",
     s!"def {enc} : {E} → Exit",
