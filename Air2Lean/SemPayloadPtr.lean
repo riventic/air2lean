@@ -61,7 +61,7 @@ end
 /-! ## The default error width -/
 
 section
-variable {α : Type} [Zig.Enc α]
+variable {α : Type} {_ : Zig.Enc α}
 
 theorem errIsErrAtW_sixteen (a : Nat) (q : Ptr) : Zig.errIsErrAtW 16 α a q = Zig.errIsErrAt α a q := by
   show (do pure (← (do
