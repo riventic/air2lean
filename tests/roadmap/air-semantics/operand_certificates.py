@@ -30,8 +30,6 @@ CHECKED = [
     (('global-init', [*(f'air-parts/{v}/s390x-linux' for v in ('0.14.1', '0.17.1')),
                       *(f'air-parts/{v}/x86_64-linux' for v in VERSIONS)], 'parts', ['maybeWordSet']), {}),
     (('../golden', [f'{v}/layout/air' for v in VERSIONS], 'layout', ['asVolatile']), {}),
-    # The length is `len * @sizeOf(T)`.
-    (('lang-long-tail', ['air/vector_casts/0.17.1'], 'mem', ['sliceAsBytes__func_355']), {}),
     (('air-semantics', [f'fixtures/optionals/{v}/x86_64-linux' for v in ('0.14.1', '0.17.1')], 'optionals',
       ['isFive', 'otherKind', 'sameError', 'sameFlag', 'sameNested', 'sameWord']), {
         'optional-eq-of-itself': ('sameWord', '(p0 == p1)', '(p0 == p0)'),
@@ -43,6 +41,14 @@ REFUSED = [
     ('illegal-behavior', 'shift-air/0.17.1', 'shiftguard.mixedShr', 'a shift before the check of its count'),
     ('array-values', 'air/0.17.1', 'array_values.trusting', 'a slicing whose bounds the code does not check'),
     ('packed-casts', 'air/0.17.1/packed_casts', 'packed_casts.setUnion', 'a constant of a packed type without a rule'),
+]
+# (export, files, flags): functions with a number in the name, which the translator replaces.
+NUMBERED = [
+    # A length that is a product, and one that is a quotient.
+    ('lang-long-tail/air/vector_casts/0.17.1', ['mem.sliceAsBytes__func_355']),
+    ('alloc-translated/air/0.15.2/page-linux', ['mem.bytesAsSlice__anon_13792']),
+    # A guarded shift in a function that calls: its completeness proof needs the bound, too.
+    ('extern-abi/air-order/0.17.1', ['math.ceilPowerOfTwoPromote__func_218', 'debug.assert'], '--assume-weak-exports'),
 ]
 
 test_lean.SELF = 'tests/roadmap/air-semantics/operand_certificates.py'
@@ -61,21 +67,22 @@ def check_refused(binary, tmp):
     print(f'operands without a rule: {len(REFUSED)} functions refused')
 
 
-def check_caller(binary, tmp):
-    """A guarded shift in a function that calls: its completeness proof needs the bound, too."""
-    files = ['debug.assert', 'math.ceilPowerOfTwoPromote__func_218']
-    (tmp / 'air').mkdir()
-    for name in files:
-        shutil.copy(test_lean.ROOT / f'tests/roadmap/extern-abi/air-order/0.17.1/{name}.json', tmp / 'air')
-    gen, cert, certified = test_lean.certify(binary, tmp / 'air', tmp, 'Caller', '', '--assume-weak-exports')
-    assert len(certified) == len(files), certified
-    test_lean.check_module(gen, cert, tmp)
-    print('a guarded shift in a function that calls: its certificate checks')
+def check_numbered(binary, tmp):
+    """Each export of `NUMBERED` certifies as a whole and its certificate checks."""
+    for export, files, *flags in NUMBERED:
+        here = tmp / files[0]
+        (here / 'air').mkdir(parents=True)
+        for name in files:
+            shutil.copy(test_lean.ROOT / 'tests/roadmap' / export / f'{name}.json', here / 'air')
+        gen, cert, certified = test_lean.certify(binary, here / 'air', here, 'Numbered', '', *flags)
+        assert len(certified) == len(files), (export, certified)
+        test_lean.check_module(gen, cert, here)
+        print(f'{export}: the certificate of {files[0]} checks')
 
 
 if __name__ == '__main__':
     binary = Path(sys.argv[1]).resolve()
-    for check in (check_refused, check_caller):
+    for check in (check_refused, check_numbered):
         with tempfile.TemporaryDirectory() as directory:
             check(binary, Path(directory))
     for row, mutants in CHECKED:
