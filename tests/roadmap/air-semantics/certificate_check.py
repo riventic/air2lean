@@ -600,9 +600,10 @@ def compare(found, pinned, whole=()):
                   for key, file in sorted(pinned) if key in whole and (key, file) not in found]
 
 
-def update(found, pinned, accept_rise):
-    """The pin's `{cause: {translation: [file]}}` for `found`. A new failure needs `accept_rise`."""
-    failing = {place for place, bad in found.items() if bad}
+def update(found, pinned, accept_rise, undecided=()):
+    """The pin's `{cause: {translation: [file]}}` for `found`. A new failure needs `accept_rise`. `undecided`: the
+    places in units without a result, which stay as they are."""
+    failing = {place for place, bad in found.items() if bad and (place in pinned or place not in undecided)}
     if (new := failing - set(pinned)) and not accept_rise:
         raise census.Error(f'{len(new)} failing functions are not in {PIN.name}, which may only shrink')
     out = defaultdict(lambda: defaultdict(list))
@@ -680,9 +681,11 @@ def main(argv=None):
         print_report(units, args.state, found, metadata, len(selected))
         pinned = census.read_failures()
         if args.command == 'update':
-            if missing := sum(read_result(args.state, unit.key) is None for unit in units):
-                raise census.Error(f'{missing} units have no result yet (certificate_check.py run)')
-            census.write_failures(update(found, pinned, args.accept_rise))
+            missing = [unit for unit in units if read_result(args.state, unit.key) is None]
+            census.write_failures(update(found, pinned, args.accept_rise, failures_of(missing, args.state)))
+            if missing:
+                print(f'certificate-check: {len(missing)} units have no result yet (certificate_check.py run); '
+                      f'{PIN.name} names the same functions of them as before')
             return 0
         whole = set() if args.shard else {census.key_of(t) for t in selected}
         messages = compare(found, pinned, whole)

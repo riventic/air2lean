@@ -2366,8 +2366,8 @@ more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 
 are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
 `runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
-`certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
-certificate, and that complete run, over all functions that the generator certifies, is owed.
+`update` decides the functions of the certificates that have a result. The others stay named, or unnamed, as they
+were. So the complete run, over all functions that the generator certifies, is still owed.
 
 On 2026-12-28 Lean accepted no certificate of `std-sha2` and `emit-large`: its compiler recurses once per constructor
 application, so it reached its recursion depth on the definition of a long quoted function (`source_<i>`), on which

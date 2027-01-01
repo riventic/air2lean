@@ -260,6 +260,10 @@ class Pin(unittest.TestCase):
         self.assertEqual(check.update(self.found, pinned, True),
                          {'cause': {'t': ['b.json']}, check.UNCLASSIFIED: {'u': ['a.json']}})
         self.assertEqual(check.update({('t', 'b.json'): []}, pinned, False), {})
+        # Nothing is known of `u`: it is no new failure, and a pinned function of it stays.
+        self.assertEqual(check.update(self.found, pinned, False, {('u', 'a.json')}), {'cause': {'t': ['b.json']}})
+        self.assertEqual(check.update(self.found, {**pinned, ('u', 'a.json'): 'other'}, False, {('u', 'a.json')}),
+                         {'cause': {'t': ['b.json']}, 'other': {'u': ['a.json']}})
 
     def test_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
