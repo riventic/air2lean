@@ -3771,6 +3771,16 @@
    "deletion_plan": "None: nothing works around it."
   },
   {
+   "id": "cert-nested-locals-cost",
+   "title": "The certificate of a function with many register locals in nested bodies costs too much time to check",
+   "status": "open",
+   "requester": "V02, claude/v02-x-locals (2027-01-01)",
+   "progress": "The certificate rule exists for a register local at any place (Air2Lean/CertLocals.lean); this row is about time, not meaning. `localsReason` refuses the fifth register local in nested bodies of a function: the 88 functions `signed` of tests/roadmap/c-ptr-arith (22 for x86_64-linux in each of 0.14.1, 0.15.2, 0.16.0 and 0.17.1). Measured with the refusal off: each of the four certificates exceeds the 1800 s limit of certificate_check.py, run alone on a quiet host. Single functions of 0.14.1 check, timed on a loaded host without the axiom audit: `signed.read8` 221 s, `signed.write8` 493 s.",
+   "request": "Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it. The refusal in `localsReason` is removed when the row closes."
+  },
+  {
    "id": "cert-vector-operands",
    "title": "No certificate rule for vector constants as operands and for overflow pairs on vectors",
    "status": "open",

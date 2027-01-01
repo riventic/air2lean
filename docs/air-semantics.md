@@ -392,7 +392,8 @@ an open local, `undefined` is stored only to an open one, and no local is open w
 left. It is set by one store or assembly output of the whole, or of all of its fields, and where branches join, by each
 of them. A local whose `alloc` does not run before the first loop starts from its default ([§Labelled
 switches](#labelled-switches)), so that every state of the frame at a loop is that of a generated state.
-Refused for its cost: the fifth local in nested bodies of one function (`signed` of `c-ptr-arith`), and a local that is not allocated before the first loop, in a function with a loop that stores more than
+Refused for its cost: the fifth local in nested bodies of one function (`signed` of `c-ptr-arith`; ledger
+[`cert-nested-locals-cost`](engine-ledger.md#row-cert-nested-locals-cost)), and a local that is not allocated before the first loop, in a function with a loop that stores more than
 twice from its first store through a pointer on (an inner loop's stores do not count). `simp` takes time exponential in these steps
 ([ledger](engine-ledger.md#row-cert-late-register)).
 A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in

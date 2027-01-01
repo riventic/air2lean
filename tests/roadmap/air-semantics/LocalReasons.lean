@@ -96,7 +96,8 @@ def checks : List (String × Option String × Option String) := [
   ("nested.early", reason false [store 10 1 (.inst 0), block 11 [alloc 12, load 13 12, br 14 11]], early' 12),
   -- At most four of them (the cost of a step).
   ("nested.four", reason false (nestedLocals 4), none),
-  ("nested.five", reason false (nestedLocals 5), some "inst 142: a register local inside a nested body, after four others"),
+  ("nested.five", reason false (nestedLocals 5), some ("inst 142: a fifth register local in nested bodies: " ++
+    "the semantics covers it, but checking the certificate costs too much time (ledger cert-nested-locals-cost)")),
   -- Set in each branch that leaves the block, or in one of them only.
   ("branches", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [store 13 1 (.inst 0), br 14 10], load 20 1], none),
   ("branches.one", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [br 14 10], load 20 1], early),
