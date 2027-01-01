@@ -6094,7 +6094,7 @@ private def CompleteEnv.constArgs (e : CompleteEnv) (f : Func) (callee : Complet
         let passed := callee.emitted.params.toList.map fun (name, _) => (name.drop 1).toNat?.bind (args[·]?)
         let of (g : Val → List String) := passed.map (·.elim ["_"] g)
         let all := of choices
-        let combinations := all.foldl (fun n cs => n * cs.length) 1
+        let combinations : Nat := all.foldl (fun n cs => n * cs.length) 1
         (if combinations ≤ 64 then all else of own).foldr (init := [[]]) fun cs rest => cs.flatMap fun c => rest.map (c :: ·)
     | _ => []).eraseDups.filter (·.any (· != "_")) |>.map (" ".intercalate ·)
 
