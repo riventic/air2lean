@@ -59,9 +59,9 @@ theorem errsIn_of_valOk (f : Func) : ∀ n t v, valOkIn f n t v = true → errsI
       List.all_eq_true.2 fun a ha => ih _ _ (List.all_eq_true.1 hl a ha)
     unfold errsIn
     split <;> rename_i ht
-    · cases v <;> simp_all [valOkIn]
-    · cases v <;> simp_all [valOkIn]
-    · cases v <;> simp_all [valOkIn]
+    · cases v <;> simp_all [valOkIn, valOk]
+    · cases v <;> simp_all [valOkIn, valOk]
+    · cases v <;> simp_all [valOkIn, valOk]
     · simp only [valOkIn, ht, Bool.and_eq_true] at h ⊢
       exact ⟨h.1, List.all_eq_true.2 fun a ha => ih _ _ (List.all_eq_true.1 h.2 a ha)⟩
     · simp only [valOkIn, ht] at h
@@ -125,7 +125,7 @@ theorem TypedOn.typed (h : Typed f n t enc dec) : TypedOn f n t enc dec fun _ =>
 theorem TypedOn.err {names : Array String} (h : f.types[t]? = some (.errorSet (some names))) :
     TypedOn f (n + 1) t Value.errName Value.toErr fun e => names.toList.contains e where
   ok_of {v} hv hk := by rw [← hv]; simpa [valOkIn, h, errIn] using hk
-  inv v hv := by cases v <;> simp_all [valOkIn, Value.toErr]
+  inv v hv := by cases v <;> simp_all [valOkIn, valOk, Value.toErr]
   test {v} hv := by cases v <;> simp_all [errsIn, errIn, Value.toErr]
 
 theorem TypedOn.opt (h : f.types[t]? = some (.optional c)) (hp : optTy f t = true) (hc : TypedOn f n c enc dec ok) :
@@ -134,7 +134,7 @@ theorem TypedOn.opt (h : f.types[t]? = some (.optional c)) (hp : optTy f t = tru
     cases v <;> simp_all [valOkIn, Value.toOpt, Value.ofOpt, okOpt]
     exact hc.ok_of hv hk
   inv v hv := by
-    cases v <;> simp_all [valOkIn, Value.toOpt, Value.ofOpt]
+    cases v <;> simp_all [valOkIn, valOk, Value.toOpt, Value.ofOpt]
     exact hc.inv _ hv
   test {v} hv := by
     cases v <;> simp_all [errsIn, Value.toOpt, okOpt]
@@ -148,7 +148,7 @@ theorem TypedOn.errUnion {e : TyId} {names : Array String} (h : f.types[t]? = so
     cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept, okExcept, errIn]
     exact hc.ok_of hv hk
   inv v hv := by
-    cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept]
+    cases v <;> simp_all [valOkIn, valOk, Value.toExcept, Value.ofExcept]
     exact hc.inv _ hv
   test {v} hv := by
     cases v <;> simp_all [errsIn, Value.toExcept, okExcept, errIn]
@@ -162,7 +162,7 @@ theorem TypedOn.errUnionAny {e : TyId} (h : f.types[t]? = some (.errorUnion e c)
     cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept, okExcept, errIn]
     exact hc.ok_of hv hk
   inv v hv := by
-    cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept]
+    cases v <;> simp_all [valOkIn, valOk, Value.toExcept, Value.ofExcept]
     exact hc.inv _ hv
   test {v} hv := by
     cases v <;> simp_all [errsIn, Value.toExcept, okExcept, errIn]
