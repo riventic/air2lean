@@ -3764,7 +3764,7 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
     -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
     if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}]; omega))"
       else s!"    | (refine ({count} (by omega) ..).trans ?_)",
-    s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
+    s!"    | ({congr} fun _ h => ?_; first | {" | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")})",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/

@@ -76,13 +76,19 @@ def unsigned (b : Bounds) (v : Val) : Bool := b.fc.valTy v matches .int false _
 
 mutual
 
-/-- The number of the operand `v`: of a constant, and of a sum or difference that did not wrap. -/
+/-- The number of the operand `v`: of a constant, of a sum, a difference or a multiple that did not wrap, and of a
+quotient by 1 (the number of items of one byte, `std.mem.bytesAsSlice`). -/
 partial def num (b : Bounds) (v : Val) : LinSum :=
   match v with
   | .int _ n => { const := n }
   | _ => match b.fc.opOf? v with
     | some (.arith .add mode x y) => if noWrap mode x then (b.num x).addMul 1 (b.num y) else atom
     | some (.arith .sub mode x y) => if noWrap mode x then (b.num x).sub (b.num y) else atom
+    | some (.arith .mul mode x y) =>
+      if !noWrap mode x then atom else match b.num x, b.num y with
+        | x, { const := k, terms := [] } | { const := k, terms := [] }, x => ({} : LinSum).addMul k x
+        | _, _ => atom
+    | some (.div .divTrunc x (.int _ 1)) => if b.unsigned x then b.num x else atom
     | some (.sliceLen s) => b.len s
     | _ => atom
 where
@@ -135,6 +141,9 @@ partial def check (b : Bounds) (facts : Array LinSum) :
     | .arith .sub mode x y =>
       let known := b.unsigned x && (mode matches .checked | .unchecked)
       b.check (if known then facts.push ((b.num x).sub (b.num y)) else facts) rest
+    -- A quotient `q` by the constant `k`: `k * q ≤ x`.
+    | .div .divTrunc x (.int _ k) =>
+      b.check (if b.unsigned x && k > 1 then facts.push ((b.num x).addMul (-k) (b.num (.inst i.id))) else facts) rest
     | .slice p n => do
       let (start, source) := b.fc.sliceSource p
       if (b.fc.sentinelCheck? i.id i.ty).isSome then
@@ -210,6 +219,12 @@ def checksBounds (f : Func) : Bool :=
     | .slice p _ => (fc.sliceSource p).2.isSome
     | .memcpy _ _ src => (fc.copyCount? src).isSome
     | _ => false
+
+/-- The laws of the arithmetic of `f` whose results are numbers in its bounds (`Bounds.num`). -/
+def numLaws (f : Func) : List String :=
+  let ops := (boundsCtx f).allInsts.map (·.op)
+  ["add_ok", "sub_ok"] ++ (if ops.any (· matches .arith .mul ..) then ["mul_ok"] else []) ++
+    (if ops.any (· matches .div .divTrunc ..) then ["div_ok"] else [])
 
 /-- Why the checks of a slicing, copy or shift of `f` do not follow from the code before it. -/
 def boundsReason (f : Func) : Except String Unit := do
