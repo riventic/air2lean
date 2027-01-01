@@ -1939,7 +1939,7 @@ def hasTuples (f : Func) : Bool :=
 given lane by lane (made of its lanes or of an array, or `@shuffle`)? -/
 def hasVecLanes (f : Func) : Bool :=
   let vecs := vecTys f
-  vecs.any (hasKind f (· matches .float _)) || !vecs.isEmpty && (allInsts f.body).any fun i =>
+  (vecs ++ factTys f).any (hasKind f fun | .vector _ c => (Sem.floatTy? f c).isSome | _ => false) || !vecs.isEmpty && (allInsts f.body).any fun i =>
     i.op matches .arrayElemVal .. | .shuffle .. ||
       (i.op matches .aggregateInit _ | .arrayToVector _ | .bitcast .. && (Sem.vecTy? f i.ty).isSome)
 
@@ -6555,8 +6555,18 @@ def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
       if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
       else if narrow i then s!"(p{i} : Zig.Slice) (h{i} : p{i}.len.toNat < 4294967296)"
       else s!"(p{i} : {sc.lean})") ++ s.errBinders
-  let args := ", ".intercalate (s.ps.toList.map fun (i, sc) =>
-    if val i then s!"w{i}" else if narrow i then s!"Value.slice p{i}" else sc.enc s!"p{i}")
+  -- Every integer is a value of an open enum: a call can pass a constant, which is no `bits` of a value.
+  let openEnum? (i : Nat) : Option (Bool × Nat) := do
+    let .enum _ tag false _ ← f.types[← f.params[i]?]? | none
+    let .int s w ← f.types[tag]? | none
+    return (s, w)
+  let params := s.ps.foldl (init := params) fun params (i, sc) => match openEnum? i with
+    | some (_, w) => params.replace s!"(p{i} : {sc.lean})" s!"(p{i} : BitVec {w})"
+    | none => params
+  let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}"
+    else if narrow i then s!"Value.slice p{i}" else match openEnum? i with
+    | some (signed, w) => s!"(Value.int {bool signed} {w} p{i})"
+    | none => sc.enc s!"p{i}")
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let fits := (s.ps.toList.filter fun (i, _) => narrow i).map fun (i, _) => s!"h{i}"
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
