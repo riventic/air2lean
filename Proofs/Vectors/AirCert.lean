@@ -13620,8 +13620,7 @@ theorem addTo_callee : ∀ args, (run program "vectors.addTo" args) = (callGen "
     rw [(air_addTo_typed1 4).inv _ h1]
     generalize v0.toPtr = p0
     generalize (Value.toVec 4 (Value.toBV 32) v1) = p1
-    funext m
-    show (run program "vectors.addTo" _).run m = (callGen "vectors.addTo" _).run m
+    refine StateT.ext fun m => ?_
     rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
     simp only [air_sem]
   · simp only [callGen_at_0, h, Bool.false_eq_true, ite_false]
