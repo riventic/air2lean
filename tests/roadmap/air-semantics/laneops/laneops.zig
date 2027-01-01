@@ -37,7 +37,8 @@ pub fn least16(v: @Vector(3, f16)) f16 {
     return @reduce(.Min, v);
 }
 
-pub fn greatest128(v: @Vector(2, f128)) f128 {
+/// Not `f128`: Zig 0.16.0's x86_64 backend crashes on its `@reduce(.Max)`.
+pub fn greatest64(v: @Vector(2, f64)) f64 {
     return @reduce(.Max, v);
 }
 
@@ -60,7 +61,7 @@ comptime {
     _ = &sum32;
     _ = &product64;
     _ = &least16;
-    _ = &greatest128;
+    _ = &greatest64;
     _ = &sum80;
     _ = &product80;
 }

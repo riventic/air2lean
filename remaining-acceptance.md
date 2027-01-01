@@ -1196,12 +1196,14 @@ assembly blocks (integer operands, read-write and memory outputs, faults, enviro
 names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). `Io.async` and the `await` and `cancel` of an `Io.Future` are
 covered, with the tasks; a result with an error of a declared set by a theorem about the task, but not for a task
 with a loop or with such an error among its parameters
-([PR1708](https://github.com/riventic/air2lean/pull/1708)). Errors of a declared set are covered in parameters (optionals, error
+([PR1708](https://github.com/riventic/air2lean/pull/1708)). `@bitCast`s of arrays of optionals, errors, and structs and
+tuples with them, constant operands of vector operations, `@reduce` of floats, stores to a lane at a runtime index and
+flagged float operations are covered too ([PR1738](https://github.com/riventic/air2lean/pull/1738)). Errors of a declared set are covered in parameters (optionals, error
 unions, structs, tuples and arrays of them too), and in stores of what a call, a load or a copy gives: one theorem per called function
 says that its results have only errors of their sets (`<fn>_errs`,
 [PR1732](https://github.com/riventic/air2lean/pull/1732)). A spawn may capture any value of the fragment (structs, optionals,
 error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
-operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, untagged unions, tuples, and a complete run of
+operands and memory regions of assembly blocks, casts through the bytes in memory of an array with tagged unions, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence
