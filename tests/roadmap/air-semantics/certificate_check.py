@@ -14,13 +14,13 @@ theorems named for it are there and rest on Lean's three standard axioms only: a
 fails rests on `sorryAx`, and so does every theorem that uses it. Anything else that Lean rejects
 without such a theorem fails all functions of the certificate.
 
-A certificate of more than `PART_SIZE` characters is elaborated in parts (`Command`, `cuts`), one Lean process
-after the other: a part imports the one before it, which Lean has written with its failed theorems, and
-repeats the commands whose effect ends with a file (`repeated`). The cuts are made by the size of the text, where
-the theorems of another function begin if there is such a place near the middle. A part above the limits of
-one process (`TIMEOUT_S`, `MEMORY_MIB`) is cut again, down to one command. A theorem that alone is above them is
-left out: it has no axiom report, so its function fails, and a theorem that uses it does not elaborate. A
-definition that is fails the whole certificate. The last part audits the theorems of all parts.
+A large certificate is elaborated in parts (`Command`, `cuts`), one Lean process after the other: a part imports
+the one before it, which Lean has written with its failed theorems, and repeats the commands whose effect ends
+with a file (`repeated`). The cuts are made by the weight of the text (`PART_WEIGHT`), where the theorems of
+another function begin if there is such a place near the middle. A part above the limits of one process
+(`TIMEOUT_S`, `MEMORY_MIB`) is cut again before and after the command that it had reached. A theorem that alone is
+above them is left out: it has no axiom report, so its function fails, and a theorem that uses it does not
+elaborate. A definition that is fails the whole certificate. The last part audits the theorems of all parts.
 
 Equal pairs of a module and a certificate are one unit, elaborated once. A result is kept in the
 state directory (default .lake/certificate-check) under the hash of the pair, the sources of the
@@ -65,8 +65,9 @@ NAMESPACE, GEN, CERT, PARTS = 'Census', 'CertGen', 'Cert', 'CertPart'
 UNCLASSIFIED = 'unclassified'
 # The limits of one Lean process: a part above them is stopped and cut again.
 TIMEOUT_S, MEMORY_MIB = 1800, 12000
-# The characters of a certificate that one process takes at first.
-PART_SIZE = 400_000
+# What one process takes of a certificate at first: characters, those of theorems ten times. (Measured: 1.5 s for
+# 1000 characters of theorems and 15 ms for those of quoted functions, whose memory is what counts.)
+PART_WEIGHT, THEOREM_WEIGHT = 2_000_000, 10
 # One declaration after the other: asynchronous proofs wait for the kernel in memory, all at once in a large certificate.
 SEQUENTIAL = '-DElab.async=false'
 MARKER = 'AIR2LEAN_CERTIFICATE_AXIOMS:'
@@ -113,6 +114,8 @@ run_meta do
         toJson (used.toList.map (·.toString)))
   IO.println ("{MARKER}" ++ (Json.mkObj found.toList).compress)
 '''
+# Before each command of a part: how far it came, if it is stopped.
+REACHED = 'run_cmd _root_.IO.FS.writeFile {path} "{index}"'
 # The end of another part: its module, which Lean itself (`-o`) does not write for a file with an error.
 WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.MonadEnv.getEnv) {path}\n'
 
@@ -293,6 +296,10 @@ class Command:
         found = re.match(r'(?:\[[^]]*\] *)?([^\s:({\[]+)', self.rest)
         return found[1] if found else ''
 
+    @property
+    def weight(self):
+        return len(self.text) * (THEOREM_WEIGHT if self.keyword == 'theorem' else 1)
+
     def repeated(self):
         """What a later part repeats of it: its effect on the rest of its file."""
         if self.keyword in ('namespace', 'section', 'open', 'variable', 'set_option') \
@@ -328,34 +335,34 @@ def commands(cert):
 
 
 def halves(items, first, last, owners):
-    """Where to cut `items[first:last]`: near the middle of its text, before a command of another function if
+    """Where to cut `items[first:last]`: near the middle of its weight, before a command of another function if
     there is one in the middle half."""
-    sizes = [len(c.text) for c in items[first:last]]
-    total, before, places = sum(sizes), 0, []
-    for index, size in enumerate(sizes[:-1], first + 1):
-        before += size
+    weights = [c.weight for c in items[first:last]]
+    total, before, places = sum(weights), 0, []
+    for index, weight in enumerate(weights[:-1], first + 1):
+        before += weight
         places.append((2 * abs(2 * before - total) > total or owners[index] == owners[index - 1],
                        abs(2 * before - total), index))
     return min(places)[2]
 
 
-def cuts(cert, size):
-    """`(commands, their functions, the first parts)` of a certificate: ranges of its commands after the imports, each
-    of at most `size` characters or one command."""
+def cuts(cert, limit):
+    """`(commands, the first parts)` of a certificate: ranges of its commands after the imports, each of at most the
+    weight `limit` or one command."""
     items, functions = commands(cert), dict(stems(cert))
     owners = [owner(functions, command.name) for command in items]
 
     def cut(first, last):
-        if last - first < 2 or sum(len(c.text) for c in items[first:last]) <= size:
+        if last - first < 2 or sum(c.weight for c in items[first:last]) <= limit:
             return [(first, last)]
         middle = halves(items, first, last, owners)
         return cut(first, middle) + cut(middle, last)
-    return items, owners, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
+    return items, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
 
 
-def part_text(items, first, last, previous, end):
+def part_text(items, first, last, previous, reached, end):
     """`(text, the certificate's line of each of its lines)` of the part `items[first:last]` after the module
-    `previous`, if any. A later part sees no `private` theorem, so a part declares it as a public one."""
+    `previous`, if any, with its progress in the file `reached`. A later part sees no `private` theorem, so a part declares it as a public one."""
     scopes = [[]]
     for command in items[:first]:
         if command.keyword == 'end':
@@ -366,7 +373,9 @@ def part_text(items, first, last, previous, end):
             scopes[-1].append((command.line, text))
     chunks = [(c.line, c.text) for c in items if c.keyword == 'import'] + [(0, f'import {previous}')] * bool(previous)
     chunks += [chunk for scope in scopes for chunk in scope]
-    chunks += [(c.line, re.sub(r'^private theorem ', 'theorem ', c.text, flags=re.M)) for c in items[first:last]]
+    for index, command in enumerate(items[first:last], first):
+        chunks += [(command.line, REACHED.format(path=json.dumps(str(reached)), index=index)),  # JSON's escapes are Lean's
+                   (command.line, re.sub(r'^private theorem ', 'theorem ', command.text, flags=re.M))]
     lines = [(line + n if line else 0, text) for line, chunk in chunks for n, text in enumerate(chunk.split('\n'))]
     lines += [(items[-1].line, text) for text in end.split('\n')]
     return '\n'.join(text for _, text in lines), [line for line, _ in lines]
@@ -413,7 +422,7 @@ def lean(directory, limit_mib, *args):
     return run.returncode, errors, rest, stopped, round(time.monotonic() - started, 1)
 
 
-def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
+def elaborate(directory, output, limit_mib=MEMORY_MIB, part_weight=PART_WEIGHT):
     """Elaborate the unit in `directory` and write its result; none when another process killed Lean, or when it
     needs more than a `limit_mib` below `MEMORY_MIB` (`elaborate_all` then repeats it with that)."""
     def peak():
@@ -424,7 +433,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
     status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
     result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=[], gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
-        status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, part_size, result)
+        status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, part_weight, result)
     result.update(status=status, stopped=stopped, mib=peak())
     if stopped and 'MiB' in stopped and limit_mib < MEMORY_MIB:
         return 0
@@ -435,11 +444,12 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
     return 0
 
 
-def elaborate_parts(directory, text, limit_mib, part_size, result):
+def elaborate_parts(directory, text, limit_mib, part_weight, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
     in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
     each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
-    items, owners, ranges = cuts(text, part_size)
+    items, ranges = cuts(text, part_weight)
+    reached = directory / 'reached'
     todo, previous, worst = ranges[::-1], '', 0
     while todo:
         first, last = todo.pop()
@@ -447,16 +457,16 @@ def elaborate_parts(directory, text, limit_mib, part_size, result):
         path = directory / f'{name}.lean'
         module = path.with_suffix('.olean')
         module.unlink(missing_ok=True)  # of an earlier pass over the unit (`elaborate_all`)
-        # JSON's escapes are Lean's.
+        reached.write_text(str(first))
         end = WRITE.format(path=json.dumps(str(module))) if todo else AUDIT
-        source, lines = part_text(items, first, last, previous, end)
+        source, lines = part_text(items, first, last, previous, reached, end)
         path.write_text(source)
         status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
         result['parts'].append([items[first].line if first < last else 0, last - first, seconds, stopped])
         result['cert_s'] = round(result['cert_s'] + seconds, 1)
         if stopped and last - first > 1:
-            middle = halves(items, first, last, owners)
-            todo += [(middle, last), (first, middle)]
+            at = int(reached.read_text() or first)  # empty: stopped while it wrote
+            todo += [part for part in ((at + 1, last), (at, at + 1), (first, at)) if part[0] < part[1]]
             continue
         if stopped:
             if first == last or items[first].keyword != 'theorem' or limit_mib < MEMORY_MIB and 'MiB' in stopped:
@@ -518,8 +528,8 @@ def key_of(unit, work, places, toolchain, memo):
     """The name of the unit's result: its texts, its first parts, the library and model sources below them, the
     toolchain."""
     deps = census.load('lean-deps')
-    ranges = cuts(unit.cert, PART_SIZE)[2] if unit.size > PART_SIZE else []
-    digest = hashlib.sha256(f'{AUDIT}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {ranges}'.encode())
+    ranges = cuts(unit.cert, PART_WEIGHT)[1]
+    digest = hashlib.sha256(f'{AUDIT}{REACHED}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {ranges}'.encode())
     unit.write(work)
     files = files_of(work)
     for path in (*files, *(module_file(place, module) for module, place in model_modules(files, places))):
@@ -556,7 +566,7 @@ def units_of(results, units):
 def estimate_mib(unit):
     """The memory of a unit in the first pass of `elaborate_all`: its request (`--mem-mib` bounds the sum of the
     running ones) and its limit."""
-    return min(MEMORY_MIB, 3000 + min(unit.size, PART_SIZE) // 280)
+    return min(MEMORY_MIB, 3000 + min(unit.size // 280, 1500))
 
 
 def lean_env():

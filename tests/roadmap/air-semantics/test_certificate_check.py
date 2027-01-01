@@ -140,12 +140,12 @@ class Parts(unittest.TestCase):
                 check.commands(text)
 
     def test_the_cuts_are_the_whole_and_small(self):
-        for size in (1, 60, 200, 10 ** 6):
-            _, _, cuts = check.cuts(PARTED, size)
+        for weight in (1, 300, 1000, 10 ** 6):
+            _, cuts = check.cuts(PARTED, weight)
             self.assertEqual([2, *(last for _, last in cuts)], [*(first for first, _ in cuts), len(self.parts)])
             for first, last in cuts:
-                self.assertTrue(last - first == 1 or sum(len(c.text) for c in self.parts[first:last]) <= size)
-        self.assertEqual(len(check.cuts(PARTED, 10 ** 6)[2]), 1)
+                self.assertTrue(last - first == 1 or sum(c.weight for c in self.parts[first:last]) <= weight)
+        self.assertEqual(len(check.cuts(PARTED, 10 ** 6)[1]), 1)
 
     def test_a_cut_at_a_function(self):
         def parts(*names):
@@ -157,9 +157,11 @@ class Parts(unittest.TestCase):
 
     def part(self, name, previous, end=''):
         first = next(i for i, c in enumerate(self.parts) if c.name == name)
-        text, lines = check.part_text(self.parts, first, first + 1, previous, end)
+        text, lines = check.part_text(self.parts, first, first + 1, previous, Path('r'), end)
         self.assertEqual(len(lines), text.count('\n') + 1)
-        return [line for line in text.split('\n') if line], text, lines
+        mark = check.REACHED.format(path='"r"', index=first)
+        self.assertIn(mark, text)
+        return [line for line in text.split('\n') if line and line != mark], text, lines
 
     def test_what_a_later_part_repeats(self):
         common = ['-- Generated.', 'import Air2Lean.Sem', 'import CertGen', 'import CertPart3', 'set_option maxRecDepth 1000',
@@ -174,10 +176,10 @@ class Parts(unittest.TestCase):
         _, text, lines = self.part('g_step', 'CertPart3', 'the end')
         whole = PARTED.split('\n')
         for line, source in zip(text.split('\n'), lines):
-            if line not in ('import CertPart3', 'the end'):
+            if line not in ('import CertPart3', 'the end') and not line.startswith('run_cmd '):
                 self.assertEqual(line, whole[source - 1])
 
-    def run_parts(self, above, limit=check.MEMORY_MIB, lost=()):
+    def run_parts(self, above, limit=check.MEMORY_MIB, lost=(), weight=600):
         """`elaborate_parts` with a stand-in for Lean that is stopped at a part with a text of `above`, and reports the
         theorems that it reaches through the imports."""
         modules, runs = {}, []
@@ -185,7 +187,9 @@ class Parts(unittest.TestCase):
         def lean(directory, limit_mib, _, path):
             text = path.read_text()
             runs.append(text)
-            if any(name in text for name in above):
+            if places := [text.index(name) for name in above if name in text]:
+                mark = re.findall(r'run_cmd .* "(\d+)"\n', text[:min(places)])[-1]
+                (directory / 'reached').write_text(mark)
                 return -9, [], [], f'more than {limit_mib} MiB', 1
             previous = re.search(r'^import (CertPart\d+)$', text, re.M)
             if previous and previous[1] not in modules:
@@ -197,12 +201,12 @@ class Parts(unittest.TestCase):
             return 0, [], [check.MARKER + json.dumps(reached)] if text.endswith(check.AUDIT) else [], None, 1
         record = result() | {'errors': [], 'axioms': None, 'parts': [], 'cert_s': 0}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(check, 'lean', lean):
-            record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, limit, 100, record)
+            record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, limit, weight, record)
         return record, runs
 
     def test_every_part_is_audited(self):
         record, runs = self.run_parts(())
-        self.assertGreater(len(runs), 3)
+        self.assertGreater(len(runs), 2)
         self.assertEqual(check.verdict(CERT, record), {'m.f': [], 'm.f_g': []})
 
     def test_a_part_that_is_lost(self):
@@ -216,6 +220,13 @@ class Parts(unittest.TestCase):
             found = check.verdict(CERT, record)
             self.assertEqual([f for f, bad in found.items() if bad], [function])
             self.assertIn('more than 12000 MiB', found[function][0])
+
+    def test_a_stopped_part_is_cut_where_it_was(self):
+        record, _ = self.run_parts(('theorem f_g_step ',), weight=10 ** 6)
+        (whole, before, alone, rest) = ((count, bool(stopped)) for _, count, _, stopped in record['parts'])
+        self.assertEqual((alone, before[1], rest[1]), ((1, True), False, False))
+        self.assertEqual(whole, (before[0] + 1 + rest[0], True))
+        self.assertEqual(check.verdict(CERT, record), {'m.f': [], 'm.f_g': ['f_g_step (more than 12000 MiB)']})
 
     def test_a_definition_alone_above_the_limit(self):
         record, _ = self.run_parts(('def helper',))
@@ -324,7 +335,7 @@ class Models(unittest.TestCase):
             self.assertEqual(check.model_modules(check.files_of(unit), [one, two]), [('shared.Base', two), ('Model', one)])
             before = key()
             self.assertEqual(key(), before)
-            with mock.patch.object(check, 'PART_SIZE', 1):
+            with mock.patch.object(check, 'PART_WEIGHT', 1):
                 self.assertNotEqual(key(), before)
             (two / 'shared/Base.lean').write_text('import Lean\ndef other := 0\n')
             self.assertNotEqual(key(), before)

@@ -578,11 +578,11 @@ def check_runner(binary, tmp):
 
     def unproved(text):
         return re.sub(r'(?m)^(theorem lookup_basic_scale : .* :=)\n.*', r'\1 sorry', text)
-    whole = certificate_check.PART_SIZE
-    for name, change, part_size, failing in (
+    whole = certificate_check.PART_WEIGHT
+    for name, change, weight, failing in (
             ('good', str, whole, ()), ('broken', broken, whole, ('basic_scale_step',)),
-            ('parts-good', str, 6000, ()), ('parts-broken', broken, 6000, ('basic_scale_step',)),
-            ('parts-sorry', unproved, 6000, ('lookup_basic_scale', 'basic_scale_run'))):
+            ('parts-good', str, 20_000, ()), ('parts-broken', broken, 20_000, ('basic_scale_step',)),
+            ('parts-sorry', unproved, 20_000, ('lookup_basic_scale', 'basic_scale_run'))):
         directory = tmp / f'runner-{name}'
         directory.mkdir()
         gen, cert = certificate_check.files_of(directory)
@@ -597,7 +597,7 @@ def check_runner(binary, tmp):
         output = directory / 'result.json'
         with LEAN_SLOTS:
             run = subprocess.run(certificate_check.command_of(directory, output, certificate_check.MEMORY_MIB,
-                                                             part_size), cwd=ROOT, env=env, capture_output=True,
+                                                             weight), cwd=ROOT, env=env, capture_output=True,
                                  text=True, timeout=1800)
         assert run.returncode == 0, run.stdout + run.stderr
         record = json.loads(output.read_text())
