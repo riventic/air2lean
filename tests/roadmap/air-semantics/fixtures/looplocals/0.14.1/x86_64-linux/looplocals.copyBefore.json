@@ -48,7 +48,7 @@
  "src": {
   "file": "looplocals.zig",
   "module": "looplocals",
-  "decl_line": 11
+  "decl_line": 20
  },
  "params": [
   0,

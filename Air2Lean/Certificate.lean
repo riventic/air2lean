@@ -5550,15 +5550,14 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     if keeps then
       let (at_, m) := if rm.mem && rm.conc.isNone then (".run m", " (m : Zig.Mem)") else ("", "")
       let genSet := ["air_sem", "mapRes", "id_eq"]
-      -- `s` stays the state that `keep` names.
-      let next := s!"rintro {if at_.isEmpty then "⟨e, t⟩" else "⟨⟨e, t⟩, m⟩"}; cases e <;> {simpAt genSet}"
+      let next := s!"rintro {if at_.isEmpty then "⟨e, u⟩" else "⟨⟨e, u⟩, m⟩"}; cases e <;> {simpAt genSet}"
       let block := if at_.isEmpty then s!"mapRes id {keep}" else s!"fun r => (mapRes id {keep} r.1, r.2)"
-      let proof := if at_.isEmpty then s!"{d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} ({keep} t)"
-        else s!"StateT.ext fun m => {d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} ({keep} t) m"
+      let proof := if at_.isEmpty then s!"{d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} s t"
+        else s!"StateT.ext fun m => {d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} s t m"
       out := out ++ stepBudget f (allInsts body) ++ #[
         s!"/-- A round of the loop {n} of `{f.name}` keeps {", ".intercalate (kept.toList.map fun a => s!"`{loopField sh a}`")}. -/",
-        s!"theorem {d}_loop{n}_kept {vb}{xBinders} (s : {L}){m} :",
-        s!"    (mapRes id {keep} <$> ({app xs}).run s){at_} = (({app xs}).run s){at_} := by",
+        s!"theorem {d}_loop{n}_kept {vb}{xBinders} (s t : {L}){m} :",
+        s!"    (mapRes id {keep} <$> ({app xs}).run ({keep} t)){at_} = (({app xs}).run ({keep} t)){at_} := by",
         s!"  rw [{unfoldName f s!"{gen}.loop{n}"}]",
         s!"  {simpAt genSet}",
         "  all_goals repeat (first", "    | with_reducible rfl"] ++
@@ -5575,7 +5574,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"theorem {d}_loop{n}_all {vb}{xBinders} (s : {L}) :",
         s!"    (Zig.loop (Cert.atKept {keep} ({app xs})) {again}).run s = {native} ∧",
         s!"      mapRes id {keep} <$> {native} = {native} :=",
-        s!"  Cert.loop_kept{if rm.mem then "" else "_pure"} (b := {app xs}) (a := {again}) (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
+        s!"  Cert.loop_kept{if rm.mem then "" else "_pure"} (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
         s!"theorem {d}_loop{n}_keeps {vb}{xBinders} (s : {L}) : mapRes id {keep} <$> {native} = {native} :=",
         s!"  ({d}_loop{n}_all {va}{" ".intercalate ownXs.toList} s).2", ""]
     -- The equation of the loops from that of a round; with kept fields, of the loop of `atKept`.
