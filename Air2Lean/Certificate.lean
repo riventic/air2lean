@@ -3032,6 +3032,15 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
       if pointers.any (·.1 == k) then throw s!"inst {l}: a loop captures the address of a read-only copy"
       unless (tys[k]?.bind (scalar? f)).isSome do throw s!"inst {l}: a loop capture outside the fragment"
 
+/-- Why a completeness proof has no state for a loop of `f`: it reads the state from the environment and the frame
+(`loopState`), which have no field of a copy, of a block that the body allocates, or of a block after another loop. -/
+def completeLoopReason (f : Func) (sh : CertShape) : Except String Unit := do
+  let loopsIn (body : Array Inst) := (body.filter fun i => (allInsts #[i]).any (isLoop ·.op)).size
+  let again := (loopCtx [] [] f.body).any (fun (_, _, _, ls) => !ls.isEmpty) || (bodyLists f.body).any (loopsIn · > 1)
+  for (l, ls) in allLoopLocals f sh do
+    unless ls.copies.isEmpty && ls.blocks.isEmpty && !(again && !sh.escaping.isEmpty) do
+      throw s!"inst {l}: a loop with a read-only copy, a stack block of its body, or a stack block and another loop, in a function with a completeness proof"
+
 /-- Does `f` call a function? A panic handler's call does not ask the oracle (`Renumber.asks`). -/
 def asksOracle (f : Func) : Bool := (allInsts f.body).any fun i => match i.op with
   | .call (.func n ..) _ => (Sem.panicOf? n).isNone
@@ -3501,6 +3510,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) errSrc >>= fun cs => do
             localsReason f sh
+            if program.recursive f.name || (asksOracle f && !memFuncs.contains f.name) then completeLoopReason f sh
             if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(startCells f).isEmpty then
               throw <| (if (selectorTys f).isEmpty then "a register local allocated in or after a loop" else "a labelled switch") ++
                 " in a function with a call that no function of the program answers"
