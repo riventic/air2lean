@@ -2008,10 +2008,11 @@ def hasTuples (f : Func) : Bool :=
   (factTys f ++ f.params ++ #[f.ret] ++ insts.map (·.ty) ++ consts).any (hasKind f (· matches .tuple _))
 
 /-- Has `f` a vector with rules in `SemVecLane`: one of floats, one whose lane is read by an index of the run, or one
-given lane by lane (made of its lanes or of an array, or `@shuffle`)? -/
+given lane by lane (a constant, made of its lanes or of an array, or `@shuffle`)? -/
 def hasVecLanes (f : Func) : Bool :=
   let vecs := vecTys f
-  (vecs ++ factTys f).any (hasKind f fun | .vector _ c => (Sem.floatTy? f c).isSome | _ => false) || !vecs.isEmpty && (allInsts f.body).any fun i =>
+  (vecs ++ factTys f).any (hasKind f fun | .vector _ c => (Sem.floatTy? f c).isSome | _ => false) ||
+    (arrayConsts f).any (fun v => (v.constTy?.bind (Sem.vecTy? f)).isSome) || !vecs.isEmpty && (allInsts f.body).any fun i =>
     i.op matches .arrayElemVal .. | .shuffle .. ||
       (i.op matches .aggregateInit _ | .arrayToVector _ | .bitcast .. && (Sem.vecTy? f i.ty).isSome)
 
@@ -4569,11 +4570,16 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
 /-- The types of the flagged operations of `f` (`Sem.fastBinTys?`, `Sem.fastUnTys?`), which the kernel evaluates. -/
 def fastFacts (f : Func) (air : String) : Array String :=
   let tys := instTys f
-  let facts := (allInsts f.body).filterMap fun i => (fastTys? f (tys[·]?) i).map fun (at_, n, fmt) =>
-    (if i.op matches .fastBin .. then "Bin" else "Un", at_, s!"some ({opt toString n}, {floatFmt fmt})")
+  let facts := (allInsts f.body).flatMap fun i => match fastTys? f (tys[·]?) i with
+    | some (at_, n, fmt) =>
+      let tys := s!"fast{if i.op matches .fastBin .. then "Bin" else "Un"}Tys? {air} {at_} = some ({opt toString n}, {floatFmt fmt})"
+      -- The integer type that a lane is converted to.
+      let (m, c) := Sem.lanedTy? f i.ty
+      if i.op matches .fastUn (.toInt _) _ then #[tys, s!"lanedTy? {air} {i.ty} = ({opt toString m}, {c})"] else #[tys]
+    | none => #[]
   if facts.isEmpty then #[] else
     let facts := facts.toList.eraseDups.toArray.zipIdx
-    facts.map (fun ((kind, at_, res), k) => s!"theorem {air}_fast{k} : fast{kind}Tys? {air} {at_} = {res} := rfl") ++
+    facts.map (fun (fact, k) => s!"theorem {air}_fast{k} : {fact} := rfl") ++
       #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map fun (_, k) => s!"{air}_fast{k}")}", ""]
 
 /-- The laws of the vectors of `f` (`Air2Lean/SemVec.lean`): its parameters' types, and per lane-wise
@@ -4860,7 +4866,8 @@ def packedLaw (c : StructCtx) (f : Func) (air : String) (t : TyId) : Option Stri
       | p :: ps =>
         -- The generated instance tests the bits of a field that can hold none of its values.
         let chk := if packedHasEnum f.types p then "true" else "false"
-        let sure := if packedHasEnum f.types p then "nofun" else "(fun _ _ => rfl)"
+        let sure := if packedHasEnum f.types p then "nofun"
+          else if f.types[p]? matches some (.vector ..) then "(fun _ => Cert.valid_vec fun _ => rfl)" else "(fun _ _ => rfl)"
         if ps.isEmpty then s!"(.last {chk} {air}_packed{p} {sure})" else s!"(.cons {chk} {air}_packed{p} {sure} {go ps})"
     some s!"Cert.PackedLaw.struct (toFields := {to}) (ofFields := {of})\n    {go (fields.toList.map (·.2))}\n    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)"
   | .array _ c false => some s!"Cert.PackedLaw.arr {air}_packed{c} {packedMask f c} rfl"
@@ -5257,8 +5264,9 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
     names := names ++ [s!"{air}_{n}"]
     out := out.push s!"theorem {air}_{n} : {fact} := by decide +kernel"
   if names.isEmpty then return out
-  -- `↓`: before the simp set unfolds `place?`, `lanePtr?` and `fieldPtrOffset?`.
-  return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+  -- `↓`: before the simp set unfolds `place?`, `lanePtr?` and `fieldPtrOffset?`; `high`: an instruction first has the
+  -- function as a projection of the context, as in `arrayFacts`.
+  return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", s!"attribute [local air_sem high] {" ".intercalate names}", ""]
 
 /-- What a step of `f` rewrites its calls of OS rows by (`Air2Lean/CertOs.lean`): the target's OS and its futex ABI,
 and the bits of the flags as the generated call has them, per constant and per type. -/
@@ -6292,7 +6300,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   for (helper, _, _) in available do
     if let some info := helper.loop then
       let nproofs := info.caps.size + info.cells.size + (frameCells helper.source).size
-      let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp only [{simpSet}])")
+      let opt := dischargeOpt helper.source (info.caps.filterMap fun (k, _) => (instTys helper.source)[k]?) 3
+      let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp{opt} only [{simpSet}])")
       let args := " ".intercalate (List.replicate helper.emitted.params.size "_")
       -- The slices that the loop captures are the ones that this declaration has.
       let slices := String.join (helper.captured.toList.map fun (v, _) => s!"p{v.idx} hs{v.idx} r{v.idx} ")

@@ -121,6 +121,13 @@ end
 
 attribute [air_sem] evalFastUn evalFastBin
 
+/-- `onLanes` on the lanes of its operand: they are those of a vector, also of a constant given lane by lane. -/
+def runLanes {σ : Type} (k : σ → MemM Value) (l : List σ) : MemM Value := do pure (.ofList (← l.mapM k))
+
+@[air_sem] theorem onLanes_lanes (n : Nat) (v : Value) (k : Value → MemM Value) :
+    onLanes (some n) v k = StateT.lift (v.lanes n) >>= runLanes k := rfl
+@[air_sem] theorem onLanes₂_lanes (n : Nat) (v w : Value) (k : Value → Value → MemM Value) : onLanes₂ (some n) v w k =
+    (do let xs ← StateT.lift (v.lanes n); let ys ← StateT.lift (w.lanes n); runLanes (fun p => k p.1 p.2) (xs.zip ys)) := rfl
 @[air_sem] theorem onLanes_scalar (v : Value) (k : Value → MemM Value) : onLanes none v k = k v := rfl
 @[air_sem] theorem onLanes₂_scalar (v w : Value) (k : Value → Value → MemM Value) : onLanes₂ none v w k = k v w := rfl
 
@@ -173,101 +180,114 @@ theorem ofList_lift {e : γ → σ} {g : γ → Zig.Result δ} {k : σ → MemM 
   rw [mapM_enc_lift hk, ← toList_mapM, bind_pure_comp, ← lift_map]
   simp [Vec.mapM, Value.ofVec]
 
-theorem onLanes_vec {g : α → MemM δ} {k : Value → MemM Value} (hk : ∀ x, k (ea x) = er <$> g x) (v : Vec α n) :
-    onLanes (some n) (.ofVec ea v) k = Value.ofVec er <$> Vec.mapM g v := by
-  simp only [onLanes, lanes_ofVec, lift_pure_mem, pure_bind]
-  exact ofList_mapM hk v.lanes
+theorem runLanes_vec {g : α → MemM δ} {k : Value → MemM Value} (hk : ∀ x, k (ea x) = er <$> g x) (v : Vec α n) :
+    runLanes k (v.lanes.toList.map ea) = Value.ofVec er <$> Vec.mapM g v := ofList_mapM hk v.lanes
 
-theorem onLanes_lift {g : α → Zig.Result δ} {k : Value → MemM Value} (hk : ∀ x, k (ea x) = StateT.lift (er <$> g x))
-    (v : Vec α n) : onLanes (some n) (.ofVec ea v) k = StateT.lift (Value.ofVec er <$> Vec.mapM g v) := by
-  simp only [onLanes, lanes_ofVec, lift_pure_mem, pure_bind]
-  exact ofList_lift hk v.lanes
+theorem runLanes_lift {g : α → Zig.Result δ} {k : Value → MemM Value} (hk : ∀ x, k (ea x) = StateT.lift (er <$> g x))
+    (v : Vec α n) : runLanes k (v.lanes.toList.map ea) = StateT.lift (Value.ofVec er <$> Vec.mapM g v) :=
+  ofList_lift hk v.lanes
 
 theorem zip_lanes (v : Vec α n) (w : Vec β n) :
     (v.lanes.toList.map ea).zip (w.lanes.toList.map eb) = (v.lanes.zip w.lanes).toList.map (Prod.map ea eb) := by
   rw [List.zip_map, Vector.toList_zip]
 
-theorem onLanes₂_vec {g : α → β → MemM δ} {k : Value → Value → MemM Value} (hk : ∀ x y, k (ea x) (eb y) = er <$> g x y)
-    (v : Vec α n) (w : Vec β n) : onLanes₂ (some n) (.ofVec ea v) (.ofVec eb w) k =
+theorem runLanes₂_vec {g : α → β → MemM δ} {k : Value → Value → MemM Value} (hk : ∀ x y, k (ea x) (eb y) = er <$> g x y)
+    (v : Vec α n) (w : Vec β n) : runLanes (fun p => k p.1 p.2) ((v.lanes.toList.map ea).zip (w.lanes.toList.map eb)) =
       Value.ofVec er <$> Vec.mapM (fun x => g x.1 x.2) (Vec.map2 Prod.mk v w) := by
-  simp only [onLanes₂, lanes_ofVec, lift_pure_mem, pure_bind, zip_lanes]
+  rw [zip_lanes]
   exact (ofList_mapM (fun x : α × β => hk x.1 x.2) (v.lanes.zip w.lanes)).trans
     (by rw [Vec.map2, Vector.zip_eq_zipWith])
 
-theorem onLanes₂_lift {g : α → β → Zig.Result δ} {k : Value → Value → MemM Value}
+theorem runLanes₂_lift {g : α → β → Zig.Result δ} {k : Value → Value → MemM Value}
     (hk : ∀ x y, k (ea x) (eb y) = StateT.lift (er <$> g x y)) (v : Vec α n) (w : Vec β n) :
-    onLanes₂ (some n) (.ofVec ea v) (.ofVec eb w) k = StateT.lift (Value.ofVec er <$> Vec.map2M g v w) := by
-  simp only [onLanes₂, lanes_ofVec, lift_pure_mem, pure_bind, zip_lanes]
+    runLanes (fun p => k p.1 p.2) ((v.lanes.toList.map ea).zip (w.lanes.toList.map eb)) =
+      StateT.lift (Value.ofVec er <$> Vec.map2M g v w) := by
+  rw [zip_lanes]
   exact ofList_lift (fun x : α × β => hk x.1 x.2) (v.lanes.zip w.lanes)
 end
 
 section
 variable {f : Func} {fmt : FloatFmt} {d : TyId} {n : Nat} (v w : Vec (FExpr fmt) n)
 
-@[air_sem] theorem fastUn_negs : onLanes (some n) (.ofVec (.expr fmt) v) (fastUnLane f fmt .neg d) =
-    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.mapM Zig.Float.fastNeg v) := onLanes_lift (fun _ => fastUn_neg _) v
-@[air_sem] theorem fastUn_leaves (v : Vec (Zig.Float fmt) n) : onLanes (some n) (.ofVec (.float fmt) v)
-    (fastUnLane f fmt .leaf d) = pure (.ofVec (.expr fmt) (Vec.map FExpr.leaf v)) := by
-  rw [onLanes_lift (g := fun x => pure (FExpr.leaf x)) (er := .expr fmt) (fun _ => fastUn_leaf _) v, mapM_pure]; rfl
-@[air_sem] theorem fastUn_observes : onLanes (some n) (.ofVec (.expr fmt) v) (fastUnLane f fmt .observe d) =
-    Value.ofVec (.float fmt) <$> Vec.mapM Zig.Float.fastObserve v := onLanes_vec (fun _ => fastUn_observe _) v
-@[air_sem] theorem fastUn_toInts (safe : Bool) : onLanes (some n) (.ofVec (.expr fmt) v) (fastUnLane f fmt (.toInt safe) d) =
+@[air_sem] theorem fastUn_negs : runLanes (fastUnLane f fmt .neg d) (v.lanes.toList.map (.expr fmt)) =
+    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.mapM Zig.Float.fastNeg v) := runLanes_lift (fun _ => fastUn_neg _) v
+@[air_sem] theorem fastUn_leaves (v : Vec (Zig.Float fmt) n) : runLanes (fastUnLane f fmt .leaf d) (v.lanes.toList.map (.float fmt)) = pure (.ofVec (.expr fmt) (Vec.map FExpr.leaf v)) := by
+  rw [runLanes_lift (g := fun x => pure (FExpr.leaf x)) (er := .expr fmt) (fun _ => fastUn_leaf _) v, mapM_pure]; rfl
+@[air_sem] theorem fastUn_observes : runLanes (fastUnLane f fmt .observe d) (v.lanes.toList.map (.expr fmt)) =
+    Value.ofVec (.float fmt) <$> Vec.mapM Zig.Float.fastObserve v := runLanes_vec (fun _ => fastUn_observe _) v
+@[air_sem] theorem fastUn_toInts (safe : Bool) : runLanes (fastUnLane f fmt (.toInt safe) d) (v.lanes.toList.map (.expr fmt)) =
     match intTy? f d with
     | some (s, w) => Value.ofVec (.int s w) <$>
         Vec.mapM (if safe then Zig.Float.fastToIntSafe s w else Zig.Float.fastToInt s w) v
-    | none => onLanes (some n) (.ofVec (.expr fmt) v) fun _ => StateT.lift stuck := by
+    | none => runLanes (fun _ => StateT.lift stuck) (v.lanes.toList.map (.expr fmt)) := by
   cases h : intTy? f d with
   | none =>
-    simp only [onLanes, lanes_ofVec, lift_pure_mem, pure_bind]
+    unfold runLanes
     rw [mapM_enc (g := fun _ => StateT.lift stuck) (er := id) (fun e => by rw [fastUn_toInt, h]; simp),
       mapM_enc (g := fun _ => StateT.lift stuck) (er := id) (fun e => by simp)]
   | some sw =>
-    exact onLanes_vec (g := if safe then Zig.Float.fastToIntSafe sw.1 sw.2 else Zig.Float.fastToInt sw.1 sw.2)
+    exact runLanes_vec (g := if safe then Zig.Float.fastToIntSafe sw.1 sw.2 else Zig.Float.fastToInt sw.1 sw.2)
       (fun e => by rw [fastUn_toInt, h]; cases safe <;> rfl) v
-@[air_sem] theorem fastBins_add : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.arith .add)) =
-    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastAdd v w) := onLanes₂_lift (fun _ _ => fastBin_add ..) v w
-@[air_sem] theorem fastBins_sub : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.arith .sub)) =
-    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastSub v w) := onLanes₂_lift (fun _ _ => fastBin_sub ..) v w
-@[air_sem] theorem fastBins_mul : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.arith .mul)) =
-    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastMul v w) := onLanes₂_lift (fun _ _ => fastBin_mul ..) v w
-@[air_sem] theorem fastBins_quot : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.quot)) =
-    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastDiv v w) := onLanes₂_lift (fun _ _ => fastBin_quot ..) v w
-@[air_sem] theorem fastBins_divTrunc : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .divTrunc)) =
+@[air_sem] theorem fastBins_add : runLanes (fun p => fastBinLane fmt (.arith .add) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
+    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastAdd v w) := runLanes₂_lift (fun _ _ => fastBin_add ..) v w
+@[air_sem] theorem fastBins_sub : runLanes (fun p => fastBinLane fmt (.arith .sub) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
+    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastSub v w) := runLanes₂_lift (fun _ _ => fastBin_sub ..) v w
+@[air_sem] theorem fastBins_mul : runLanes (fun p => fastBinLane fmt (.arith .mul) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
+    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastMul v w) := runLanes₂_lift (fun _ _ => fastBin_mul ..) v w
+@[air_sem] theorem fastBins_quot : runLanes (fun p => fastBinLane fmt (.quot) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
+    StateT.lift (Value.ofVec (.expr fmt) <$> Vec.map2M Zig.Float.fastDiv v w) := runLanes₂_lift (fun _ _ => fastBin_quot ..) v w
+@[air_sem] theorem fastBins_divTrunc : runLanes (fun p => fastBinLane fmt (.div .divTrunc) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_divTrunc ..) v w
-@[air_sem] theorem fastBins_divFloor : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .divFloor)) =
+  runLanes₂_vec (fun _ _ => fastBin_divTrunc ..) v w
+@[air_sem] theorem fastBins_divFloor : runLanes (fun p => fastBinLane fmt (.div .divFloor) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastDivFloor x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_divFloor ..) v w
-@[air_sem] theorem fastBins_divCeil : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .divCeil)) =
+  runLanes₂_vec (fun _ _ => fastBin_divFloor ..) v w
+@[air_sem] theorem fastBins_divCeil : runLanes (fun p => fastBinLane fmt (.div .divCeil) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastDivCeil x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_divCeil ..) v w
-@[air_sem] theorem fastBins_divExact : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .divExact)) =
+  runLanes₂_vec (fun _ _ => fastBin_divCeil ..) v w
+@[air_sem] theorem fastBins_divExact : runLanes (fun p => fastBinLane fmt (.div .divExact) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastDivExact x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_divExact ..) v w
-@[air_sem] theorem fastBins_rem : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .rem)) =
+  runLanes₂_vec (fun _ _ => fastBin_divExact ..) v w
+@[air_sem] theorem fastBins_rem : runLanes (fun p => fastBinLane fmt (.div .rem) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastRem x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_rem ..) v w
-@[air_sem] theorem fastBins_mod : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.div .mod)) =
+  runLanes₂_vec (fun _ _ => fastBin_rem ..) v w
+@[air_sem] theorem fastBins_mod : runLanes (fun p => fastBinLane fmt (.div .mod) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec (.expr fmt) <$> Vec.mapM (fun x => Zig.Float.fastMod x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_mod ..) v w
-@[air_sem] theorem fastBins_lt : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .lt)) =
+  runLanes₂_vec (fun _ _ => fastBin_mod ..) v w
+@[air_sem] theorem fastBins_lt : runLanes (fun p => fastBinLane fmt (.cmp .lt) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.lt x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_lt ..) v w
-@[air_sem] theorem fastBins_le : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .le)) =
+  runLanes₂_vec (fun _ _ => fastBin_lt ..) v w
+@[air_sem] theorem fastBins_le : runLanes (fun p => fastBinLane fmt (.cmp .le) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.le x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_le ..) v w
-@[air_sem] theorem fastBins_gt : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .gt)) =
+  runLanes₂_vec (fun _ _ => fastBin_le ..) v w
+@[air_sem] theorem fastBins_gt : runLanes (fun p => fastBinLane fmt (.cmp .gt) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.gt x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_gt ..) v w
-@[air_sem] theorem fastBins_ge : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .ge)) =
+  runLanes₂_vec (fun _ _ => fastBin_gt ..) v w
+@[air_sem] theorem fastBins_ge : runLanes (fun p => fastBinLane fmt (.cmp .ge) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.ge x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_ge ..) v w
-@[air_sem] theorem fastBins_eq : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .eq)) =
+  runLanes₂_vec (fun _ _ => fastBin_ge ..) v w
+@[air_sem] theorem fastBins_eq : runLanes (fun p => fastBinLane fmt (.cmp .eq) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.eq x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_eq ..) v w
-@[air_sem] theorem fastBins_ne : onLanes₂ (some n) (.ofVec (.expr fmt) v) (.ofVec (.expr fmt) w) (fastBinLane fmt (.cmp .ne)) =
+  runLanes₂_vec (fun _ _ => fastBin_eq ..) v w
+@[air_sem] theorem fastBins_ne : runLanes (fun p => fastBinLane fmt (.cmp .ne) p.1 p.2)
+      ((v.lanes.toList.map (.expr fmt)).zip (w.lanes.toList.map (.expr fmt))) =
     Value.ofVec .bool <$> Vec.mapM (fun x => Zig.Float.fastCmp Zig.Float.ne x.1 x.2) (Vec.map2 Prod.mk v w) :=
-  onLanes₂_vec (fun _ _ => fastBin_ne ..) v w
+  runLanes₂_vec (fun _ _ => fastBin_ne ..) v w
 
 /-! ## `@reduce` -/
 

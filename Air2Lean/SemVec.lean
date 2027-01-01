@@ -161,10 +161,18 @@ theorem map2M_pure (g : α → β → δ) (va : Vec α n) (vb : Vec β n) :
 
 /-! ## The operations that are not lane-wise -/
 
-/-- `@select`. -/
-theorem selectOf_ofVec (p : Vec Bool n) (va vb : Vec α n) :
-    selectOf n (.ofVec .bool p) (.ofVec ea va) (.ofVec ea vb) = pure (.ofVec ea (Vec.select p va vb)) := by
-  simp only [selectOf, lanes_ofVec, pure_bind]
+/-- `@select` on the lanes of its operands. -/
+def selectLanes (ps xs ys : List Value) : Zig.Result Value := do
+  pure (.ofList (← (ps.zip (xs.zip ys)).mapM fun (q, x, y) => do pure (if ← q.asBool then x else y)))
+
+theorem selectOf_lanes (n : Nat) (p a b : Value) : selectOf n p a b =
+    (do selectLanes (← p.lanes n) (← a.lanes n) (← b.lanes n)) := rfl
+
+/-- `@select`: the lanes of each operand are those of a vector, also of a constant given lane by lane. -/
+theorem selectLanes_map (p : Vec Bool n) (va vb : Vec α n) :
+    selectLanes (p.lanes.toList.map .bool) (va.lanes.toList.map ea) (vb.lanes.toList.map ea) =
+      pure (.ofVec ea (Vec.select p va vb)) := by
+  unfold selectLanes
   have h : ((p.lanes.toList.map Value.bool).zip ((va.lanes.toList.map ea).zip (vb.lanes.toList.map ea))).mapM
       (fun (q, x, y) => (do pure (if ← q.asBool then x else y) : Zig.Result Value)) =
       pure ((Vec.select p va vb).lanes.toList.map ea) := by
@@ -346,7 +354,7 @@ theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α
   cases v.lanes.toList.map enc <;> rfl
 
 attribute [air_sem] id_map' List.map_cons List.map_nil lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
-  shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_ofVec
+  shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_lanes selectLanes_map
 
 variable {n : Nat} {c : TyId}
 
