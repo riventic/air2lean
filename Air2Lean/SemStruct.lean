@@ -725,6 +725,13 @@ theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option
     storeAs.match_1 (motive := fun _ => motive) (Value.ofOpt g o) int bool ptr other = other (Value.ofOpt g o) := by
   cases o <;> rfl
 
+/-- As `storeAs_ofOpt`, at an error union. -/
+theorem storeAs_ofExcept {α : Type} {motive : Type} (g : α → Value) (x : Except Zig.ErrName α)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofExcept g x) int bool ptr other = other (Value.ofExcept g x) := by
+  cases x <;> rfl
+
 /-- The arms of `optCast` at an optional pointer of memory or of a register: the cast keeps it. -/
 theorem optCast_ofOptPtr {motive : Type} (o : Option Zig.Ptr) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
     (x : motive) (other : Value → motive) :
@@ -781,7 +788,7 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
 attribute [air_sem] undefIn_agg nanIn_agg ptrInit_ptrConst ptrInit_ptrNull ptrInit_ptrInt sliceInit_int globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt storeAs_ofExcept optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 attribute [air_sem ↓] first_aggCons

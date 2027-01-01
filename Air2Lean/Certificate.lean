@@ -4149,16 +4149,10 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
       #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
     else #[]) ++ #["    | rfl)"]
 
-/-- The hypothesis of an optional or error union parameter with a declared error is that of a store or an argument, after
-a rule with a hypothesis of its own about the payload's encoding: one more than `simp`'s default depth. -/
-def nestedTests (f : Func) : String :=
-  if (errParams f).any fun (_, t) => !(f.types[t]? matches some (.errorSet _)) then " (maxDischargeDepth := 3)" else ""
-
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
-  let opt := opt ++ nestedTests f
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
     if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(calls ++ definedSteps f air).isEmpty || !tasks.isEmpty then
@@ -5309,7 +5303,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
     | some (.array _ c _) => (f.types[c]? matches some (.optional _) | some (.errorUnion ..))
     | _ => false
-  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else nestedTests f
+  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
   -- environment (`localsReason`).
