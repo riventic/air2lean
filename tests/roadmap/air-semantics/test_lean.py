@@ -1289,10 +1289,10 @@ ERR_STORE_MUTANTS = {
         'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
                                   'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
         'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
-        'err-store-copy-other-place': ('copied', 'Zig.load (Zig.ErrName) 2 p1)', 'Zig.load (Zig.ErrName) 2 p0)'),
+        'err-store-copy-other-place': ('copied', '2 p0 i2)\n    pure .ret) : Zig.MM copiedLocals', '2 p1 i2)\n    pure .ret) : Zig.MM copiedLocals'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
-            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
+            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3)\n    let _i5', 'pure ())\n    let _i5'),
     },
 }
 

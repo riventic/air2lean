@@ -2853,6 +2853,11 @@ def paramReason (f : Func) : Option String := f.params.findSome? fun p =>
     some "a parameter of a tagged union in an optional or error union"
   else none
 
+/-- `errStores` of `f`, but of a constant that is stored as bytes and of a store to a register local. -/
+def declaredErrStores (f : Func) (src : ErrSource) : Array (InstId × Except String (Array ErrFact)) :=
+  let mem := inMemory f
+  errStores f (valueLocals f) (fun p v => !constStored f v && mem p) src
+
 /-- The local reason a function is outside the fragment, or its non-panic callees. -/
 def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Array String) := do
   if let some r := paramReason f then throw r
@@ -2888,15 +2893,14 @@ def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Ar
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
   let cells := cellPtrs f
-  let errs := errStores f (valueLocals f) errSrc
+  let errs := declaredErrStores f errSrc
   let made := (madeConsts f).map (·.1.id)
   for i in insts do
     instReason f tyOfInst cells made i
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
-    if let .store p v := i.op then if !constStored f v && !(match p with | .inst x => cells.contains x | _ => false) then
-      if let some (_, .error why) := errs.find? (·.1 == i.id) then
-        throw s!"inst {i.id}: a store of a type outside the fragment: an error of a declared set {why}"
+    if let some (_, .error why) := errs.find? (·.1 == i.id) then
+      throw s!"inst {i.id}: a store of a type outside the fragment: an error of a declared set {why}"
   boundsReason f
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
@@ -3437,6 +3441,9 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
   let opens : Std.HashMap String (Except String CertModel) := .ofList <|
     (openTypes program).toList.map fun tn => (tn, certOpen program tn)
   let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
+  -- Over all functions, not only those of the fragment: a law needs the function's body, and a function with a body is no
+  -- registry model (`Program.isModel`) and no open function type. So below, a caller stays only if each callee with a law does, and the
+  -- callees that the law uses. `errPlan` makes the same laws from the fragment, and fails if one is not there.
   let errSrc := errLaws (funcs.filter fun f => !isView f memFuncs) valueLocals
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
@@ -4241,18 +4248,20 @@ structure ResultSteps where
   all : Func → Array DefinedStep
 
 /-- The theorems `<fn>_errs` that the certificates of `frag` use, a callee before its callers, and for each function what
-its proofs use (`StructCtx.errFacts`). -/
-def errPlan (frag : Array Func) (isView : Func → Bool) : Array Func × Array (String × Array ErrFact) :=
+its proofs use (`StructCtx.errFacts`). `fragment` refused the functions with a store that nothing describes. -/
+def errPlan (frag : Array Func) (isView : Func → Bool) : Except String (Array Func × Array (String × Array ErrFact)) := do
   let src := errLaws (frag.filter (!isView ·)) valueLocals
-  let stores (f : Func) : Array ErrFact := (errStores f (valueLocals f) src).flatMap fun (_, r) => r.toOption.getD #[]
-  let uses := frag.map fun f => (f.name, stores f)
+  let uses ← frag.mapM fun f => do
+    let facts ← (declaredErrStores f src).mapM fun (i, r) =>
+      r.mapError (s!"`{f.name}`, inst {i}: no law of the fragment for an error of a declared set {·}")
+    pure (f.name, facts.flatMap id)
   let called (facts : Array ErrFact) : Array String := facts.filterMap fun
     | .call n | .task n => some n
     | _ => none
   -- From the last function to the first: a caller comes before its callees.
   let (_, laws) := src.laws.foldr (init := (uses.flatMap (called ·.2), [])) fun law (wanted, out) =>
     if wanted.contains law.func.name then (wanted ++ called law.facts, law :: out) else (wanted, out)
-  (laws.toArray.map (·.func), uses.map fun (n, facts) =>
+  pure (laws.toArray.map (·.func), uses.map fun (n, facts) =>
     (n, (facts ++ ((laws.find? (·.func.name == n)).map (·.facts)).getD #[]).toList.eraseDups.toArray))
 
 /-- The functions of `funcs` that one of `callers` calls for a tagged union, directly or through others of them: a
@@ -7683,7 +7692,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let declNames := parts.declNames
   let structs := StructCtx.of ns parts.structNames shapes
   let (frag, out) := fragment program structs parts.spawn parts.device shapes canonFired
-  let (errLaws, errFacts) := errPlan frag (isView · memFuncs)
+  let (errLaws, errFacts) ← errPlan frag (isView · memFuncs)
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   -- The stem of every certificate name derived from a function (`air_<d>`, `<d>_step`, …): the
   -- generated name without `«»` quoting, other characters as `_`, so a suffix keeps it valid.
