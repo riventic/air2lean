@@ -2700,8 +2700,9 @@ is an error of the run.
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
   spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
-  call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
-  mutants of a generated module.
+  call, a payload or a slice (`union_results/`), and of arrays, tuples, structs, optionals, error unions and unions that
+  hold one, in parameters, loads, stores and loops (`union_places/`), at each Zig version and target of the fixtures, the
+  reasons of those that are refused, and mutants of a generated module of each.
 * `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
   with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
   version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.

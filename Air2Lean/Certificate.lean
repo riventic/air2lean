@@ -3097,7 +3097,7 @@ def isView (f : Func) (memFuncs : Array String) : Bool :=
 def returnsPtr (g : Func) : Bool := !noPtrTy g g.ret
 
 /-- Why no theorem says that the payload of the tagged union in `name`'s result is defined (`resultCert`). -/
-def definedReason? (funcs : Array Func) (memFuncs : Array String) (name : String) : Option String :=
+def definedReason? (funcs : Array Func) (name : String) : Option String :=
   match funcs.find? (·.name == name) with
   | none => some "and is no function of the fragment, which says nothing of the payload"
   | some g =>
@@ -3594,7 +3594,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
             unless n != w || sameResult u r g do
               throw s!"calls `{w}` by `Io.async`, whose result has no rule or another one at the call"
         for n in unionCalls f do
-          if let some why := definedReason? funcs memFuncs n then
+          if let some why := definedReason? funcs n then
             throw s!"calls `{n}` for a tagged union, {why}"
         -- The induction over a recursive clique (`CompleteEnv.least`) has no hypotheses about its values.
         if (isView f memFuncs || callers.contains f.name) && program.recursive f.name then
@@ -3835,12 +3835,11 @@ def sig (f : Func) : Sig :=
 /-- The rules by which `simp` has a test of errors in the form that the steps have it in. -/
 def errRules : String := "air_sem, Bool.and_eq_true"
 
-/-- The tactic line that gives the hypotheses `e<i>` of `f` the form of the test in `argsOk`. -/
-def errNormal (f : Func) : Array String :=
-  let s := sig f
-  if s.errNames.isEmpty then #[] else
-  let bare := (errParams f).all fun (_, t) => f.types[t]? matches some (.errorSet _)
-  #[s!"  simp only [{if bare then "List.contains_cons, List.contains_nil, Bool.or_false" else errRules}] at{s.errArgs}"]
+/-- The tactic line that gives the hypotheses `e<i>` of `f`, those in `names`, the form of the test in `argsOk`. -/
+def errNormal (f : Func) (names : List String := (sig f).errNames) : Array String :=
+  if names.isEmpty then #[] else
+  let bare := (errParams f).all fun (i, t) => !names.contains s!"e{i}" || f.types[t]? matches some (.errorSet _)
+  #[s!"  simp only [{if bare then "List.contains_cons, List.contains_nil, Bool.or_false" else errRules}] at {" ".intercalate names}"]
 
 /-- Tactic lines that turn a hypothesis `h : argsOk air f.params args` into concrete
 `args = [enc v0, …]` (`argsOk_cons`/`valOk_*`), leaving the decoded `v<i>`. -/
@@ -4306,6 +4305,12 @@ structure Held where
   /-- The constructors of the exits: with a value or not, and its type if that has a union. -/
   exits : Array (String × Bool × Option Scalar)
 
+/-- A term of the conjunction that `proofs` prove, `True` without any. -/
+def conjunction (proofs : Array String) : String := match proofs.toList with
+  | [] => "True.intro"
+  | [p] => s!"({p})"
+  | ps => s!"⟨{", ".intercalate ps}⟩"
+
 /-- `Held` of a function whose loops have such a value. -/
 def held? (f : Func) (sh : CertShape) (ns d : String) : Option Held := do
   guard (hasLoop f)
@@ -4346,8 +4351,8 @@ def Held.decls (h : Held) : Array String :=
     s!"theorem held_of_{h.d} : ∀ r, keep_{h.d} r = r → heldExit_{h.d} r.1 ∧ held_{h.d} r.2"] ++
     h.exits.map (fun (c, value, sc?) =>
       let exit := if sc?.isSome then s!"{h.exit}.{c}.inj (congrArg Prod.fst h)" else "True.intro"
-      let cells := h.cells.map fun (x, _) => s!"congrArg (fun r => {h.locals}.{x} r.2) h"
-      s!"  | (.{c}{arg value "_"}, _), h => ⟨{exit}, {if cells.isEmpty then "True.intro" else ", ".intercalate cells.toList}⟩") ++ #[""]
+      let cells := conjunction <| h.cells.map fun (x, _) => s!"congrArg (fun r : {h.exit} × {h.locals} => r.2.{x}) h"
+      s!"  | (.{c}{arg value "_"}, _), h => ⟨{exit}, {cells}⟩") ++ #[""]
 
 /-- The proof of `held_<d>` of a state, from what is known of its values. -/
 def Held.proof (h : Held) : String := if h.cells.isEmpty then "True.intro" else
@@ -4395,7 +4400,7 @@ def loopAlt (info : LoopCertData) (d : String) (views : Array ViewParam) (held :
   let (left, right) := if conc then (exits, has.map (· ++ ".tree")) else
     (exits.map (s!"{·} r hr"), has.map (· ++ s!".{if mem then "mem" else "ok"} hr"))
   let both := match left, right with
-    | some l, some r => if conc then s!"returns_and ({l}) {r}" else s!"⟨{l}, {r}⟩"
+    | some l, some r => if conc then s!"returns_and ({l}) {r}" else s!"And.intro ({l}) ({r})"
     | some x, none | none, some x => x
     | none, none => "?"
   let start := if conc then s!"refine bind_congr_returns ({both}) ?_" else s!"refine bind_congr_ok _ _ (fun r hr => {both}) ?_"
@@ -4407,7 +4412,7 @@ def loopAlt (info : LoopCertData) (d : String) (views : Array ViewParam) (held :
     | none => simp "" " at ha hk ⊢" ++ ")"
     | some h =>
       (if exits.isSome then s!"{simp "" " at ha hk"} <;>\n       " else "") ++
-        s!"((try dsimp only [heldExit_{h.d}] at hj); (try dsimp only [held_{h.d}] at hi);\n        first | {simp "↓hj, ↓hi, " ""}\n        | {simp "↓hi, " ""}\n        | {simp "↓hj, " ""}\n        | {simp "" ""}))"
+        s!"((try dsimp only [heldExit_{h.d}] at hj); (try dsimp only [held_{h.d}] at hi);\n        first\n          | {simp "↓hj, ↓hi, " ""}\n          | {simp "↓hi, " ""}\n          | {simp "↓hj, " ""}\n          | {simp "" ""}))"
 
 /-- What a certificate says of every result of a called function (`resultCert`), beside the Lean type. -/
 inductive ResultLaw where
@@ -5769,7 +5774,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       (let run := s!"{info.round ctx}.run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by"] ++ info.openState f (!inner.isEmpty) ++ items cvs ++
-      ((held.toArray.filter (!·.cells.isEmpty)).map fun h => s!"  dsimp only [held_{h.d}] at hs") ++ #[
+      ((held.toArray.filter (!·.cells.isEmpty)).map fun h => s!"  dsimp only [held_{h.d}] at hs") ++
+      errNormal f ((hyps.toList.filter (!·.union)).map (·.name)) ++ #[
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
       s!"  simp{stepOpt simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let stateMap (st : String) := s!"(fun s : {L} => {F st "s"})"
@@ -5858,9 +5864,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let defined := String.join <| hyps.toList.map fun h =>
       if h.union then s!" (env_defined (g := {(scalarOf h.cap).encF}) (d := {(scalarOf h.cap).decF}) h{h.cap})" else s!" {h.name}"
     let heldCells := regs.filter fun a => held.any (·.cells.any (·.1 == loopField sh a))
-    let heldUse := if held.isNone then "" else if heldCells.isEmpty then " True.intro" else
-      " ⟨" ++ ", ".intercalate (heldCells.toList.map fun a =>
-        s!"cell_defined (g := {(cellScalar a).encF}) (d := {(cellScalar a).decF}) hc{a}") ++ "⟩"
+    let heldUse := if held.isNone then "" else " " ++ conjunction (heldCells.map fun a =>
+      s!"cell_defined (g := {(cellScalar a).encF}) (d := {(cellScalar a).decF}) hc{a}")
     let errHyps := CapHyp.binders (hyps.filter (!·.union)) fun h => (scalarOf h.cap).decT s!"(env.val {h.cap})"
     let useArgs := s!"{callArg}{useViewArgs}args slots env st {" ".intercalate ownDecs.toList} {hNames}{defined} {stateOf "st"}{heldUse}"
     let res := s!"{info.resMap d enc (stateMap "st")} <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"}"
@@ -5884,7 +5889,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     done := done.push (n, ownCaps.size, exitArg ++ va)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   -- A loop after another one is rewritten once the first one's exit is known.
-  let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => rewriteAt k) ++
+  let stepSet := baseSet ++ (sig f).hypRules ++ viewSet rm.views ++ top.toList.map (fun (k, _) => rewriteAt k) ++
     ["Env.val", "Frame.cell"]
   pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
     items rm.views ++ #[s!"  simp{stepOpt simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
