@@ -175,7 +175,48 @@ theorem run_liftR (x : Result α) (fr : Frame) :
 theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
     (execInst c i rest env).run fr = execAt c i rest env fr := by
   obtain ⟨id, ty, op⟩ := i
-  sorry
+  cases op
+  case arg k => simp only [execInst, execAt, bodyAt]; split <;> first | rfl | exact run_liftR ..
+  case block b =>
+    simp only [execInst, execAt, bodyAt]
+    refine congrArg (after _) (funext fun e => funext fun fr => ?_)
+    cases e <;> first | rfl | (simp only []; split <;> rfl)
+  case condBr v t e =>
+    simp only [execInst, execAt, bodyAt, run_liftR_bind, bind_assoc]
+    refine congrArg (afterRes _) (funext fun v => congrArg (afterRes _) (funext fun b => ?_))
+    cases b <;> rfl
+  case switchBr v cs e => simp only [execInst, execAt, switchAt, run_liftR_bind]
+  case alloc =>
+    simp only [execInst, execAt, bodyAt]
+    split
+    · exact run_modify_bind ..
+    · split <;> first | rfl | exact run_liftR ..
+  case load p => simp only [execInst_load, execAt, bodyAt, run_liftR_bind, bind_assoc]; rfl
+  case store p v =>
+    simp only [execInst, execAt, bodyAt, run_liftR_bind, bind_assoc]
+    refine congrArg (afterRes _) (funext fun w => ?_)
+    cases w
+    case cell k pt path =>
+      simp only [bind_assoc, run_liftR_bind, run_get_bind, run_modify_bind, pure_bind, Env.hold_none]
+    case refNew => simp only [bind_assoc, map_eq_pure_bind, pure_bind, run_liftR_bind]
+    all_goals simp only [bind_assoc, pure_bind, Env.hold_none]; rfl
+  case call callee args =>
+    cases callee
+    case func name ty w =>
+      simp only [execInst, execAt, bodyAt]
+      split
+      · rw [run_liftR]
+      · rfl
+    all_goals simp only [execInst, execAt, bodyAt]; rfl
+  case «try» v b =>
+    simp only [execInst, execAt, bodyAt, run_liftR_bind]
+    refine congrArg (afterRes _) (funext fun x => ?_)
+    cases x <;> first | rfl | exact run_liftR ..
+  case tryPtr p b =>
+    simp only [execInst, execAt, bodyAt, run_liftMem_bind]
+    refine congrArg (afterMem _) (funext fun x => ?_)
+    cases x <;> first | rfl | exact run_liftR ..
+  all_goals first | rfl | (simp only [execInst, execAt, bodyAt]; rfl)
 
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
     (execBody c l env).run fr = bodyAt l c env fr := rfl
