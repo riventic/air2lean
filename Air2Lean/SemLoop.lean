@@ -25,14 +25,19 @@ open Lean.Order
 
 section Kept
 
-variable {M : Type → Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] {σ ε : Type}
+variable {M : Type → Type} [Monad M] {σ ε : Type}
+
+/-- `b` from the state with the fields that `ρ` sets. -/
+def atKept (ρ : σ → σ) (b : StateT σ M ε) : StateT σ M ε := fun s => b.run (ρ s)
+
+variable [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
 
 /-- A loop whose rounds keep the fields that `ρ` sets, from a state with these values: it is the loop of the round that
 starts with them, and it keeps them. -/
 theorem loop_kept_of (hadm : ∀ (f : ε × σ → ε × σ) (k : M (ε × σ)), admissible (fun x : M (ε × σ) => f <$> x ⊑ k))
     {b : StateT σ M ε} {a : ε → Bool} {ρ : σ → σ} (hρ : ∀ s, ρ (ρ s) = ρ s)
     (hb : ∀ s, mapRes id ρ <$> b.run (ρ s) = b.run (ρ s)) (s : σ) :
-    (Zig.loop (fun s => b.run (ρ s)) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
+    (Zig.loop (atKept ρ b) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
       mapRes id ρ <$> (Zig.loop b a).run (ρ s) = (Zig.loop b a).run (ρ s) := by
   have round (l : StateT σ M ε) (s : σ) : (b >>= fun e => if a e then l else pure e).run (ρ s) =
       b.run (ρ s) >>= fun r => if a r.1 then l.run (ρ r.2) else pure (r.1, ρ r.2) := by
@@ -42,7 +47,7 @@ theorem loop_kept_of (hadm : ∀ (f : ε × σ → ε × σ) (k : M (ε × σ)),
     refine bind_congr fun r => ?_
     by_cases h : a r.1 = true <;> simp only [mapRes, id, h, Bool.false_eq_true, ↓reduceIte, StateT.run_pure]
   have start (f : ε → StateT σ M ε) (s : σ) :
-      (StateT.bind (fun s => b.run (ρ s)) f).run (ρ s) = (b >>= f).run (ρ s) := by
+      (atKept ρ b >>= f).run (ρ s) = (b >>= f).run (ρ s) := by
     show b.run (ρ (ρ s)) >>= (fun r => (f r.1).run r.2) = b.run (ρ s) >>= fun r => (f r.1).run r.2
     rw [hρ]
   have mapped (l : StateT σ M ε) (s : σ) : mapRes id ρ <$> (b >>= fun e => if a e then l else pure e).run (ρ s) =
@@ -55,7 +60,7 @@ theorem loop_kept_of (hadm : ∀ (f : ε × σ → ε × σ) (k : M (ε × σ)),
   constructor
   · apply PartialOrder.rel_antisymm
     · revert s
-      apply Zig.loop.fixpoint_induct (fun s => b.run (ρ s)) a
+      apply Zig.loop.fixpoint_induct (atKept ρ b) a
         (motive := fun l => ∀ s, l.run (ρ s) ⊑ (Zig.loop b a).run (ρ s))
       · exact admissible_pi _ fun s => point _ _
       · intro l hl s
@@ -67,10 +72,10 @@ theorem loop_kept_of (hadm : ∀ (f : ε × σ → ε × σ) (k : M (ε × σ)),
         · exact PartialOrder.rel_refl
     · revert s
       apply Zig.loop.fixpoint_induct b a
-        (motive := fun l => ∀ s, l.run (ρ s) ⊑ (Zig.loop (fun s => b.run (ρ s)) a).run (ρ s))
+        (motive := fun l => ∀ s, l.run (ρ s) ⊑ (Zig.loop (atKept ρ b) a).run (ρ s))
       · exact admissible_pi _ fun s => point _ _
       · intro l hl s
-        rw [Zig.loop.eq_1 (fun s => b.run (ρ s)) a]
+        rw [Zig.loop.eq_1 (atKept ρ b) a]
         refine PartialOrder.rel_trans (rel_of_eq (round l s))
           (PartialOrder.rel_trans (MonoBind.bind_mono_right fun r => ?_) (rel_of_eq ((start _ s).trans (round _ s)).symm))
         split
@@ -107,7 +112,7 @@ end Kept
 theorem loop_kept {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [BodyMonad M Tgt] [LoopMonad M] {σ ε : Type} {b : StateT σ M ε} {a : ε → Bool} {ρ : σ → σ}
     (hρ : ∀ s, ρ (ρ s) = ρ s) (hb : ∀ s, mapRes id ρ <$> b.run (ρ s) = b.run (ρ s)) (s : σ) :
-    (Zig.loop (fun s => b.run (ρ s)) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
+    (Zig.loop (atKept ρ b) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
       mapRes id ρ <$> (Zig.loop b a).run (ρ s) = (Zig.loop b a).run (ρ s) :=
   loop_kept_of LoopMonad.map_adm hρ hb s
 
@@ -119,7 +124,7 @@ private instance : @MonoBind (ExceptT Zig.Error Option) _
 /-- `loop_kept_of` for a function without memory. -/
 theorem loop_kept_pure {σ ε : Type} {b : Zig.M σ ε} {a : ε → Bool} {ρ : σ → σ}
     (hρ : ∀ s, ρ (ρ s) = ρ s) (hb : ∀ s, mapRes id ρ <$> b.run (ρ s) = b.run (ρ s)) (s : σ) :
-    (Zig.loop (fun s => b.run (ρ s) : Zig.M σ ε) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
+    (Zig.loop (atKept ρ b) a).run (ρ s) = (Zig.loop b a).run (ρ s) ∧
       mapRes id ρ <$> (Zig.loop b a).run (ρ s) = (Zig.loop b a).run (ρ s) :=
   loop_kept_of (M := ExceptT Zig.Error Option) adm_app0 hρ hb s
 
@@ -137,9 +142,10 @@ theorem kept_map (hg : g <$> y = y) {f₁ f₂ : α → β} (h : ∀ r, f₁ (g 
   exact congrArg (· <$> y) (funext h)
 
 theorem kept_self (hg : g <$> y = y) {f : α → α} (h : ∀ r, f (g r) = g r) : f <$> y = y := by
-  conv => rhs; rw [← hg]
-  rw [← hg, Functor.map_map, Functor.map_map]
-  exact congrArg (· <$> y) (funext fun r => (h (g r)).trans rfl)
+  have : f <$> (g <$> y) = g <$> y := by
+    rw [Functor.map_map]
+    exact congrArg (· <$> y) (funext h)
+  rwa [hg] at this
 
 end Same
 
