@@ -3,9 +3,10 @@ import Air2Lean.SemRun
 /-!
 What a step of `simp` costs in a body (`Air2Lean/SemRun.lean`, docs/air-semantics.md §Locals): each instruction once.
 
-`blocks n` stores a parameter to a register local and has `n` blocks with a register local each. `simp` finds the result
-within a number of steps that grows with `n` by a fixed amount; where it also visits the rest of a body before it knows
-the value that the rest starts with, it needs twice the steps for each block. A wrong result has no proof.
+`body exit 8` stores a parameter to a register local and has eight blocks with a register local each. `simp` finds the
+result in about 250 steps for each block (350 with a branch in it, 2000 with a switch), also after the function's stack
+blocks are allocated. Where it visits the rest of a body before it knows the value that the rest starts with, the steps
+double with each block, and the limit here stops it. A wrong result has no proof.
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
 -/
@@ -65,66 +66,77 @@ theorem regs {f : Func} {ks : List InstId}
 attribute [local air_sem] result body block br branch switch func_types func_layouts func_dialect func_name types layouts
   List.range List.range.loop List.map List.cons_append List.nil_append
 
-def straight4 : Bool := by
-  first
-  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
-      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
-        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
-    exact true
-  | exact false
-
-def straight8 : Bool := by
+def straight : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 8 [] call x c fr = pure (.ret (.int false 32 x)) := by
       have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
+      simp (maxSteps := 3000) only [air_sem, r]
     exact true
   | exact false
 
-def branch4 : Bool := by
+def branches : Bool := by
   first
-  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result branch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r := regs (f := func branch 4) (ks := locals 4) (by decide +kernel)
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result branch 8 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r := regs (f := func branch 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
+      simp (maxSteps := 4000) only [air_sem, r]
     exact true
   | exact false
 
-def switch4 : Bool := by
+def cases : Bool := by
   first
-  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result switch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r := regs (f := func switch 4) (ks := locals 4) (by decide +kernel)
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result switch 8 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r := regs (f := func switch 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
+      simp (maxSteps := 24000) only [air_sem, r]
     exact true
   | exact false
 
-def blocks4 : Bool := by
+def blocks : Bool := by
   first
-  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [(50, 4, 4), (51, 4, 4)] call x c fr = Zig.allocStack 4 4 >>= fun _ => Zig.allocStack 4 4 >>= fun _ => pure (.ret (.int false 32 x)) := by
-      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 8 [(50, 4, 4), (51, 4, 4)] call x c fr = Zig.allocStack 4 4 >>= fun _ => Zig.allocStack 4 4 >>= fun _ => pure (.ret (.int false 32 x)) := by
+      have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
+      simp (maxSteps := 3000) only [air_sem, r]
     exact true
   | exact false
 
 def wrong : Bool := by
   first
-  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 (x + 1))) := by
-      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 8 [] call x c fr = pure (.ret (.int false 32 (x + 1))) := by
+      have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 100000) only [air_sem, r]
+      simp (maxSteps := 3000) only [air_sem, r]
     exact true
   | exact false
 
-#eval [straight4, straight8, branch4, switch4, blocks4, wrong]
+/-- `try` on a value that stays unknown: one `match` on it, which `split` then decides. -/
+def tries : Bool := by
+  first
+  | have (c : Ctx) (h : isErrorUnion c.func 5 = true) (x : BitVec 32) (e : Except Zig.ErrName (BitVec 32)) (fr : Frame) :
+        (execBody c [⟨10, 0, .«try» (.inst 8) #[⟨11, 3, .ret (.inst 0)⟩]⟩, ⟨12, 3, .ret (.inst 10)⟩]
+          (Env.set (Env.set (fun _ => none) 8 5 (.ofExcept (.int false 32) e)) 0 0 (.int false 32 x))).run fr =
+        pure (.ret (.int false 32 (e.toOption.getD x)), fr) := by
+      simp only [air_sem, h]
+      split <;> rfl
+    exact true
+  | exact false
+
+def checks : List (String × Bool) :=
+  [("straight", straight), ("branches", branches), ("cases", cases), ("blocks", blocks), ("try", tries), ("wrong", !wrong)]
+
+def main : IO UInt32 := do
+  for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"
+  let failed := (checks.filter (!·.2)).length
+  IO.println s!"checks: {checks.length}, failed: {failed}"
+  return if failed == 0 then 0 else 1
 
 end RunSteps
+
+def main : IO UInt32 := RunSteps.main
