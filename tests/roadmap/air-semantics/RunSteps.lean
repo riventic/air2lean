@@ -58,15 +58,19 @@ end
 
 def locals (n : Nat) : List InstId := 1 :: (List.range n).map (101 + 10 * ·)
 
+theorem regs {f : Func} {ks : List InstId}
+    (h : ks.all (fun k => (flat 9 f.body.toList).map (regFlat f · k 1) == some true) = true) : ∀ k ∈ ks, regAlloc f k 1 = true :=
+  fun k hk => regAlloc_flat 9 (eq_of_beq (List.all_eq_true.mp h k hk))
+
 attribute [local air_sem] result body block br branch switch func_types func_layouts func_dialect func_name types layouts
   List.range List.range.loop List.map List.cons_append List.nil_append
 
 def straight4 : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
@@ -74,9 +78,9 @@ def straight4 : Bool := by
 def straight8 : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 8 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r : (locals 8).all (regAlloc (func br 8) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
@@ -84,9 +88,9 @@ def straight8 : Bool := by
 def branch4 : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result branch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r : (locals 4).all (regAlloc (func branch 4) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func branch 4) (ks := locals 4) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
@@ -94,9 +98,9 @@ def branch4 : Bool := by
 def switch4 : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result switch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
-      have r : (locals 4).all (regAlloc (func switch 4) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func switch 4) (ks := locals 4) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
@@ -104,9 +108,9 @@ def switch4 : Bool := by
 def blocks4 : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [(50, 4, 4), (51, 4, 4)] call x c fr = Zig.allocStack 4 4 >>= fun _ => Zig.allocStack 4 4 >>= fun _ => pure (.ret (.int false 32 x)) := by
-      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
@@ -114,9 +118,9 @@ def blocks4 : Bool := by
 def wrong : Bool := by
   first
   | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 (x + 1))) := by
-      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
-      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
-        Nat.reduceAdd, and_true] at r
+      have r := regs (f := func br 4) (ks := locals 4) (by decide +kernel)
+      simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
+        List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
       simp (maxSteps := 100000) only [air_sem, r]
     exact true
   | exact false
