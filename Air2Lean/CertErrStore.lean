@@ -238,8 +238,8 @@ def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource :=
     let #[(insts, r)] := regions | throw "which has a loop"
     insts.foldlM (init := #[]) fun out i => match i.op with
       | .ret v => return out ++ (← (errFacts src f r f.ret v).mapError (s!"which gives an error {·}"))
-      | .retLoad (.inst p) =>
-        let some a := r.localOf p | do return out.push (.load f.ret)
+      | .retLoad (.inst p) => do
+        let some a := r.localOf p | return out.push (.load f.ret)
         let some vs := r.stored a | throw "which has a loop"
         vs.foldlM (init := out) fun out (t, v) =>
           return out ++ (← (errFacts src f r t v [a]).mapError (s!"which gives an error {·}"))
