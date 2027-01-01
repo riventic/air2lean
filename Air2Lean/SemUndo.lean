@@ -173,6 +173,6 @@ theorem vindex_undo {v : Vector α n} (h : (Value.ofArr enc v).toArr n dec = v) 
   · cases hr; exact itemsUndo_iff.1 (items_undo h) _ (by simp)
   · cases hr
 
-attribute [air_sem] itemsUndo_nil itemsUndo_cons
+attribute [air_sem] toArr_ofArr_of itemsUndo_nil itemsUndo_cons
 
 end Air2Lean.Sem

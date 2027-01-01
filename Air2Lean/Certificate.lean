@@ -370,8 +370,12 @@ def enumName (n : String) : String := "enum_" ++ nameText n
 about them. -/
 def structName (n : String) : String := "struct_" ++ nameText n
 
+/-- The certificate's name of the tagged union `n`. Its members (`unionDecls`): `enc`, `dec` and the lemmas
+about them. -/
+def unionName (n : String) : String := "union_" ++ nameText n
+
 /-- The test of a value of the type `t`, in the generated code's type, that each error in it is one of its declared set
-(`Sem.TypedOn`), for a type with one (`hasErrTest`). That of a struct is a definition (`structDecls`). -/
+(`Sem.TypedOn`), for a type with one (`hasDeclaredErr`). That of a struct or a union is a definition (`structDecls`, `unionDecls`). -/
 partial def errTest (f : Func) (t : TyId) : String :=
   if !hasDeclaredErr f t then "(fun _ => true)" else match f.types[t]? with
   | some (.errorSet (some names)) => s!"(fun e => List.contains {list str names} e)"
@@ -381,14 +385,11 @@ partial def errTest (f : Func) (t : TyId) : String :=
   | some (.future c) => s!"(okFuture {errTest f c})"
   | some (.array _ c _) => s!"(arrAll {errTest f c})"
   | some (.struct n ..) => s!"{structName n}.errs"
+  | some (.union n ..) => s!"{unionName n}.errs"
   | some (.tuple fields) =>
     let tests := fields.toList.map (errTest f)
     tests.dropLast.foldr (fun ok oks => s!"(fun p => {ok} p.1 && {oks} p.2)") (tests.getLast?.getD "?")
   | _ => "?"
-
-/-- The certificate's name of the tagged union `n`. Its members (`unionDecls`): `enc`, `dec` and the lemmas
-about them. -/
-def unionName (n : String) : String := "union_" ++ nameText n
 
 /-- The format `fmt` as a term, by its full name: in a certificate it is an argument of `Value.float`. -/
 def floatFmt : Zig.FloatFmt → String
@@ -516,10 +517,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}",
       ok := fun air v => argTest air t v,
       inv := fun air h => s!"({air}_{lawName f t}{t} {argFuel f t}).inv _ {h}" }
-  -- An array is the aggregate of its items, the sentinel last (`Air2Lean/SemArray.lean`). Not one of unions:
-  -- the decoding of a union whose payload is undefined does not undo its encoding.
+  -- An array is the aggregate of its items, the sentinel last (`Air2Lean/SemArray.lean`).
   | some (.array n c s) => do
-    guard !(hasUnion f c)
     let sc ← fieldScalar? f c
     let k := n + if s then 1 else 0
     let dec (v : String) := s!"(Value.toArr {k} {sc.decF} {v})"
@@ -555,7 +554,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decVar := fun _ => "⟨⟩", decT := fun _ => "⟨⟩", ignoresValue := true,
       encF := "(fun _ : Zig.IoGroup => Value.handle .ioGroup)", decF := "(fun _ => (⟨⟩ : Zig.IoGroup))",
       ok := fun _ v => s!"valOk .ioGroup {v} = true", inv := fun _ h => s!"valOk_ioGroup {h}" }
-  -- An `Io.Future`: its task's handle and its result (`Air2Lean/CertFuture.lean`). Not one of unions, as an array.
+  -- An `Io.Future`: its task's handle and its result (`Air2Lean/CertFuture.lean`). Not one of unions: its
+  -- operations have no rule for a result with an undefined payload.
   | some (.future c) => do
     guard !(hasUnion f c)
     let sc ← fieldScalar? f c
@@ -598,9 +598,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       ok := fun air v => argTest air t v,
       inv := fun air h => s!"({air}_{lawName f t}{t} {argFuel f t}).inv _ {h}" }
   -- A tuple is the aggregate of its fields, their right-nested product in the generated code (`Air2Lean/SemTuple.lean`).
-  -- None of unions, as an array.
   | some (.tuple fields) => do
-    guard !(hasUnion f t)
     let scs ← fields.toList.mapM (fieldScalar? f)
     let (lean, enc, dec) := tupleTerms scs
     some {
@@ -632,8 +630,7 @@ partial def structReason (f : Func) (t : TyId) : Option String :=
       | some r, _ => r
       | _, some (.errorUnion ..) => s!"the struct `{n}`, whose field `{name}` has a payload outside the fragment"
       | _, _ => s!"the struct `{n}`, whose field `{name}` has a type outside the fragment"
-  | some (.array _ c _) => if hasUnion f c then some "an array of tagged unions" else structReason f c
-  | some (.optional c) | some (.errorUnion _ c) => structReason f c
+  | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => structReason f c
   | some (.tuple fields) => fields.findSome? (structReason f)
   | _ => none
 
@@ -773,12 +770,6 @@ def isTuple (f : Func) (t : TyId) : Bool :=
 def isUnion (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.union ..) && (scalar? f t).isSome
 
-/-- A tagged union whose payloads hold none: what a load gives of it has a defined payload (`load_range`). -/
-def definedLoad (f : Func) (t : TyId) : Bool :=
-  isUnion f t && match f.types[t]? with
-    | some (.union _ _ _ fields) => !fields.any fun (_, c) => hasUnion f c
-    | _ => false
-
 /-- The optionals (`true`) and error unions (`false`) around the payload of `t` (`payloadTy`), the outer one first. -/
 partial def wrapsOf (f : Func) (t : TyId) : List Bool := match f.types[t]? with
   | some (.optional c) => true :: wrapsOf f c
@@ -890,7 +881,7 @@ structure ViewParam where
   align : Nat
   /-- The slice is a `Zig.Slice32` (`narrowPtr`). -/
   narrow : Bool
-  /-- The items are tagged unions that a read gives defined (`definedLoad`). -/
+  /-- The items hold tagged unions, which a read gives defined (`Sem.Stored.readUndo`). -/
   unions : Bool
 
 /-- The Lean type of the slice. -/
@@ -919,7 +910,7 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
     let some (_, ia) := Sem.layoutOf f item | throw "a slice item without a layout"
     let narrow := narrowPtr f
-    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, narrow, unions := definedLoad f item }
+    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, narrow, unions := hasUnion f item }
   pure out
 
 /-- An enum of the fragment (`scalar?`). -/
@@ -1218,9 +1209,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   if hasUnion f i.ty then
     let known := match i.op with
       | .arg _ | .unionInit .. | .aggregateInit _ | .block _ | .load _ | .wrapOptional _ | .wrapErrPayload _ | .wrapErr _
-        | .call (.func ..) _ | .optPayload _ | .errPayload _ | .«try» .. => true
-      | .ptrElemVal .. | .sliceElemVal .. => definedLoad f i.ty
-      | .structFieldVal a _ => typed (fun t => isStruct f t || isUnion f t) a
+        | .call (.func ..) _ | .optPayload _ | .errPayload _ | .«try» .. | .ptrElemVal .. | .sliceElemVal .. => true
+      | .structFieldVal a _ => typed (fun t => isStruct f t || isUnion f t || isTuple f t) a
+      -- The operand itself.
+      | .bitcast _ a => typed (coerceOk f · i.ty) a
       | .arrayElemVal a _ => typed (isArray f) a
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
@@ -1401,14 +1393,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     if let some t := placeOf p then return ← placeVal t i.ty
     let _ ← ptrVal p
     unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{memNote f i.ty}"
-    unless isReg p || !hasUnion f i.ty || definedLoad f i.ty do
-      throw s!"inst {i.id}: a load of a value that holds a tagged union"
   -- The result, read from the return pointer: a register local, or memory.
   | .retLoad p => do
     let some t := Sem.retLoadTy? f (← ptrVal p) | throw s!"inst {i.id}: a result without bits, read through a pointer"
     unless cellTy p t do throw s!"inst {i.id}: a load of a type outside the fragment{memNote f t}"
-    unless isReg p || !hasUnion f t || definedLoad f t do
-      throw s!"inst {i.id}: a load of a value that holds a tagged union"
   | .store p v => do
     if let some t := placeOf p then
       let some c := v.constTy? <|> (match v with | .inst x => tyOfInst x | .bool _ => Sem.pointee? f t | _ => none)
@@ -2264,6 +2252,19 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
       s!"{unionName n}.enc_ofSum {alts (fields.toList.map (·.2))})"
   | _ => "?"
 
+/-- The proof about the fields of a tagged union from those of its payloads, by the rules `last` and `cons` of `law`. The
+tags are distinct. -/
+def altsProof (law : String) : List String → String
+  | [] => "?"
+  | [p] => s!"({law}.last {p})"
+  | p :: ps => s!"({law}.cons {p} {altsProof law ps} (by decide))"
+
+/-- `rfl` at each place in the sum of the payloads of a tagged union with `size` fields. -/
+def eachAlt (size : Nat) : String :=
+  "(fun" ++ String.join ((List.range size).map fun k =>
+    let v := if k + 1 == size then "_" else "(.inl _)"
+    s!" | {(List.range k).foldl (fun v _ => s!"(.inr {v})") v} => rfl") ++ ")"
+
 /-- The proof term of `TypedOn air (n + k) t _ _ ok`, as `typedTerm`, for a type with a test (`errTest`). -/
 partial def typedOnTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
   if !hasDeclaredErr f t then s!"(TypedOn.typed {typedTerm c f air k t})" else
@@ -2287,6 +2288,10 @@ partial def typedOnTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t :
   | some (.tuple fields) =>
     s!"(TypedOn.tuple {at_} (fields := {arr toString fields}) rfl " ++
       s!"{tupleProof "TypedTupleOn.last" "TypedTupleOn.cons" (fields.toList.map sub)})"
+  | some (.union n _ _ fields) =>
+    let x := unionName n
+    s!"(TypedOn.union (f := {air}) (n := n + {k - 2}) (t := {t}) (ofSum := {x}.ofSum) (ok := {x}.errs) rfl rfl {x}.enc_ofSum " ++
+      s!"{altsProof "TypedAltsOn" (fields.toList.map (sub ·.2))} {eachAlt fields.size})"
   | _ => "?"
 
 /-- The dictionary of the type `t` in the generated code, as a term of the type `Zig.Enc X`. -/
@@ -2294,8 +2299,7 @@ def StructCtx.dict (c : StructCtx) (f : Func) (t : TyId) (X : String) : String :
   s!"({(namedDict? c.structNames f t).getD "inferInstance"} : Zig.Enc {X})"
 
 /-- The proof term of `Stored air.noBody (n + k) t _ _`, as `typedTerm`, for a `storable` type. -/
-partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) (union : String := "union") :
-    String :=
+partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
   let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
   let sub := storedTerm c f air (k - 1)
   -- The rules of a pointer at another width, and of a slice at another width or at big endian, have the target as a
@@ -2370,18 +2374,10 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
   | some (.future p) => s!"(Stored.future {at_} rfl rfl (by decide) {sub p})"
   | some (.union n _ (some tag) fields) =>
     let arm (p : TyId) := if f.types[p]? matches some .void then "(StoredArm.unit rfl)" else s!"(StoredArm.payload {sub p})"
-    let rec alts : List TyId → String
-      | [] => "?"
-      | [p] => s!"(StoredAlts.last {arm p})"
-      | p :: ps => s!"(StoredAlts.cons {arm p} {alts ps} (by decide))"
-    let size := fields.size
-    -- One equation per place in the sum of the payloads.
-    let each := "(fun" ++ String.join ((List.range size).map fun k =>
-      let v := if k + 1 == size then "_" else "(.inl _)"
-      s!" | {(List.range k).foldl (fun v _ => s!"(.inr {v})") v} => rfl") ++ ")"
+    let each := eachAlt fields.size
     let x := unionName n
-    s!"(Stored.{union} (f := {air}.noBody) (n := n + {k - 2}) (t := {t}) (ofSum := {x}.ofSum) rfl rfl rfl rfl rfl {sub tag} " ++
-      s!"{alts (fields.toList.map (·.2))} {x}.enc_ofSum {x}.of_count {each} {each} (fun g _ => by cases g <;> rfl))"
+    s!"(Stored.union (f := {air}.noBody) (n := n + {k - 2}) (t := {t}) (ofSum := {x}.ofSum) rfl rfl rfl rfl rfl {sub tag} " ++
+      s!"{altsProof "StoredAlts" (fields.toList.map (arm ·.2))} {x}.enc_ofSum {x}.of_count {each} {each} (fun g _ => by cases g <;> rfl))"
   | _ => "?"
 
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
@@ -2402,7 +2398,7 @@ def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Str
     s!"def {x}.enc ({if names.isEmpty then "_" else "v"} : {x}) : Value := {enc}",
     s!"def {x}.dec ({if names.isEmpty then "_" else "v"} : Value) : {x} := \{ {dec} }",
     s!"attribute [local air_sem] {x}.enc {x}.dec"] ++
-    (if !hasDeclaredErr f t || !hasErrTest f t then #[] else
+    (if !hasDeclaredErr f t then #[] else
       #[s!"/-- Is every error in the structure one of its declared set? -/",
         s!"def {x}.errs (v : {x}) : Bool := {" && ".intercalate ((names.zip fields.toList).map fun (m, (_, p)) => s!"{errTest f p} v.{m}")}",
         s!"attribute [local air_sem] {x}.errs"]) ++
@@ -2411,6 +2407,27 @@ def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Str
       s!"theorem {x}.defined_{k} (v : {x}) (h : {x}.dec ({x}.enc v) = v) :",
       s!"    {sc.decT (sc.enc s!"v.{m}")} = v.{m} := congrArg (fun v : {x} => v.{m}) h",
       s!"attribute [local air_sem ↓] {x}.defined_{k}"]) ++ #[""]
+
+/-- The tuple types with a tagged union in them, among the types `ts` of `f` and their parts. -/
+partial def unionTuplesIn (f : Func) (ts : Array TyId) : Array TyId :=
+  (ts.flatMap fun t => if !hasUnion f t then #[] else match f.types[t]? with
+    | some (.struct _ _ fields) | some (.union _ _ _ fields) => unionTuplesIn f (fields.map (·.2))
+    | some (.optional c) | some (.errorUnion _ c) | some (.array _ c _) => unionTuplesIn f #[c]
+    | some (.tuple fields) => unionTuplesIn f fields |>.push t
+    | _ => #[]).toList.eraseDups.toArray
+
+/-- A field with a tagged union of a defined tuple is defined, as that of a struct (`structDecls`). -/
+def tupleFacts (f : Func) (air : String) : Array String :=
+  (unionTuplesIn f (valueTypes f ++ payloadTys f)).flatMap fun t => match f.types[t]?, scalar? f t with
+    | some (.tuple fields), some sc => fields.zipIdx.flatMap fun (p, k) => match fieldScalar? f p with
+      | some part =>
+        if !hasUnion f p then #[] else
+        let at_ := "v" ++ String.join (List.replicate k ".2") ++ if k + 1 == fields.size then "" else ".1"
+        #[s!"theorem {air}_part{t}_{k} (v : {sc.lean}) (h : {sc.decT (sc.enc "v")} = v) :",
+          s!"    {part.decT (part.enc at_)} = {at_} := congrArg (fun v : {sc.lean} => {at_}) h",
+          s!"attribute [local air_sem ↓] {air}_part{t}_{k}"]
+      | none => #[]
+    | _, _ => #[]
 
 /-- The proof of `∀ a, dec (enc a) = a` for the type `t` of `f`, which holds no tagged union (`fieldScalar?`): `none`
 where the two compute (`fun _ => rfl`), else the composition of its parts' proofs. -/
@@ -2443,6 +2460,33 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
           | some fn => s!"(congr {fn} {part})"
       some s!"(fun v : {structName n} => {proof.getD "rfl"})"
   | _ => none
+
+/-- The proof term of `Undo air (n + k) t _ _`, as `typedTerm`: each value with a payload in each tagged union is the
+decoding of its encoding. -/
+partial def undoTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
+  if !hasUnion f t then s!"(Undo.of {(leftInverse? c f t).getD "(fun _ => rfl)"})" else
+  let at_ := s!"(f := {air}) (n := n + {k - 1}) (t := {t})"
+  let sub := undoTerm c f air (k - 1)
+  match f.types[t]? with
+  | some (.optional p) => s!"(Undo.opt {at_} rfl {sub p})"
+  | some (.errorUnion _ p) => s!"(Undo.errUnion {at_} rfl {sub p})"
+  | some (.array _ p _) => s!"(Undo.array {at_.replace "(n := " "(m := "} rfl {sub p})"
+  | some ty@(.struct n _ fields) =>
+    let (to, of) := c.maps f n ty fields
+    let rec go : List TyId → String
+      | [] => "?"
+      | [p] => s!"(UndoFields.last {sub p})"
+      | p :: ps => s!"(UndoFields.cons {sub p} {go ps})"
+    s!"(Undo.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
+      s!"rfl rfl (fun _ => rfl) {go (fields.toList.map (·.2))})"
+  | some (.tuple fields) =>
+    s!"(Undo.tuple {at_} (fields := {arr toString fields}) rfl " ++
+      s!"{tupleProof "UndoTuple.last" "UndoTuple.cons" (fields.toList.map sub)})"
+  | some (.union n _ _ fields) =>
+    let x := unionName n
+    s!"(Undo.union {at_} (ofSum := {x}.ofSum) rfl rfl {x}.enc_ofSum {x}.of_count " ++
+      s!"{altsProof "UndoAlts" (fields.toList.map (sub ·.2))})"
+  | _ => "?"
 
 /-- What `simp` proves `Value.noPtr` of an encoded value of `f` with, whose structs and tagged unions are among `tys`. -/
 def noPtrSetOf (f : Func) (tys : Array TyId) : String :=
@@ -2504,11 +2548,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"theorem {x}.enc_ofSum : ∀ v, {x}.enc ({x}.ofSum v) =",
     s!"    {sum "encLast" "encCons" (fun sc => s!"(fun {sc.binder} => {sc.enc "v"})") true} v"] ++
     alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++
-    (if !definedLoad f t then #[] else
-      #[s!"theorem {x}.dec_ofSum : ∀ v, {x}.dec ({x}.enc ({x}.ofSum v)) = {x}.ofSum v"] ++
-      fields.mapIdx (fun k (_, p) => match leftInverse? c f p with
-        | none => s!"  | {inj k "_"} => rfl"
-        | some h => s!"  | {inj k "v"} => (congrArg (fun p => {x}.ofSum {inj k "p"}) ({h} v) : _)")) ++ #[
+    #[
     s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
     alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
     (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _), h => by cases h")
@@ -2552,6 +2592,18 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
         s!"theorem {x}.got_{i} \{u : {x}} \{r : {sc.lean}} (h : {x}.dec ({x}.enc u) = u)",
         s!"    (hr : ({U}.{hn s!"get_{m}"} u).run = some (.ok r)) : {sc.decT (sc.enc "r")} = r := by",
         s!"  cases u <;> first | (cases hr; rw [{x}.enc_{i}, {x}.dec_{i}] at h; injection h) | cases hr | cases h"]
+  if hasDeclaredErr f t then
+    names := names ++ [s!"{x}.errs"]
+    out := out ++ #[s!"/-- Is every error in the payload one of its declared set? -/", s!"def {x}.errs : {x} → Bool"] ++
+      (alts.zip fields.toList).toArray.map (fun ((m, _, unit, _), (_, p)) => s!"  | {ctor m unit "v"} => {if unit then "true" else s!"{errTest f p} v"}") ++
+      (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _) => false")
+    for ((_, p), i) in fields.toList.zipIdx do
+      let some (m, _, _, _, sc) := alts[i]? | continue
+      if hasDeclaredErr f p then
+        out := out ++ #[
+          s!"theorem {x}.gotErrs_{i} \{u : {x}} \{r : {sc.lean}} (h : {x}.errs u = true)",
+          s!"    (hr : ({U}.{hn s!"get_{m}"} u).run = some (.ok r)) : {errTest f p} r = true := by",
+          "  cases u <;> first | (cases hr; exact h) | cases hr | cases h"]
   -- The generated accessors at a constructor: a union that the function makes itself.
   for ((m, _, unit, _, sc), i) in alts.zipIdx do
     let (tagOf, get) := (s!"{U}.{hn "tag"}", s!"{U}.{hn s!"get_{m}"}")
@@ -2724,7 +2776,7 @@ what a load, a store, a store of `undefined` and a `@memset` through a type's di
 code, and that decoding an array undoes its encoding. -/
 def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let (carried, carriedNames) := carriedFacts c f air
-  let mut out := carried ++ partFacts c f air
+  let mut out := carried ++ partFacts c f air ++ tupleFacts f air
   let mut names := carriedNames.toList
   let (laws, read, written, memsets) := (lawTys f, readTys f, writtenTys f, memsetTys f)
   for t in factTys f do
@@ -2749,9 +2801,9 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let nests (p : TyId) := f.types[p]? matches some (.optional _) | some (.errorUnion ..)
     let undo := match f.types[t]? with
       | some (.future _) => some "toFuture_ofFuture"
-      | some (.optional p) => if nests p then some "toOpt_ofOpt" else none
-      | some (.errorUnion _ p) => if nests p then some "toExcept_ofExcept" else none
-      | _ => if isArray f t then some "toArr_ofArr" else none
+      | some (.optional p) => if hasUnion f t then none else if nests p then some "toOpt_ofOpt" else none
+      | some (.errorUnion _ p) => if hasUnion f t then none else if nests p then some "toExcept_ofExcept" else none
+      | _ => if isArray f t && !hasUnion f t then some "toArr_ofArr" else none
     if let some rule := undo then
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  {rule} (fun _ => by first | rfl | simp only [air_sem]) v",
@@ -2772,13 +2824,13 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {enc} {dict} :=\n  ({storedTerm c f air d t} : _)"
     let fuel := argFuel f t
     if read.contains t then
+      let undo := s!"((fun n : Nat => {undoTerm c f air d t}) {fuel})"
       out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> {loadOp} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
       names := names ++ [s!"{air}_load{t}"]
       if loaded then
-        let inv := (leftInverse? c f t).getD "(fun _ => rfl)"
-        out := out.push s!"theorem {air}_loadErrs{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {errTest f t} r.1 = true :=\n  load_range (Q := fun v : {x} => {errTest f t} v = true) (Stored.readErrs ({air}_stored{t} {fuel}) ({air}_typedOn{t} {fuel}) {inv}) h"
-      if definedLoad f t then
-        out := out.push s!"theorem {air}_range{t} (bs : Array Zig.Byte) (v : {x}) (h : (({dict}).decode bs).run = some (.ok v)) : {dec} ({enc} v) = v := by\n  obtain ⟨y, rfl⟩ := ((fun n : Nat => {storedTerm c f air d t "unionRange"}) 0 : ∀ (bs : Array Zig.Byte) (v : {x}), (({dict}).decode bs).run = some (.ok v) → ∃ y, {x}.ofSum y = v) bs v h\n  exact {x}.dec_ofSum y"
+        out := out.push s!"theorem {air}_loadErrs{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {errTest f t} r.1 = true :=\n  load_range (Q := fun v : {x} => {errTest f t} v = true) (Stored.readErrs ({air}_stored{t} {fuel}) ({air}_typedOn{t} {fuel}) {undo}) h"
+      if hasUnion f t then
+        out := out.push s!"theorem {air}_range{t} (bs : Array Zig.Byte) (v : {x}) (h : (({dict}).decode bs).run = some (.ok v)) : {dec} ({enc} v) = v :=\n  Stored.readUndo ({air}_stored{t} {fuel}) {undo} bs v h"
         out := out.push s!"theorem {air}_loaded{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {dec} ({enc} r.1) = r.1 :=\n  load_range (Q := fun u : {x} => {dec} ({enc} u) = u) {air}_range{t} h"
     if written.contains t then
       let (known, rule) := match tested with
@@ -2847,9 +2899,6 @@ def paramReason (f : Func) : Option String := f.params.findSome? fun p =>
   if let some r := structReason f p then some s!"a parameter of {r}"
   else if (scalar? f p).isNone then
     some "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these"
-  else if !hasErrTest f p then some "a parameter of a tagged union that holds an error of a declared set"
-  else if hasUnion f (payloadTy f p) && payloadTy f p != p then
-    some "a parameter of a tagged union in an optional or error union"
   else none
 
 /-- `errStores` of `f`, but of a constant that is stored as bytes and of a store to a register local. -/
@@ -4096,8 +4145,9 @@ def shiftRules (f : Func) : Array String :=
   (widths.toList.eraseDups.toArray.qsort (fun v w => decide (v < w))).map fun w =>
     s!"shlChk_lt (n := {w}) h (by decide), shrChk_lt (n := {w}) h (by decide)"
 
-/-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
-def loadedUnions (f : Func) : Array TyId := ((readTys f).filter (definedLoad f)).toList.eraseDups.toArray
+/-- The types with a tagged union that `f` loads from memory: the step after such a load knows that each payload in the
+value is defined. -/
+def loadedUnions (f : Func) : Array TyId := ((readTys f).filter (hasUnion f)).toList.eraseDups.toArray
 
 /-- The alternatives of `closeAlts` at a load that nothing reads (`Air2Lean/SemDiscard.lean`): the copy is in the state
 of the rest, which reads it nowhere. The sides of an `enumSwitch` are swapped (`flatStep`). -/
@@ -4108,16 +4158,23 @@ def discardAlts (f : Func) (conc : Bool) : Array String :=
     s!"    | (with_reducible refine {term}; try dsimp only)"
   if conc then #[rule "discard_congrC" "_"] else #[rule "discard_congr" "_ _", rule "discard_congr_map" "_ _"]
 
+/-- The proof that an argument passes the test of its errors, from the hypotheses before it. -/
+def errHyp : String := s!"(by first | assumption | simp only [*, {errRules}, and_self])"
+
 /-- The proof that a value is defined, from the hypotheses before it. -/
 def definedHyp : String := "(by first | assumption | simp only [*, air_sem])"
 
-/-- The steps of `f` that load a tagged union or take one out of a defined value. `air`: the name of its AIR. -/
+/-- The steps of `f` that load a tagged union or take one out of a defined value, and those that take an error of a
+declared set out of a tagged union. `air`: the name of its AIR. -/
 def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
-  let mut out := (loadedUnions f).map fun t => { run := .mem, wraps := [], rule := s!"{air}_loaded{t}" }
+  let mut out := (loadedUnions f).map fun t => { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loaded{t}" }
   for t in structTys f do
     let some (.union n _ _ fields) := f.types[t]? | continue
     for ((_, p), k) in fields.zipIdx do
-      if hasUnion f p then out := out.push { run := .pure, wraps := wrapsOf f p, rule := s!"{unionName n}.got_{k} {definedHyp}" }
+      let errs := if hasDeclaredErr f p then some s!"{unionName n}.gotErrs_{k} {errHyp}" else none
+      let step : DefinedStep := { run := .pure, wraps := wrapsOf f p, rule := s!"{unionName n}.got_{k} {definedHyp}" }
+      if hasUnion f p then out := (if errs.isSome then out.push { step with also := errs } else out).push step
+      else if let some rule := errs then out := out.push { step with rule, errs := true }
   for i in allInsts f.body do
     unless hasUnion f i.ty do continue
     let some sc := scalar? f i.ty | continue
@@ -4125,6 +4182,7 @@ def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
     match i.op with
     | .optPayload _ => out := out.push (rule "optPayload_ok")
     | .errPayload _ => out := out.push (rule "unwrapPayload_ok_of")
+    | .arrayElemVal .. => out := out.push { rule "" with rule := s!"vindex_undo (enc := {sc.encF}) (dec := {sc.decF}) {definedHyp}" }
     | _ => pure ()
   for v in (viewParams f).toOption.getD #[] do
     if v.unions then out := out.push { run := .pure, wraps := [], rule := s!"index_ok ho{v.idx}" }
@@ -4257,9 +4315,6 @@ def resultCert (law : ResultLaw) (f : Func) (gen air d : String) (mem : Bool) (t
       | none, true => s!" \{m m' : Zig.Mem} \{r : {ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {map "r"} = {to} := {holds 1} h"
       | none, false => s!" \{r : {ret.lean}} (h : ({app}).run = some (.ok r)) : {map "r"} = {to} :=\n  {holds 0} h", ""]
 
-/-- The proof that an argument passes the test of its errors, from the hypotheses before it. -/
-def errHyp : String := s!"(by first | assumption | simp only [*, {errRules}, and_self])"
-
 /-- A call of `g` for a tagged union or a declared error, as a step by its theorem (`resultCert`). -/
 def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func → Bool) (g : Func) : DefinedStep :=
   { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret, errs := law == .errs
@@ -4268,7 +4323,9 @@ def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func �
 /-- The steps of `f` but its calls after which its errors are known to be of their declared sets, by `facts` (`errPlan`).
 `air`: the name of its AIR. -/
 def errSteps (f : Func) (air : String) (facts : Array ErrFact) : Array DefinedStep := facts.filterMap fun
-  | .load t => some { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loadErrs{t}", errs := true }
+  | .load t =>
+    let step : DefinedStep := { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loadErrs{t}", errs := true }
+    some <| if hasUnion f t then { step with rule := s!"{air}_loaded{t}", errs := false, also := some step.rule } else step
   | .cancel => some { run := .conc, wraps := [false], rule := "returns_checkCancel", errs := true }
   | .call _ | .task _ | .within .. => none
 
@@ -7831,7 +7888,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if valued.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if valued.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
-      (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion\nimport Air2Lean.SemDefined" else "") ++
+      (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUndo\nimport Air2Lean.SemDefined" else "") ++
       (if valued.any (fun f => hasArrays f || checksBounds f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if valued.any fun f => narrowPtr f && hasAggregates f then "\nimport Air2Lean.SemSlice32" else "") ++
@@ -7841,7 +7898,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => !(unreadParams f).isEmpty then "\nimport Air2Lean.CertUnread" else "") ++
       (if frag.any hasStoredTuples then "\nimport Air2Lean.SemTupleStored" else "") ++
       (if frag.any fun f => (writtenTys f ++ f.params).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
-      (if errFacts.any (!·.2.isEmpty) then "\nimport Air2Lean.SemErrLoad\nimport Air2Lean.SemDefined" else "") ++
+      (if errFacts.any (!·.2.isEmpty) then "\nimport Air2Lean.SemErrLoad\nimport Air2Lean.SemDefined"
+        else if valued.any (!(loadedUnions ·).isEmpty) then "\nimport Air2Lean.SemErrLoad" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
