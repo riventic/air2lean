@@ -1739,7 +1739,7 @@ given lane by lane (made of its lanes, or `@shuffle`)? -/
 def hasVecLanes (f : Func) : Bool :=
   let vecs := vecTys f
   vecs.any (hasKind f (· matches .float _)) || !vecs.isEmpty && (allInsts f.body).any fun i =>
-    i.op matches .arrayElemVal .. | .shuffle .. || (i.op matches .aggregateInit _ && (Sem.vecTy? f i.ty).isSome)
+    i.op matches .arrayElemVal .. | .shuffle .. | .arrayToVector _ || (i.op matches .aggregateInit _ && (Sem.vecTy? f i.ty).isSome)
 
 /-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. -/
 def partReads (f : Func) : Array (Inst × TyId) :=
@@ -3574,6 +3574,14 @@ def fieldLemmas (f : Func) (air : String) : List String :=
   (["name", "dialect", "body", "types", "layouts", "params", "abiCalls", "ioModel"] ++
     (globalBlocks f).map (s!"global{·.1}")).map (s!"{air}_{·}")
 
+/-- Has `f` a cast between an error and its code, or a check of a code (`Sem.errCast?`, `errors_len`)? -/
+def readsErrCodes (f : Func) : Bool :=
+  let tys := instTys f
+  (allInsts f.body).any fun i => match i.op with
+    | .errorsLenLe _ => true
+    | .bitcast _ a => (a.constTy? <|> valTy? tys a).any fun t => Sem.errCast? f t i.ty matches some (.toInt ..) | some (.ofInt ..)
+    | _ => false
+
 /-- The theorems `fieldLemmas` of `f`'s AIR `air`: its fields but for the globals, of which a step reads the
 blocks only (`Sem.operand`). The one of the conversions is no `rfl` lemma, which `simp` cannot use to discharge
 `Sem.abiCall_empty`'s hypothesis about the folded AIR. -/
@@ -3594,7 +3602,13 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
       let table (bs : Array (String × Nat)) := arr (fun (n, b) => s!"({str n}, {b})") bs
       #[s!"theorem {air}_nameBlocks : {air}.nameBlocks = \{ tags := {table f.nameBlocks.tags}, errors := {table f.nameBlocks.errors} } := rfl",
         s!"attribute [local air_sem] {air}_nameBlocks"]
-    else #[]
+    else #[] ++
+    -- The numbering of the errors, where the function reads a code.
+    match f.errorTable.filter fun _ => readsErrCodes f with
+    | some table => #[s!"theorem {air}_errorBits : {air}.errorSetBits = {f.errorSetBits} := rfl",
+        s!"theorem {air}_errorTable : {air}.errorTable = some {arr str table} := rfl",
+        s!"attribute [local air_sem] {air}_errorBits {air}_errorTable"]
+    | none => #[]
 
 /-- `airFields` where a proof needs them: a `folded` function has them for all its proofs
 (`openFacts`). -/
@@ -3689,6 +3703,13 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=",
       s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
     pre := pre ++ [s!"{air}_ok{t}"]
+  let read := (allInsts f.body).filterMap fun i => match i.op with
+    | .arrayElemVal a _ => (a.constTy? <|> valTy? (instTys f) a).filter fun t => (Sem.vecTy? f t).isSome
+    | _ => none
+  for t in read.toList.eraseDups do
+    let some (n, c) := Sem.vecTy? f t | continue
+    out := out.push s!"theorem {air}_items{t} := Cert.item_items (n := {n}) (enc := {(lane c).encF}) (dec := {(lane c).decF})"
+    post := post ++ [s!"{air}_items{t}"]
   for i in allInsts f.body do
     let some (vs, op) := Sem.laneOf? i.op | continue
     let some (n, c) := Sem.vecTy? f i.ty | continue
@@ -3841,6 +3862,11 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   Cert.laneCast_{rule} enc rfl rfl rfl v"
     out := out.push s!"theorem {air}_laneCastTys{s}_{t} : Sem.laneCastTys {air} {s} {t} = true := rfl"
     names := names ++ [s!"{air}_laneCast{s}_{t}", s!"{air}_laneCastTys{s}_{t}"]
+    -- A vector given lane by lane is the aggregate of its lanes (`Cert.ofVec_lit`).
+    if let some (n, c) := Sem.vecTy? f s then
+      if let some sc := scalar? f c then
+        out := out.push <| s!"theorem {air}_laneItems{s}_{t} := Cert.laneCast_items (f := {air}) (s := {s}) (t := {t}) (n := {n}) " ++
+          s!"(enc := {sc.encF}) (dec := {sc.decF}) rfl rfl rfl\nattribute [local air_sem] {air}_laneItems{s}_{t}"
     -- `simp` opens `Sem.coerces` before a fact about it applies, so the fact is about what is left of it.
     if f.types[s]? matches some (.array ..) then
       out := out ++ #[s!"theorem {air}_coercesIn{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = false :=",

@@ -1,12 +1,14 @@
 import Air2Lean.SemArray
 import Air2Lean.SemVec
+import Air2Lean.SemLaneCast
 
 /-!
 # Lanes of vectors in certificates
 
 * `item_ofVec`: a lane by an index of the run (`array_elem_val`), which both sides check as the index of an array.
 * `evalPure_vectorInit`: a vector made of its lanes (`aggregate_init`), as an array of its items.
-* `Vec.lit`: a vector given lane by lane, as an operand of a lane-wise operation (`lanes_items`).
+* `Vec.lit`: a vector given lane by lane, as an operand of a lane-wise operation (`lanes_items`), read by an index
+  (`item_items`) or cast to an array (`laneCast_items`).
 * The rules of `Air2Lean/SemVec.lean` that are stated per kind of lane, for a float: the simp set of a certificate
   matches the constructor of a lane's value. The laws of the values and of memory (`Typed.vec`, `Stored.vec`) and the
   steps of the lane-wise operations (`laneStep_map`) hold for every kind.
@@ -55,6 +57,31 @@ theorem lanes_items {α : Type} {enc : α → Value} {dec : Value → α} {w : V
   rw [toVec_items hn] at e
   conv => lhs; rw [← e]
   exact lanes_ofVec _ _
+
+/-- A lane by an index of the run (`item_ofVec`). -/
+theorem item_items {α : Type} {enc : α → Value} {dec : Value → α} {w : Value} (k : BitVec 64)
+    (hc : w.hasCount n = true) (h : EncodesItems enc dec w) (hn : ((w.items?.getD []).map dec).toArray.size = n) :
+    w.item k = enc <$> Zig.vindex (⟨((w.items?.getD []).map dec).toArray, hn⟩ : Vector α n) k := by
+  have e := ofVec_toVec hc h
+  rw [toVec_items hn] at e
+  conv => lhs; rw [← e]
+  exact item_ofVec _ k
+
+/-- The array of the lanes (`laneCast_vec`). -/
+theorem laneCast_items {f : Func} {s t : TyId} {α : Type} {enc : α → Value} {dec : Value → α}
+    (hs : tyOf f s = .vector n c) (ht : tyOf f t = .array n c false) (hl : vecLane f c = true) {w : Value}
+    (hc : w.hasCount n = true) (h : EncodesItems enc dec w) (hn : ((w.items?.getD []).map dec).toArray.size = n) :
+    laneCast f s t w = pure (.ofArr enc (⟨((w.items?.getD []).map dec).toArray, hn⟩ : Vector α n)) := by
+  have e := ofVec_toVec hc h
+  rw [toVec_items hn] at e
+  conv => lhs; rw [← e]
+  exact laneCast_vec enc hs ht hl _
+
+@[air_sem] theorem vindex_lit {α : Type} (xs : List α) (h : xs.toArray.size = n) (k : BitVec 64) :
+    Zig.vindex (Vec.lit xs h).lanes k = Zig.vindex (⟨xs.toArray, h⟩ : Vector α n) k := rfl
+
+@[air_sem] theorem ofArr_lit {α : Type} (enc : α → Value) (xs : List α) (h : xs.toArray.size = n) :
+    Value.ofArr enc (Vec.lit xs h).lanes = Value.ofArr enc (⟨xs.toArray, h⟩ : Vector α n) := rfl
 
 section
 variable {t : Value}

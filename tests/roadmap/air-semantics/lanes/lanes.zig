@@ -49,6 +49,15 @@ pub fn madeInts(xs: [3]u16, k: u16) @Vector(3, u16) {
     return v +% @as(@Vector(3, u16), @splat(k));
 }
 
+/// Read by lane and cast back to an array.
+pub fn castBack(x: u32, y: u32) u32 {
+    var a = [2]u32{ x, y };
+    _ = &a;
+    const v: @Vector(2, u32) = a;
+    const b: [2]u32 = v;
+    return v[1] -% b[0];
+}
+
 pub fn load(p: *const F) F {
     return p.*;
 }
@@ -73,6 +82,7 @@ comptime {
     _ = &shuffledAdd;
     _ = &made;
     _ = &madeInts;
+    _ = &castBack;
     _ = &load;
     _ = &store;
     _ = &reduced;
