@@ -88,6 +88,9 @@ def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : 
 theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
     Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
 
+/-- The generated `!=` of two structures or optionals. -/
+theorem Cert.not_beq {E : Type} [BEq E] (a b : E) : (!(a == b)) = (a != b) := rfl
+
 /-- The values `vs` are of the types `ts`, one for one. -/
 def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
   vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
