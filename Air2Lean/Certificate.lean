@@ -4064,7 +4064,7 @@ def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..
 def paramTry (f : Func) : Bool :=
   let insts := allInsts f.body
   insts.any fun i => match i.op with
-    | .«try» (.inst x) _ => insts.any fun j => j.id == x && j.op matches .arg _
+    | .«try» (.inst x) _ => insts.any fun j => j.id == x && (j.op matches .arg _)
     | _ => false
 
 /-- The rule that unfolds the generated definition `gen` of `f`: a definition that is one `match` on a
