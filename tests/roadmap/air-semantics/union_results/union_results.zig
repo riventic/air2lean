@@ -190,6 +190,15 @@ pub noinline fn from(s: []const Side, i: usize) u32 {
         .none => from(s, i +% 1),
     };
 }
+/// The items as arguments: with a loop, and recursive.
+pub fn summed(s: []const Side) u32 {
+    var sum: u32 = 0;
+    for (s) |x| sum +%= value(x);
+    return sum;
+}
+pub noinline fn search(s: []const Side, i: usize) u32 {
+    return if (i >= s.len) 0 else if (value(s[i]) != 0) value(s[i]) else search(s, i +% 1);
+}
 /// Concurrent callers.
 pub fn useShared(p: *std.atomic.Value(u32)) u32 {
     return switch (shared(p)) {
@@ -276,6 +285,8 @@ comptime {
     _ = &total;
     _ = &twice;
     _ = &from;
+    _ = &summed;
+    _ = &search;
     _ = &useShared;
     _ = &useSharedMaybe;
     _ = &found;

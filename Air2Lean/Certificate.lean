@@ -3071,8 +3071,9 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
             throw s!"calls `{n}` for a tagged union, {why}"
         if isView f memFuncs then
           discard <| viewCallsOf funcs f
-          if let some (e, why) := restrictedIn cs then
-            throw s!"a function with a slice parameter that calls `{e}`, which has a parameter of {why}"
+          -- The tagged unions that it passes are defined (`definedSteps`), as at any other caller.
+          if let some g := funcs.find? fun g => cs.contains g.name && !(declaredErrs g).isEmpty then
+            throw s!"a function with a slice parameter that calls `{g.name}`, which has a parameter of a declared error set"
         else if callers.contains f.name then
           -- `Sem.run_congr` needs that every model does the same from memories up to reads (`ModelsCongr`).
           if cands.any fun (_, cs) => cs.any models.contains then
@@ -5808,9 +5809,9 @@ def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except
       (vs.views.map fun v => s!"      let a{v.idx} ← {read v s!"((args.getD {v.idx} .void).toSlice)"}") ++
       #[s!"      (fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args})", "    else StateT.lift stuck"]
     lemmas := lemmas ++ #[
-      s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders} (m : Zig.Mem) :",
+      s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders}{s.unionBinders} (m : Zig.Mem) :",
       s!"    (viewGen m₀ {str f.name} [{vs.encArgs}]).run m = (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs} := by",
-      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem"])}]", ""]
+      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ s.hypRules ++ ["air_sem"])}]", ""]
   pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++
     cellFreeCert answered "viewGen" "(m₀ : Zig.Mem) " "m₀" ++ lemmas)
 
@@ -5845,7 +5846,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
     let d := stem f
     let (thm, eq) := theoremOf f
     exact := exact.insert f.name eq
-    let args := (sig f).argNames
+    let args := (sig f).argNames ++ (sig f).hypArgs
     out := out ++ answer f eq ++ #[
       "  intro m₀ args m _",
       s!"  by_cases h : typed_{d} args = true",
