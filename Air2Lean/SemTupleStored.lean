@@ -163,6 +163,13 @@ theorem sized_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × 
   · cases hd
     simp only [altsFit, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hf
     exact .unionEnc (ht _ rfl) (h _ rfl) hf.1 hf.2
+  -- One inhabited field, whose tag is in no byte: the union has the field's size.
+  · obtain ⟨hs, hd⟩ := Option.ite_none_right_eq_some.1 hd
+    cases hd
+    have hs := beq_iff_eq.1 hs
+    refine .unionEnc (fun _ => rfl) (h _ rfl) (Nat.zero_le _) fun p hp => ?_
+    rw [List.mem_singleton.1 hp, hs, Nat.zero_add]
+    exact Nat.le_refl _
   · cases hd
 
 theorem sized_sliceEncBy {f : Func} {e64 : Zig.ByteOrder → Zig.Enc Zig.Slice} {e32 : Zig.Enc Zig.Slice32}
