@@ -25,7 +25,7 @@ CHECKED = [
     (('illegal-behavior', [f'shift-air/{v}' for v in VERSIONS], 'shiftguard',
       ['checkedFirst', 'otherCount', 'safe', 'vecUnsafe']), {
         'shift-other-count-unchecked': ('otherCount', 'Zig.shlChk i9 p2', 'pure (Zig.shl i9 p2)'),
-        'shift-other-direction': ('safe', '(Zig.shr false i9 p1)', '(Zig.shl i9 p1)')}),
+        'shift-other-direction': ('safe', '(Zig.shr false i8 p1)', '(Zig.shl i8 p1)')}),
     # A constant address cast to another pointer type and to an integer.
     (('global-init', [f'air-parts/{v}/{t}' for v in VERSIONS for t in ('s390x-linux', 'x86_64-linux')], 'parts',
       ['maybeWordSet']), {}),
