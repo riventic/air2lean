@@ -466,7 +466,7 @@ the error of a constant, that of a parameter by the hypothesis `e<i>`, and those
 blocks that are made of these.
 
 `Certificate.errStores` (`Air2Lean/CertErrStore.lean`) finds the stores where it does not, which stay outside the
-fragment with their reason: the error comes from a call or a load, was a parameter before the round of a loop, or is
+fragment with their reason: the error comes from a call (but the task of an `Io.async`, `errs_<fn>`) or a load, was a parameter before the round of a loop, or is
 in a tagged union. The interpreter does not test the result of a function (`Sem.execFunc` tests the arguments only),
 so nothing in a caller's step says which errors a callee returns.
 
@@ -920,8 +920,8 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group`, `Io.checkCancel`, `Io.async`, and `await` and `cancel` of an `Io.Future`.
   An `Io.Future` is ZigLean's `Zig.Future` of a result value (`Sem.futureVal`): the runtime record of its task, and its
   result once the task has been consumed or ran in the caller. In memory it has ZigLean's dictionary
-  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureAsync` (`Air2Lean/SemConc.lean`) states that
-  `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
+  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureTask` and `futureTask_via` (`Air2Lean/CertFuture.lean`)
+  state that `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
   load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
   `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).
@@ -1006,10 +1006,37 @@ The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: wa
 an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
 `Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
 
-Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
-integer or enum (a packed struct), a spawn in a program with `threadlocal`
-globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
-encoding of the struct, over which the equation of its target is).
+`Io.async` and the `await` and `cancel` of an `Io.Future` certify too (`Air2Lean/CertFuture.lean`), at both spawn
+policies. The interpreter runs the three rows on values and the generated code on typed results, so each row has one
+theorem: the two runs are the same tree if the two dictionaries of the result type agree on every encoding
+(`StoredAll`; `await` stores what it read from the task's record). The certificate gives the law per result type
+(`result_<fn>` for a task), and `dispatch_<fn>_future` says that the generated child is the interpreter's, with
+its last step, the store of the result in the record.
+
+Outside, with the reason in the certificate: an `Io.async` whose result has a tagged union, or an error of a
+declared set without a theorem `errs_<fn>` (below), a futex wait on a word that is no 32-bit
+integer or enum (a packed struct), and a worker outside the fragment.
+
+A task that the caller runs itself has its result stored in the future, and the interpreter's store is stuck at an error
+outside the declared set. `Sem` does not say that a call returns only errors of the set, so the certificate proves it of
+the generated function of the task: `errs_<fn>`, every result has an error of the set (`Sem.Returns`, over any
+arguments). The proof walks the generated definition: an error is a constant, or one of a call with such a theorem or of
+`Io.checkCancel` (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store.
+`errResults` (`Air2Lean/CertErrStore.lean`) says for which functions the theorem is made: none with a loop, or with
+an error from memory or from a parameter. The spawner has no loop either.
+
+A spawn may capture a value with parts: a struct at any nesting, with pointers and slices, an optional, an error
+union, an array or a tagged union. The program can pass it as a whole or make it at the spawn, so `target_<fn>` is over any
+value `w` that is the encoding of its decoding (`Encodes`), and the generated target has the decoding of `w`: one rule
+for every type and every way to make the value (`Sem.captured_cons`, `Air2Lean/CertSpawn.lean`). The generated type of
+a tagged union also has values whose payload is undefined, which no value of the semantics encodes. A target with such a
+capture has no task (`Sem.definedTask`): no spawn of the semantics makes it, and its child is stuck. So
+`dispatch_<fn>` is `⊑` for a worker with a captured tagged union, as for a task of `Io.async`; `whole_sound` is the same.
+
+In a program with `threadlocal` globals the two children make the same instances first: `tls_init` states that the
+interpreter's initial bytes (`tlsOf program`) are the generated `tlsInit`, and `dispatch_<fn>` is about the children
+inside `Sem.threadStorage`. In a program with open interfaces the generated dispatcher takes the environment, and so does each
+theorem about it: they hold for every environment.
 
 The certified spawners are `threads.race` and `threads.disjoint`, and those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
 once, a worker with a sync op, one that spawns itself, a detached thread), at each Zig version and both
@@ -2413,6 +2440,18 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   struct, a packed struct, an array, a slice, an enum, an optional, an error union and a tagged union
   (`opencalls/`), 64-bit little and big-endian and 32-bit; each mutant of a generated call or of its result fails
   the step theorem of its function, and each of the certificate's environment the theorem that states its answer.
+* `tests/roadmap/air-semantics/taken_certificates.py`: the certificates of registry models that a program calls
+  through their address alone (`Air2Lean/CertTaken.lean`: the types come from the exported signature, `fn_types`), at
+  every exported version (`takencalls/`: 64-bit and 32-bit little-endian; `callbacks/`, also on spawned
+  threads); a signature without a type is refused. Mutants of the certificate and of the generated calls fail.
+* `tests/roadmap/air-semantics/future_certificates.py`: the certificates of `Io.async` and `Io.Future` (the futures of
+  `tests/roadmap/futures` at both spawn policies and of `tests/roadmap/opaque-pointers`, 0.16.0 and 0.17.1), and the
+  errors of a declared set that a task gives (`futureerrors/`), with the refusal of those that nothing names and of the
+  results without a rule in memory (`futureresults/`). Mutants of the certificate, of the generated calls and of the
+  generated dispatcher fail.
+* `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
+  (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
+  spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2492,7 +2531,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
-6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
-   `Io.Group` and `Io.Future` values, which the interpreter has and the certificates do not.
+6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, `Io.Group`
+   values, which the interpreter has and the certificates do not, and an `Io.async` whose result has an error of a
+   declared set.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

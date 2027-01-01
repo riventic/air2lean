@@ -6166,7 +6166,7 @@ def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option Str
 def resultEnc? (r : ResultTy) : Option (Zig.Enc Value) := itemEnc? r.func r.ret
 
 /-- `Io.async` of the function `name` on `vs` up to the task that the caller runs itself: the pending future, or
-`none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`callValue_futureAsync`). -/
+`none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`futureTask_via`). -/
 def futureAsyncStep {σ : Type} (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
     Zig.CM Tgt σ (Option Value) :=
   match (T.worker name).bind resultEnc? with
@@ -6468,8 +6468,9 @@ def threadRow : Option BoundFn → ThreadFn
   | some (.thread fn) => fn
   | _ => .groupAsync
 
-/-- Every other row (`callValue_groupAsync` and `callValue_futureAsync` in `Air2Lean/SemConc.lean` are about those two). `h` names the row for
-`simp`, which finds `fn` by it: it is one side of `h`, since `simp` does not solve for it below a constructor. -/
+/-- Every other row: `callValue_groupAsync` (`Air2Lean/SemConc.lean`) and `callValue_futureTask`
+(`Air2Lean/CertFuture.lean`) are about those two. `h` names the row for `simp`, which finds `fn` by it: it is one
+side of `h`, since `simp` does not solve for it below a constructor. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
     (h : threadRow (boundFn? c.func name) = fn) (hf : callsBack fn = false) (env : Env)
     (worker : Option String) (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =

@@ -1,0 +1,85 @@
+{
+ "schema": 1,
+ "models": [
+  {
+   "symbol": "extern:ext_scale",
+   "import": "TakenModel",
+   "implementation": "TakenModel.scale",
+   "contract": "TakenModel.scaleContract",
+   "trust": "proved",
+   "proof": "TakenModel.scaleEvidence",
+   "termination": "total",
+   "errors": [],
+   "effects": "preserves",
+   "dependencies": [],
+   "pointer_width": "target",
+   "extern": {
+    "premise": "EXT-03"
+   }
+  },
+  {
+   "symbol": "extern:ext_half",
+   "import": "TakenModel",
+   "implementation": "TakenModel.half",
+   "contract": "TakenModel.halfContract",
+   "trust": "proved",
+   "proof": "TakenModel.halfEvidence",
+   "termination": "total",
+   "errors": [],
+   "effects": "preserves",
+   "dependencies": [],
+   "pointer_width": "target",
+   "extern": {
+    "premise": "EXT-03"
+   }
+  },
+  {
+   "symbol": "extern:ext_span",
+   "import": "TakenModel",
+   "implementation": "TakenModel.span",
+   "contract": "TakenModel.spanContract",
+   "trust": "proved",
+   "proof": "TakenModel.spanEvidence",
+   "termination": "total",
+   "errors": [],
+   "effects": "preserves",
+   "dependencies": [],
+   "pointer_width": "target",
+   "extern": {
+    "premise": "EXT-03"
+   }
+  },
+  {
+   "symbol": "extern:ext_note",
+   "import": "TakenModel",
+   "implementation": "TakenModel.note",
+   "contract": "TakenModel.noteContract",
+   "trust": "proved",
+   "proof": "TakenModel.noteEvidence",
+   "termination": "total",
+   "errors": ["illegal"],
+   "effects": "tracked",
+   "dependencies": [],
+   "pointer_width": "target",
+   "extern": {
+    "premise": "EXT-03"
+   }
+  },
+  {
+   "symbol": "extern:ext_tick",
+   "import": "TakenModel",
+   "implementation": "TakenModel.tick",
+   "contract": "TakenModel.tickContract",
+   "trust": "proved",
+   "proof": "TakenModel.tickEvidence",
+   "termination": "total",
+   "errors": [],
+   "effects": "preserves",
+   "dependencies": [],
+   "pointer_width": "target",
+   "extern": {
+    "premise": "EXT-03"
+   }
+  }
+ ]
+}

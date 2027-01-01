@@ -6056,10 +6056,8 @@ structure CertSpawn where
   targets : Array (String × String × Func × Array TyId) := #[]
   /-- The same for each function that a task of an `Io.Group` runs. -/
   groups : Array (String × String × Func × Array TyId) := #[]
-  /-- The `Tgt` constructors of the `Io.async` tasks. -/
-  futures : Array String := #[]
-  /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
-  outside : Option String := none
+  /-- The same for each function that an `Io.async` runs, with the result type of its future there. -/
+  futures : Array (String × String × Func × Array TyId × TyId) := #[]
 
 /-- One emitted program in the pieces that `emitWithNames` concatenates. `groups` are the
 call groups (`callGroups`) in emission order: each group's member source names, the source
@@ -6332,11 +6330,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
       groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
-      futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
-      outside :=
-        if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
-        else if !openTys.isEmpty then some "the program has an open interface"
-        else none }
+      futures := futures.map fun (nm, f, fields, r) => (nm, futureCtorName (leanOf nm), f, fields, r) }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
       if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
