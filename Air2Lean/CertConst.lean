@@ -34,7 +34,9 @@ def ptrTerm? (f : Func) : Val → Option String
   | .ptrConst _ g off => ((f.globals[g]?).bind Global.block).map fun b => s!"(⟨some {b}, {off}⟩ : Zig.Ptr)"
   | .ptrNull _ => some "Zig.Ptr.null"
   | .ptrInt _ addr => some s!"(⟨none, {addr}⟩ : Zig.Ptr)"
-  | .sliceConst _ p (.int _ n) => (ptrTerm? f p).map fun q => s!"(⟨{q}, {tagLit 64 n}⟩ : Zig.Slice)"
+  | .sliceConst _ p (.int _ n) => (ptrTerm? f p).map fun q =>
+    let bits := 8 * f.dialect.ptrBytes
+    s!"(⟨{q}, {tagLit bits n}⟩ : {sliceTyName bits})"
   | _ => none
 
 end Air2Lean.Certificate

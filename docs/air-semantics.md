@@ -453,7 +453,7 @@ instance has no certificate. The exclusions, each with the reason in the report:
   local, an operand and a result of one are in the fragment, and so is a store whose errors the step knows
   ([§Stores of declared errors](#stores-of-declared-errors));
 * a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
-  struct, a tuple, an `extern` or `packed` union, a struct without fields, a slice of a 32-bit target;
+  struct, a tuple, an `extern` or `packed` union, a struct without fields;
 * a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
   before the function has set all its fields (`Certificate.localsReason`, [§Locals](#locals)).
 
@@ -595,6 +595,14 @@ every width `w ≤ 64` that an operation on an index of `w` bits is the 64-bit o
 function does not import the module; that of a 32-bit one has the instances at 32 bits in its simp set. The laws
 read no byte, so they hold for both byte orders; pointers in memory still have no dictionary at a 32-bit big-endian
 target (`hasDicts`).
+
+A slice has a 64-bit length in the interpreter on every target, and `Zig.Slice32` in the generated code of a 32-bit one.
+The encoding of a `Zig.Slice32` is `Value.slice` of its `wideSlice`, the decoding `Value.toSlice32` drops the upper half of the length.
+They are inverse on the values of the type, whose length is a `u32` (`sliceFits`): `valOk_slice32` for a parameter,
+`Typed.slice32` (`Air2Lean/SemSlice32.lean`) in a larger type, `Stored.slice32` in memory. The array that a pure function
+gets for a slice is the one that `Zig.readSlice` reads from the wide slice (`readSliceOf_wide`), so the rules of a view
+([§Pure-function slices](#pure-function-slices)) are those of 64 bits. The names of tags and errors are compared through
+`wideSlice` too (`tagNameIn_tree32`, `errorNameIn_idxOf32`).
 
 ### Values with undefined parts
 
@@ -2519,9 +2527,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
-* `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads and bounds
-  checks at 32-bit pointers (§Pointer width), at every version; each mutant of a generated index fails the step
-  theorem of its function.
+* `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads, bounds
+  checks, names, slices, `@memset` and `@memcpy` at 32-bit pointers (§Pointer width; `narrow/`), at every version; each
+  mutant of a generated index, length, copy or slice fails the step theorem of its function.
 * `tests/roadmap/air-semantics/const_certificates.py`: the certificates of `undefined` pointers in operands, of the
   stores of constants by their bytes (§Constant operands) and of the constants carried as bytes at every exported version, with mutants of the generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
@@ -2617,7 +2625,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
    a union (`pointers.bumpOpt`, `variants.scale`, `variants.totalArea`).
-2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
+2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are

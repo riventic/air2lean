@@ -300,6 +300,20 @@
       "filter": "spawntls.",
       "versions": ["0.17.1", "0.16.0", "0.15.2"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/slices/{version}/wasm32-freestanding",
+      "source": "constants/slices.zig",
+      "filter": "slices.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/narrow/{version}/wasm32-freestanding",
+      "source": "narrow/narrow.zig",
+      "filter": "narrow.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
 }
