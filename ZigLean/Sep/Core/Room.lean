@@ -32,7 +32,7 @@ budget (`StackPos.Budgeted`, an instance argument), and the total `free_room`, `
 `leaveFrame_room`. `L.Pushes κ` collects the two cases: the logic `L` pushes blocks at `κ`, that
 is `L` is partial, or total and `κ` has a budget. A contract states each operation once, in every
 such logic (`QueueImpl`, `Iface/Queue`), and `fsym` walks a proof over it with `L` a variable
-(`FLogic.allocStack_room`; a loop by `FLogic.loop_ghost_room`).
+(`FLogic.allocStack_room`; a loop by the rules of every logic, `Core/Loop`).
 
 A closed program instantiates `κ`: `FLogic.of_room` and `CTriple.of_room` exchange `room κ k` for
 the mode's own resource `κ.tok`, and `FTriple.of_room_plain`,
@@ -325,22 +325,6 @@ theorem FLogic.allocStack_room {L : FLogic} {κ : StackPos} {k : Nat} [h : L.Pus
   rcases h.out with rfl | ⟨rfl, _⟩
   · exact FTriple.allocStack_room size align ha hpos hc
   · exact FTotalTriple.allocStack_room size align ha hpos hc
-
-/-- **A loop with an invariant and a ghost measure**, in every logic that pushes at `κ`: in
-partial correctness the measure bounds nothing. -/
-theorem FLogic.loop_ghost_room {L : FLogic} {κ : StackPos} [h : L.Pushes κ] {σ ε : Type}
-    {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn) (post : ε × σ → FAssn)
-    (step : ∀ s n, L.T (inv s n) (body.run s) (floopNext again inv post n)) (s : σ) (n : Nat) :
-    L.T (inv s n) ((Zig.loop body again).run s) post := by
-  rcases h.out with rfl | ⟨rfl, _⟩
-  · refine (FTriple.loop (fun s => FAssn.ex (inv s)) post (fun s => FTriple.ex fun n =>
-      (step s n).post fun ⟨e, s'⟩ r hr => ?_) s).pre fun _ h => ⟨n, h⟩
-    cases ha : again e
-    · simpa only [floopNext, ha, Bool.false_eq_true, ↓reduceIte] using hr
-    · simp only [floopNext, ha, ↓reduceIte] at hr ⊢
-      obtain ⟨n', hr⟩ := hr
-      exact ⟨n', (sep_lift.mp hr).2⟩
-  · exact FTotalTriple.loop_ghost inv post step s n
 
 attribute [fsym] FTriple.allocStack_room FTotalTriple.allocStack_room FLogic.allocStack_room
   FTotalTriple.free_room FTotalTriple.free_room_region FTotalTriple.enterFrame_room
