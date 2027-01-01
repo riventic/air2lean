@@ -169,7 +169,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let names ← (xs ++ vars).mapM (·.fvarId!.getUserName)
   let Qn ← atExit v? l s
   -- the number of iterations that the postcondition gives, if the function returns the count
-  let ended? ← Retry.openConn names Qn #[] #[] #[] fun facts _ ys => return facts.findSome? fun f => do
+  let ended? ← Retry.openConn names Qn #[] #[] #[] fun facts _ ys => return (facts.flatMap Offer.conjuncts).findSome? fun f => do
     let (_, a, b) ← f.eq?
     let e ← if a == iN then some b else if b == iN then some a else none
     if e == nN || mentions s e || ys.any (mentions · e) then none else some e
@@ -208,6 +208,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   let assertion (e : Expr) (more : Array String) (ind : String) (f : Expr → Expr := id)
       (rest : Array Expr → MetaM (Array Expr × Array Expr) := fun _ => pure (#[], #[])) : MetaM String :=
     Retry.openConn names e #[] #[] #[] fun facts atoms ys => do
+      let facts := facts.flatMap Offer.conjuncts
       let atoms := if credits?.isNone then atoms else atoms.filter fun a =>
         !(a.isAppOfArity `Zig.credits 1 || a.isAppOfArity `Zig.spent 1)
       let (restFacts, restAtoms) ← rest (atoms.map f)
@@ -223,6 +224,7 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     return mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) iN e
   let atCount (a : Expr) : Expr := if frame.contains a then a else (atMost a).getD (sub a)
   let uses ← Retry.openConn names Qn #[] #[] #[] fun facts atoms _ => do
+    let facts := facts.flatMap Offer.conjuncts
     if (facts ++ atoms).all fun a => atCount a == a then
       throwError "the postcondition of `{rule}` does not depend on the number of iterations `{← text n}`"
     return (facts ++ atoms).map atCount
