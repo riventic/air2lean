@@ -5417,12 +5417,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let regs := frameCells f
   let cellScalar := loopCellScalar f tys blank
   let ctxs ← loopCertData f sh regs
-  -- That decoding an array of optionals undoes its encoding (`toArr_ofArr`, `toOpt_ofOpt`) is a hypothesis of a
-  -- hypothesis of the lemma of a loop that captures one: one more than `simp`'s default depth.
-  let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
-    | some (.array _ c _) => (f.types[c]? matches some (.optional _) | some (.errorUnion ..))
-    | _ => false
-  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
+  let simpOpt := rm.simpOpt
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). Its other fields are hypotheses (`LoopLocals`).
   let frameOf := loopFrame sh regs cellScalar
