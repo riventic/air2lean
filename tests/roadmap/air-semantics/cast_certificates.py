@@ -54,7 +54,7 @@ CHECKED = [
         'repr-cast-error-of-any-set': (
             'intToErrors', '(some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain))); '
             'Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)',
-            'none); Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)'), 'step', 'complete')}),
+            'none); Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)', 'step', 'complete')}),
     (('packed-casts', [f'air/{v}/struct_fields' for v in MEMORY[:2]], 'struct_fields',
       ['errStructsToInt', 'intToNestedStructs', 'ix', 'nestedStructsToInt']), {}),
     (('packed-casts', [f'air/{v}/tuple_items' for v in MEMORY[:2]], 'tuple_items',
