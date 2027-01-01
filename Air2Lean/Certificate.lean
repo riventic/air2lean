@@ -841,7 +841,8 @@ def reprCastOk (f : Func) (s t : TyId) : Bool :=
 /-- Is a `bitcast` from the type `s` to the type `t` a coercion in memory (`Sem.coerces`) that the generated code writes
 as the operand: of one Lean type, with one encoding? -/
 def coerceOk (f : Func) (s t : TyId) : Bool :=
-  Sem.coerces f s t && Sem.Cert.coercesBy f s t && match scalar? f s, scalar? f t with
+  let decided (u : TyId) := Sem.Cert.decidedIn f.types f.layouts 4096 [] [u]
+  Sem.coerces f s t && decided s && decided t && match scalar? f s, scalar? f t with
     | some a, some b => a.lean == b.lean && a.encF == b.encF && a.decF == b.decF
     | _, _ => false
 
@@ -3967,12 +3968,18 @@ def castMake (f : Func) (t : TyId) (lean b : String) : String × String :=
     | _, _ => other
   | _ => other
 
-/-- That each coercion in memory of `f` is one (`Air2Lean/CertCoerce.lean`), which its step then takes for the operand. -/
-def coerceFacts (f : Func) (air : String) : Array String :=
-  (coercions f).flatMap fun (s, t) => #[
-    s!"theorem {air}_coerces{s}_{t} (x : TyId) (hx : x = {s}) : Sem.coerces {air} x {t} = true :=",
-    s!"  Cert.coerces_of (s := {s}) (by decide +kernel) hx",
-    s!"attribute [local air_sem ↓] {air}_coerces{s}_{t}", ""]
+/-- That each coercion in memory of `f` is one (`Air2Lean/CertCoerce.lean`), which its step then takes for the operand.
+`simp` opens `Sem.coerces` before a fact about it applies, so the facts are about what is left of it. -/
+def coerceFacts (f : Func) (air : String) : Array String := Id.run do
+  let pairs := coercions f
+  if pairs.isEmpty then return #[]
+  let tys := (pairs.flatMap fun (s, t) => #[s, t]).toList.eraseDups
+  let decided := tys.map fun t => (s!"{air}_decided{t}",
+    s!"theorem {air}_decided{t} (T L) (hT : {air}.types = T) (hL : {air}.layouts = L) : decidedValueTy T L {t} = true :=\n  Cert.decided_at (by decide +kernel) T L hT hL")
+  let same := pairs.toList.map fun (s, t) => (s!"{air}_coercesIn{s}_{t}",
+    s!"theorem {air}_coercesIn{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = true := by decide +kernel")
+  let facts := decided ++ same
+  return (facts.map (·.2)).toArray ++ #[s!"attribute [local air_sem high] {" ".intercalate (facts.map (·.1))}", ""]
 
 /-- What a `bitcast` of `f` from the type `s` to the type `t` asks before its rule: `Sem.coerces` of an array. `simp`
 opens that before a fact about it applies, so the fact is about what is left of it. -/

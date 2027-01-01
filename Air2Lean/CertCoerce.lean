@@ -124,23 +124,11 @@ theorem decided_of {types : Array Ty} {layouts : Array Layout} {t : TyId} {k : N
     (congrArg Id.run (decided_loop (List.range' 0 ((k - 0 + 1 - 1) / 1)) [] [t] ∅ same_empty (by simpa using h)))
   cases s.1 <;> rfl
 
-/-- `Sem.coerces` with `decidedIn` for its test of the two types. -/
-def coercesBy (f : Func) (s t : TyId) : Bool :=
-  (match f.types[s]? with
-    | some (.errorUnion ..) | some (.array ..) | some (.tuple _) => true
-    | some (.optional c) => !(f.types[c]? matches some (.ptr ..))
-    | some (.ptr ..) => (f.layouts[s]?).any fun l => l.hostSize != 0 && !l.isLanePtr && l.vectorIndexExported
-    | _ => false) &&
-  (s != t && decidedIn f.types f.layouts 4096 [] [s] && decidedIn f.types f.layouts 4096 [] [t] &&
-    coercesIn f.noBody (f.types.size + 1) s t)
-
-/-- A coercion, for the operand's type `x` as a step finds it. -/
-theorem coerces_of {f : Func} {s t x : TyId} (h : coercesBy f s t = true) (hx : x = s) : coerces f x t = true := by
-  subst hx
-  simp only [coercesBy, Bool.and_eq_true] at h
-  obtain ⟨h1, ⟨⟨h2, h3⟩, h4⟩, h5⟩ := h
-  simp only [coerces, Bool.and_eq_true]
-  exact ⟨h1, ⟨⟨h2, decided_of h3⟩, decided_of h4⟩, h5⟩
+/-- `decided_of` for the types `T` and layouts `L` as a step finds them: those of `f`. -/
+theorem decided_at {f : Func} {t : TyId} (h : decidedIn f.types f.layouts 4096 [] [t] = true) (T : Array Ty)
+    (L : Array Layout) (hT : f.types = T) (hL : f.layouts = L) : decidedValueTy T L t = true := by
+  subst hT hL
+  exact decided_of h
 
 end Cert
 
