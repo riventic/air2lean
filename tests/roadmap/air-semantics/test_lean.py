@@ -896,19 +896,20 @@ def certify_some(binary, air, prefix, names, tmp, namespace):
 
 
 def reject_together(mutants, gen, cert, tmp):
-    """Every function of `mutants` (name -> (function, text, mutated text)) is changed at once in the generated
-    module `gen`: its certificate `cert` fails at exactly their theorems."""
+    """Every function of `mutants` (name -> (function, text, mutated text, and the suffixes of its theorems, by default
+    `step`)) is changed at once in the generated module `gen`: its certificate `cert` fails at exactly these theorems."""
     text = gen.read_text()
-    for name, (_, old, _) in mutants.items():
+    theorems = {name: [f'{fn}_{s}' for s in suffixes or ['step']] for name, (fn, _, _, *suffixes) in mutants.items()}
+    for name, (_, old, *_) in mutants.items():
         assert text.count(old) == 1, (name, old)
-    changed = {old: new for _, old, new in mutants.values()}
+    changed = {old: new for _, old, new, *_ in mutants.values()}
     gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
     compile_module(gen, tmp)
     failed = failed_theorems(cert, run_certificate(cert, tmp))
-    assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, failed
-    for name, (fn, _, _) in mutants.items():
+    assert failed == {t for ts in theorems.values() for t in ts}, failed
+    for name, ts in theorems.items():
         log_kill(SELF, name, SELF)
-        print(f'generated mutant {name}: {fn}_step rejected')
+        print(f'generated mutant {name}: {", ".join(ts)} rejected')
 
 
 def check_union_values(binary, tmp):

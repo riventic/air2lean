@@ -211,7 +211,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let declOf (n : String) : String :=
     String.ofList ((plainName (leanDecl n)).toList.map fun c => if c.isAlphanum then c else '_')
   let concFuncs := program.concFuncs
-  let memFuncs := program.memFuncs ++ concFuncs
+  let memFuncs := Certificate.genMemFuncs program ++ concFuncs
   let theorems : Std.HashSet String := .ofList <| (body.splitOn "\ntheorem ").tail.map fun s =>
     String.ofList (s.toList.takeWhile fun c => !c.isWhitespace)
   let has (n : String) := theorems.contains n

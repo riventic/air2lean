@@ -639,9 +639,26 @@ which `Sem.undefPtrProgram` writes that read as an instruction, the cast of the 
 constant around the pointer is made of its parts there, so the rules of `aggregate_init`, `wrap_optional`,
 `wrap_errunion_payload` and `union_init` hold for a constant of any depth, and the cast needs one fact, that it is
 such a read (`Func.admitsUndefPtr`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
-trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate, nor has a call through a
-pointer with such a word in an argument: the generated code reads it in the arm of each function
-(`Certificate.indirectReason`).
+trusted for them. A call through a pointer with such a word in an argument has no certificate: the generated code reads
+it in the arm of each function (`Certificate.indirectReason`).
+
+### Arguments that no function reads
+
+A caller passes `undefined` for a parameter that the callee never reads, or only passes on to a function that does not
+read it either (`Sem.Carry.params`). The generated call has the arbitrary value `Zig.undefArg` there. In the
+certificate's AIR this parameter is bytes, and the callee's theorems are over every `p<i> : Array Zig.Byte`. Their
+generated side is the function at `Zig.undefArg`, and two more theorems make this every value of the parameter's type:
+
+* `<fn>_unread`: the generated function is the same at every value of the parameter. Its body does not mention the
+  parameter, or only as an argument of a function with the same theorem. For a recursive function that changes the
+  parameter in its recursion this is the compiler's fixed-point induction (`Air2Lean/CertUnread.lean`);
+* `<theorem>_every`: the function's final theorem for all bytes and every value `x<i>` of the parameter.
+
+Refused: a loop that captures such a parameter, a pure function that has one and takes a slice, the spawn of a
+function with one, and an `undefined` argument of a type without bytes in the semantics (`Certificate.unreadReason`,
+`Certificate.madeReason`). So is a loop or a recursion in a function that has memory only by such a parameter, a
+pointer: the generated function pays steps for it, and the step policy of the certificate's AIR, where the parameter
+is bytes, has none (`Certificate.tickReason`).
 
 ### Floats
 
