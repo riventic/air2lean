@@ -592,8 +592,8 @@ def units_of(results, units):
 
 def estimate_mib(unit):
     """The memory of a unit in the first pass of `elaborate_all`: its request (`--mem-mib` bounds the sum of the
-    running ones) and its limit."""
-    return min(MEMORY_MIB, 3000 + min(unit.size // 280, 1500))
+    running ones) and its limit. (Measured: 2400 MiB for the parts of 200 kB, 4800 for those of 3 MB.)"""
+    return min(MEMORY_MIB, 3000 + min(unit.size // 280, 1500) + min(unit.size // 1500, 1500))
 
 
 def lean_env():
