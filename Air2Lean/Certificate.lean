@@ -2144,6 +2144,9 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
   let fm := memberLookup ty (structNames.map (·.2))
   let fieldsL := list (fun (a, b) => s!"({str a}, {int b})") fields
   let fact (exh open_ : String) := if exhaustive then exh else open_
+  -- A negative tag also as `Sem.litBV` has it.
+  let ofTags := fields.toList.flatMap fun (c, k) =>
+    (s!"{(Sem.litBV w k).toNat}#{w}" :: if k < 0 then [s!"(-{(-k).toNat}#{w})"] else []).map (s!"{e}.ofBits {·} = {E}.{fm c}")
   let mut out := #[
     s!"/-- The enum `{n}`: its tag, and the value with a tag. -/",
     s!"abbrev {e} : Type := {E}",
@@ -2170,8 +2173,7 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       s!"theorem {e}.mk_eq (x : BitVec {w}) : (⟨x⟩ : {e}) = {e}.ofBits x := rfl",
       s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk {e}.mk_eq BitVec.ofInt_ofNat"]) ++
     (if fields.isEmpty then #[] else #[
-      s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
-        s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
+      s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate ofTags ++ " := " ++ conjIntro (ofTags.map fun _ => "rfl"),
       s!"attribute [local air_sem] {e}.ofTags"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.tags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
@@ -6029,19 +6031,28 @@ private structure CompleteEnv where
   cellFree : String := "(Renumber.runOn_cellFree program table)"
   steps : ResultSteps
   /-- The generated term of a constant (`constTerm`). -/
-  constant : Func → Val → Option String := fun _ _ => none
+  constant : Func → Val → Option String
 
-/-- The arguments of the calls of `callee` in `f` that pass a constant aggregate, `_` for every other argument:
-unification finds a parameter from its encoding (`p.1` in `.int s w p.1`) if the argument is a variable. -/
+/-- The arguments of the calls of `callee` in `f` that pass a constant aggregate or enum, itself or as the value of a
+block, `_` for every other argument: unification finds a parameter from its encoding (`p.1` in `.int s w p.1`) if the
+argument is a variable. -/
 private def CompleteEnv.constArgs (e : CompleteEnv) (f : Func) (callee : CompleteDecl) : List String :=
-  ((allInsts f.body).filterMap fun i => match i.op with
+  let insts := allInsts f.body
+  let terms (v : Val) : List String := match v with
+    | .agg .. | .enumTag .. => (e.constant f v).toList
+    | _ => []
+  let choices (v : Val) : List String := match v with
+    | .inst a => ((insts.toList.flatMap fun i => match i.op with
+        | .br b w => if b == a then terms w else []
+        | _ => []) ++ ["_"]).eraseDups
+    | v => if (terms v).isEmpty then ["_"] else terms v
+  (insts.toList.flatMap fun i => match i.op with
     | .call (.func n ..) args =>
-      if n != callee.source.name || !args.any (· matches .agg ..) then none else
-        some <| " ".intercalate <| callee.emitted.params.toList.map fun (name, _) =>
-          match (name.drop 1).toNat?.bind (args[·]?) with
-          | some v@(.agg ..) => (e.constant f v).getD "_"
-          | _ => "_"
-    | _ => none).toList.eraseDups
+      if n != callee.source.name then [] else
+        (callee.emitted.params.toList.map fun (name, _) =>
+          ((name.drop 1).toNat?.bind (args[·]?)).elim ["_"] choices).foldr (init := [""]) fun cs rest =>
+            cs.flatMap fun c => rest.map fun r => if r.isEmpty then c else s!"{c} {r}"
+    | _ => []).eraseDups.filter (·.any fun ch => ch != '_' && ch != ' ')
 
 /-- A declaration without a clique. -/
 private def ordinaryMember (ns : String) (emitted : EmittedDecl) : CompiledMember :=
@@ -6866,7 +6877,7 @@ def viewsCert (structs : StructCtx) (views table : Array Func) (models : Array C
       out := out.push ""
     if recursive && eq then
       let c ← clique group shapes ns { oracle := "o", viewed := true, structNames := structs.structNames } declGroups compiled
-      out := out ++ (← viewCliqueCert structs { ns, gen, air, stem, lemmasOf, steps, openRun := fun _ => #[] } c typed calls
+      out := out ++ (← viewCliqueCert structs { ns, gen, air, stem, lemmasOf, steps, openRun := fun _ => #[], constant := constTerm structs } c typed calls
         (outer.toArray.map fun n => (n, ((funcs.find? (·.name == n)).map stem).getD n ++ "_answer")))
     for f in group do
       let d := stem f
@@ -7263,7 +7274,7 @@ def callersCert (structs : StructCtx) (callers views table : Array Func) (models
       let c ← clique group shapes ns { oracle := "o", mem := true } declGroups compiled
       let run (f : Func) := s!"(execFunc program o {air f} _).run _"
       let proofs : CompleteEnv := {
-        ns, gen, air, stem, lemmasOf, steps
+        ns, gen, air, stem, lemmasOf, steps, constant := constTerm structs
         openRun := fun decl => #[
           s!"    refine Lean.Order.PartialOrder.rel_trans (y := {run decl.source}) ?_ (h₁ {str decl.source.name} (by decide) _ lookup_{stem decl.source} _ m)"]
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
@@ -7862,7 +7873,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if valued.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
-      (if valued.any (fun f => (vecTys f ++ factTys f).any (hasKind f (· matches .vector ..))) then "\nimport Air2Lean.SemVec" else "") ++
+      (if valued.any (fun f => (vecTys f ++ factTys f ++ structTys f).any (hasKind f (· matches .vector ..))) then "\nimport Air2Lean.SemVec" else "") ++
       (if valued.any hasHandles then "\nimport Air2Lean.SemHandle" else "") ++
       (if frag.any fun f => !(errEqTys f).isEmpty then "\nimport Air2Lean.SemCompare" else "") ++
       (if valued.any hasVecLanes then "\nimport Air2Lean.SemVecLane" else ""),
