@@ -697,6 +697,11 @@ def namedDict? (structNames : Array (String × String)) (f : Func) (t : TyId) : 
   emitStorageEnc structNames f.types f.errorSetBits t f.layouts (ptrBits := f.dialect.ptrBytes * 8)
     (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)
 
+/-- `namedDict?` in a cast of a value's bytes (`Sem.reprCast`). -/
+def reprDict? (structNames : Array (String × String)) (f : Func) (t : TyId) : Option String :=
+  emitStorageEnc structNames f.types f.errorSetBits t f.layouts (ptrBits := f.dialect.ptrBytes * 8)
+    (intExt := f.dialect.intExtOrder?) (reprOpt := true) (order := f.dialect.orderTerm)
+
 /-- Why the tuple type `t` in memory has no rule (`Stored.tuple`): it has a field, each field's bytes have a known size,
 and the fields fit in its size and do not overlap. `none`: it has one. -/
 def tupleLayoutReason (f : Func) (t : TyId) (fields : Array TyId) : Option String :=
@@ -990,14 +995,25 @@ them is a packed struct, or from Zig 0.17 on an array or a vector. -/
 def packedCast (f : Func) (s t : TyId) : Bool :=
   s != t && castTy f s && castTy f t && !Sem.reprApplies f s t && !Sem.coerces f s t && (Sem.packedCast? f s t).isSome
 
+/-- Has the type `t`, at the nesting `n` of `Sem.reprEncOf`, a rule for its dictionary in a cast of its bytes
+(`reprStoredTerm`)? That is the one in memory but for an optional and an error. -/
+partial def reprTy (f : Func) (n : Nat) (t : TyId) : Bool :=
+  if Sem.Cert.reprSame f.noBody n t then storable f t else match f.types[t]? with
+  | some (.errorSet _) => true
+  | some (.optional c) => f.types[c]? matches some (.errorSet _) || reprTy f (n - 1) c
+  | some (.array _ c _) | some (.errorUnion _ c) => reprTy f (n - 1) c
+  | some (.struct _ "auto" fields) => !fields.isEmpty && fields.all fun (_, c) => reprTy f (n - 1) c
+  | some (.tuple fields) => !fields.isEmpty && Sem.Cert.reprSized f.noBody n t && fields.all (reprTy f (n - 1))
+  | _ => false
+
 /-- Is a `@bitCast` from the type `s` to the type `t` a cast of the bytes in memory (`Sem.reprCast`, up to Zig 0.16)
-that has a rule (`reprCastFacts`)? The dictionaries of an optional and of an error are others in such a cast. -/
+that has a rule (`reprCastFacts`)? -/
 def reprCastOk (f : Func) (s t : TyId) : Bool :=
-  let ok (u : TyId) : Bool := storable f u && (scalar? f u).isSome && !hasUnion f u &&
-    !hasKind f (· matches .optional _ | .errorSet _ | .errorUnion .. | .ptr ..) u
-  Sem.hasDicts f && Sem.reprApplies f s t && !Sem.coerces f s t && ok s && ok t &&
+  let ok (u : TyId) : Bool := (Sem.reprEnc? f u).isSome && reprTy f (f.types.size + 1) u && (scalar? f u).isSome &&
+    !hasUnion f u
+  Sem.reprApplies f s t && !Sem.coerces f s t && ok s && ok t &&
     -- Of one Lean type the generated cast has one dictionary for both sides.
-    ((scalar? f s).map (·.lean) != (scalar? f t).map (·.lean) || namedDict? #[] f s == namedDict? #[] f t)
+    ((scalar? f s).map (·.lean) != (scalar? f t).map (·.lean) || reprDict? #[] f s == reprDict? #[] f t)
 
 /-- Is a `bitcast` from the type `s` to the type `t` a coercion in memory (`Sem.coerces`) that the generated code writes
 as the operand: of one Lean type, with one encoding? -/
@@ -2384,6 +2400,39 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
       s!"{alts (fields.toList.map (·.2))} {x}.enc_ofSum {x}.of_count {each} {each} (fun g _ => by cases g <;> rfl))"
   | _ => "?"
 
+/-- The proof term of `Cert.ReprStored air.noBody n t _ _` (`Air2Lean/CertReprCast.lean`), for a type of `reprTy`. -/
+partial def reprStoredTerm (c : StructCtx) (f : Func) (air : String) (n : Nat) (t : TyId) : String :=
+  let at_ := s!"(f := {air}.noBody) (n := {n - 1}) (t := {t})"
+  let sub := reprStoredTerm c f air (n - 1)
+  -- The errors of a set in a cast: their codes in the numbering of the compilation.
+  let codes (s : TyId) : String :=
+    let known := if f.types[s]? matches some (.errorSet none) then "errCodes?_any rfl (by decide)"
+      else "errCodes?_declared rfl (by decide) (by decide)"
+    s!"(Cert.reprErr?_codes rfl (by decide) ({known}))"
+  if Sem.Cert.reprSame f.noBody n t then
+    let d := typeDepth f t
+    s!"(Cert.ReprStored.same ((fun n : Nat => {storedTerm c f air d t}) {n - d}) (by decide +kernel))"
+  else match f.types[t]? with
+  | some (.errorSet _) => s!"(Cert.ReprStored.err {at_} rfl {codes t} rfl)"
+  | some (.optional p) =>
+    if f.types[p]? matches some (.errorSet _) then s!"(Cert.ReprStored.optErr {at_} rfl rfl rfl {codes p} rfl)"
+    else s!"(Cert.ReprStored.opt {at_} rfl rfl {sub p})"
+  | some (.errorUnion e p) => s!"(Cert.ReprStored.errUnion {at_} rfl {codes e} rfl (by decide) {sub p})"
+  | some (.array _ p _) => s!"(Cert.ReprStored.array {at_} rfl rfl {sub p})"
+  | some ty@(.struct name _ fields) =>
+    let (to, of) := c.maps f name ty fields
+    let rec go : List TyId → String
+      | [] => "?"
+      | [p] => s!"(FieldsBy.last {sub p})"
+      | p :: ps => s!"(FieldsBy.cons {sub p} {go ps})"
+    s!"(Cert.ReprStored.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
+      s!"(l := {printLayout ((f.layouts[t]?).getD {})}) rfl rfl rfl rfl rfl rfl (fun _ => rfl) {go (fields.toList.map (·.2))})"
+  | some (.tuple fields) =>
+    let sized := "(by decide +kernel)"
+    s!"(Cert.ReprStored.tuple {at_} (fields := {arr toString fields}) (l := {printLayout ((f.layouts[t]?).getD {})}) " ++
+      s!"rfl rfl rfl rfl rfl {tupleProof s!"Cert.reprTuple_last {sized}" s!"Cert.reprTuple_cons {sized}" (fields.toList.map sub)} rfl)"
+  | _ => "?"
+
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
 certificate unfolds both; a structure rebuilt from its own fields is itself by `rfl`. -/
 def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := do
@@ -2852,10 +2901,11 @@ def paramReason (f : Func) : Option String := f.params.findSome? fun p =>
     some "a parameter of a tagged union in an optional or error union"
   else none
 
-/-- `errStores` of `f`, but of a constant that is stored as bytes and of a store to a register local. -/
+/-- `errStores` of `f`, but of a constant that is stored as bytes and of a store to a register local, and with the casts
+of a value's bytes (`reprCastFacts`). -/
 def declaredErrStores (f : Func) (src : ErrSource) : Array (InstId × Except String (Array ErrFact)) :=
   let mem := inMemory f
-  errStores f (valueLocals f) (fun p v => !constStored f v && mem p) src
+  errStores f (valueLocals f) (fun p v => !constStored f v && mem p) (reprCastOk f) src
 
 /-- The local reason a function is outside the fragment, or its non-panic callees. -/
 def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Array String) := do
@@ -2899,7 +2949,8 @@ def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Ar
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
     if let some (_, .error why) := errs.find? (·.1 == i.id) then
-      throw s!"inst {i.id}: a store of a type outside the fragment: an error of a declared set {why}"
+      let what := if i.op matches .bitcast .. then "a cast" else "a store"
+      throw s!"inst {i.id}: {what} of a type outside the fragment: an error of a declared set {why}"
   boundsReason f
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
@@ -4852,17 +4903,19 @@ def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
   let mut names : List String := []
   for (s, t) in reprCasts f do
     let (some a, some b) := (scalar? f s, scalar? f t) | continue
-    let stored (u : TyId) := s!"((fun n : Nat => {storedTerm c f air (typeDepth f u) u}) {argFuel f u})"
-    let named (u : TyId) (e : String) := withStorageEnc c.structNames f.types f.errorSetBits u e f.layouts
-      (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (reprOpt := true) (order := f.dialect.orderTerm)
+    let stored (u : TyId) := reprStoredTerm c f air (f.types.size + 1) u
+    let named (u : TyId) (e : String) := match reprDict? c.structNames f u with
+      | some enc => s!"(letI : Zig.Enc ({if u == s then a.lean else b.lean}) := {enc.replace " errorTable " s!" {c.ns}.errorTable "}; {e})"
+      | none => e
     let cast := named s (named t s!"Zig.reprCast ({b.lean}) ({a.decF} w : {a.lean})")
-    let same (u : TyId) := s!"(Cert.reprEncOf_same _ {u} (by decide +kernel))"
+    -- An operand with an error of a declared set passes the test of its type.
+    let (hyp, known) := if hasDeclaredErr f s then (s!" (hk : {errTest f s} ({a.decF} w) = true)", "hk") else ("", "rfl")
     names := names ++ [s!"{air}_noLaneCast{s}_{t}", s!"{air}_reprCast{s}_{t}"]
     out := out ++ noCoercion f air s t ++ #[
       s!"theorem {air}_noLaneCast{s}_{t} : Sem.laneCastTys {air} {s} {t} = false := rfl",
-      s!"theorem {air}_reprCast{s}_{t} (w : Value) (hw : Encodes {a.encF} {a.decF} w) :",
+      s!"theorem {air}_reprCast{s}_{t} (w : Value) (hw : Encodes {a.encF} {a.decF} w){hyp} :",
       s!"    Sem.reprCast {air} {s} {t} w = {b.encF} <$> {cast} :=",
-      s!"  Cert.reprCast_via rfl {stored s} {stored t} {same s} {same t} ((fun n : Nat => {typedTerm c f air (typeDepth f s) s}) {argFuel f s}) hw"]
+      s!"  Cert.reprCast_via rfl {stored s} {stored t} ((fun n : Nat => {typedOnTerm c f air (typeDepth f s) s}) {argFuel f s}) hw {known}"]
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}", ""]
 
