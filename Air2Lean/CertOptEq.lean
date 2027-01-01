@@ -12,12 +12,12 @@ namespace Air2Lean.Sem
 
 /-- The arms of `evalMem`'s and `evalPure`'s comparison at an optional: it is no pointer, `bool` or float. -/
 theorem cmpPtr_ofOpt {α motive : Type} (g : α → Value) (o : Option α) (ptr : Zig.Ptr → motive) (other : Value → motive) :
-    evalMem.match_19 (motive := fun _ => motive) (Value.ofOpt g o) ptr other = other (Value.ofOpt g o) := by
+    ptrOf?.match_1 (motive := fun _ => motive) (Value.ofOpt g o) ptr other = other (Value.ofOpt g o) := by
   cases o <;> rfl
 
 theorem cmpPure_ofOpt {α motive : Type} (g : α → Value) (o : Option α) (bool : Bool → motive)
-    (float : (fmt : Zig.FloatFmt) → Zig.Float fmt → motive) (other : Value → motive) :
-    evalPure.match_6 (motive := fun _ => motive) (Value.ofOpt g o) bool float other = other (Value.ofOpt g o) := by
+    (float : (v : Value) → (fmt : Zig.FloatFmt) → (x : Zig.Float fmt) → v = .float fmt x → motive) (other : Value → motive) :
+    evalPure.match_13 (motive := fun _ => motive) (Value.ofOpt g o) bool float other = other (Value.ofOpt g o) := by
   cases o <;> rfl
 
 attribute [air_sem] cmpPtr_ofOpt cmpPure_ofOpt
