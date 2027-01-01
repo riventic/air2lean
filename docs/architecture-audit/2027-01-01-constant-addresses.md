@@ -1,7 +1,7 @@
 # Soundness finding: the model decides whether two constants have one address
 
-Class: SOUNDNESS (the generated `mem0`, the AIR interpreter's `Sem.withGlobals`, premise SEM-07). Status: open, it needs a
-maintainer decision. Found while the two sides' keys of unnamed constants were to be made one rule (V02).
+Class: SOUNDNESS (the generated `mem0`, the AIR interpreter's `Sem.withGlobals`, premise SEM-07). Status: open;
+option 3 approved by the maintainer on 2027-01-01, not implemented yet. Found while the two sides' keys of unnamed constants were to be made one rule (V02).
 
 ## Finding
 
