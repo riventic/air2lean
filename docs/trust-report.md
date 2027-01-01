@@ -23,7 +23,7 @@ premise, checker or test, or a check whose test CI does not run.
 | Canonicalization (reference validation, copy forwarding, renumbering) | `unverified-assumption` | TRU-02 | — |
 | Debug definition-ID mapping of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py` |
 | Instruction-ID renumbering of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/test_cli.py`<br>`scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py`<br>`Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/CanonBinding.lean` |
-| Values with undefined parts carried as bytes (input of an AIR certificate) | `unverified-assumption` | TRU-02 | — |
+| Values with undefined parts carried as bytes, and words of undefined pointers (input of an AIR certificate) | `unverified-assumption` | TRU-02 | — |
 | Regions of flagged float operations | `unverified-assumption` | TRU-02, SEM-06, MTH-09 | — |
 | Per-version tag normalization | `unverified-assumption` | TRU-02 | — |
 | Whole-program checker | `unverified-assumption` | TRU-02, PRF-01, PRF-02 | — |
@@ -115,11 +115,11 @@ The Raw pipeline's connection to normalized snapshots, reference validation, cop
 - Premises: [TRU-02](premises.md#tru-02)
 - Further evidence (not a check of this stage): `scripts/check.sh`, `scripts/mutate.sh`, `scripts/gen-integrity.py`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonChain.lean`, `tests/roadmap/air-semantics/CanonBinding.lean`, `tests/roadmap/air-semantics/RawReasons.lean`, `tests/roadmap/air-semantics/RoundTrip.lean`
 
-### Values with undefined parts carried as bytes (input of an AIR certificate)
+### Values with undefined parts carried as bytes, and words of undefined pointers (input of an AIR certificate)
 
-For a function with a value that the translator carries as bytes, an AIR certificate is over the AIR that Sem.carryProgram writes from the translator's decision (Func.raw), not over the canonical AIR. That the pass preserves the meaning of the canonical AIR is unproved. The certificate's report lists each such function; the AIR of every other function is unchanged. Evidence is the interpreter checks of the pass, its mutation tests and the bounded native conformance runs.
+For a function with a value that the translator carries as bytes, an AIR certificate is over the AIR that Sem.carryProgram writes from the translator's decision (Func.raw), not over the canonical AIR. That the pass preserves the meaning of the canonical AIR is unproved. The certificate's report lists each such function; the AIR of every other function is unchanged. In the same way the certificate of a function with an undefined pointer in an operand is over the AIR in which Sem.undefPtrProgram reads that pointer's word by an instruction, and the report lists it. Evidence is the interpreter checks of the pass, its mutation tests and the bounded native conformance runs.
 
-- Components: `Air2Lean/SemCarry.lean`
+- Components: `Air2Lean/SemCarry.lean`, `Air2Lean/SemUndefPtr.lean`
 - Premises: [TRU-02](premises.md#tru-02)
 - Further evidence (not a check of this stage): `tests/roadmap/air-semantics/SemArms.lean`, `tests/roadmap/air-semantics/carry_mutations.py`, `tests/roadmap/air-semantics/conformance.py`, `docs/air-semantics.md`
 

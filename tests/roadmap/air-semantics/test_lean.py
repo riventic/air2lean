@@ -27,9 +27,8 @@ their panic handler calls back into the program with an argument, which no compi
 (i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
     version, and the fresh certificates at a little-endian and a big-endian target check.
 (j) tests/roadmap/spawn-arms: the functions that spawn threads (two workers at once, one that spawns
-    itself, one with several captured values, a detached thread) certify at every Zig version, one
-    with a captured struct is rejected with its reason, and the fresh certificates of both spawn
-    policies check. `SPAWN_MUTANTS`: a certificate does not check
+    itself, one with several captured values, one with a captured struct, a detached thread) certify
+    at every Zig version, and the fresh certificates of both spawn policies check. `SPAWN_MUTANTS`: a certificate does not check
     against generated code that spawns another function, passes another argument or has another
     dispatcher, nor does one whose targets never answer or are over the other policy.
     WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
@@ -222,13 +221,13 @@ NULL_GEN_MUTATIONS = {
 # Values carried as bytes: the certified functions of tests/roadmap/undef-values, some reasons of the others, and the
 # functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
 CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
-    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
-    'badRefs badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch '
-    'okFilled okNested okNestedOf okParam okPointerArg okRefs okStruct okStructOf okThrough okTupleOf pass refs state stateOf '
-    'through tupleOf').split())]
+    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badOptional badParam badPointerArg '
+    'badRefs badResult badScalar badStruct badStructOf badThrough badTupleOf badWhole branch bufOf complete lenOf nested nestedOf '
+    'okArray okArrayOf okBranch okFilled okNested okNestedOf okOptional okParam okPointerArg okRefs okResult okStruct okStructOf '
+    'okThrough okTried okTupleOf optional pass refs result scalar state stateOf through tried tupleOf whole').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
-                    'whole': '`aggregateInit` of a value carried as bytes'}
+                    'optionalOf': '`wrapOptional` of a value carried as bytes, of operands known only at run time'}
 CARRIED_CHECKED = 'array badArray bufOf lenOf nested okNested okStruct okThrough state through'.split()
 # Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
 CARRIED_MUTATIONS = {
@@ -533,7 +532,8 @@ def check_carried(binary, tmp):
     for fn in CARRIED_CHECKED:
         shutil.copy(air / f'values.{fn}.json', few)
     gen, cert, certified = certify(binary, few, tmp, 'CarriedMutants', 'values.')
-    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, 'errLen', 'optBuf'])], certified
+    parts = ['errLen', 'errLenOf', 'optBuf', 'optBufOf']
+    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, *parts])], certified
     check_module(gen, cert, tmp)
     print(f'carried values: {len(certified)} certified functions check')
     together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in CARRIED_MUTATIONS.items()]
@@ -896,19 +896,20 @@ def certify_some(binary, air, prefix, names, tmp, namespace):
 
 
 def reject_together(mutants, gen, cert, tmp):
-    """Every function of `mutants` (name -> (function, text, mutated text)) is changed at once in the generated
-    module `gen`: its certificate `cert` fails at exactly their theorems."""
+    """Every function of `mutants` (name -> (function, text, mutated text, and the suffixes of its theorems, by default
+    `step`)) is changed at once in the generated module `gen`: its certificate `cert` fails at exactly these theorems."""
     text = gen.read_text()
-    for name, (_, old, _) in mutants.items():
+    theorems = {name: [f'{fn}_{s}' for s in suffixes or ['step']] for name, (fn, _, _, *suffixes) in mutants.items()}
+    for name, (_, old, *_) in mutants.items():
         assert text.count(old) == 1, (name, old)
-    changed = {old: new for _, old, new in mutants.values()}
+    changed = {old: new for _, old, new, *_ in mutants.values()}
     gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
     compile_module(gen, tmp)
     failed = failed_theorems(cert, run_certificate(cert, tmp))
-    assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, failed
-    for name, (fn, _, _) in mutants.items():
+    assert failed == {t for ts in theorems.values() for t in ts}, failed
+    for name, ts in theorems.items():
         log_kill(SELF, name, SELF)
-        print(f'generated mutant {name}: {fn}_step rejected')
+        print(f'generated mutant {name}: {", ".join(ts)} rejected')
 
 
 def check_union_values(binary, tmp):
@@ -1363,8 +1364,7 @@ def check_spawns(binary, tmp):
         for policy in ('available', 'fallible'):
             namespace = 'Spawn' + policy.capitalize() + air.name.replace('.', '')
             gen, cert, certified = certify(binary, air, tmp, namespace, 'spawn_arms.', '--spawn-policy', policy)
-            assert set(certified) == names - {'spawn_arms.giveIn'}, (air, certified)
-            assert 'spawns `spawn_arms.give` with a captured struct' in cert.read_text(), cert
+            assert set(certified) == names, (air, certified)
             assert f'Spawn policy: `.{policy}`' in cert.read_text(), cert
             if air.name == '0.17.1':
                 compile_module(gen, tmp)
@@ -1391,9 +1391,8 @@ def check_spawns(binary, tmp):
     print('whole programs: the runs of spawn_arms.both and relay under the semantics are the generated ones')
 
 
-# Not certified: a task with a captured struct, and a wait on a packed struct (`Certificate.concReason`).
-SYNC_EXCLUDED = {'giveTask': 'spawns `sync_arms.give` with a captured struct',
-                 'waitPair': 'on a word that is no 32-bit integer or enum'}
+# Not certified: a wait on a packed struct (`Certificate.concReason`).
+SYNC_EXCLUDED = {'waitPair': 'on a word that is no 32-bit integer or enum'}
 # Mutants of the generated module of `tests/roadmap/sync-arms` (`reject_definitions`): a wait for another
 # value, a wait that a cancelation ends, another number of wakes, the other end of a group, a task of another
 # worker, of another group, that the caller runs with another function, and one that does not leave its group.

@@ -823,12 +823,19 @@ theorem decodes_unionEncOf {R : Zig.Ptr → Prop} {te : Option (Zig.Enc Value)} 
     {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
     (he : unionEncOf te offs l parts = some e)
     (hte : ∀ t', te = some t' → ∀ bs v, BytesIn R bs → (t'.decode bs).run = some (.ok v) → P v)
-    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, P part.1 ∧
+      ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold unionEncOf at he
   split at he
   · cases he
-    exact h.decodes_unionEnc _ _ _ _ _ _ (hte _ rfl) (hparts _ rfl)
+    exact h.decodes_unionEnc _ _ _ _ _ _ (hte _ rfl) fun part hp => (hparts _ rfl part hp).2
+  · split at he
+    · cases he
+      refine h.decodes_unionEnc _ _ _ _ _ _ (fun _ _ _ hv => ?_) fun part hp => (hparts _ rfl part hp).2
+      cases hv
+      exact (hparts _ rfl _ (List.mem_singleton.2 rfl)).1
+    · cases he
   · cases he
 
 /-! ### Packed structs -/
@@ -1324,9 +1331,9 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
       · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
           obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
           dsimp only at hft
-          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨tv, htv, he'⟩ := Option.bind_eq_some_iff.1 hft
           obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
-          exact ih _ _ he''
+          exact ⟨h.unionTagVal htv, ih _ _ he''⟩
       · cases he
     -- An `extern` or `packed` union: its bytes (`untaggedEnc?`).
     · split at he
@@ -1448,9 +1455,9 @@ theorem decodes_reprEncOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
       · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
           obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
           dsimp only at hft
-          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨tv, htv, he'⟩ := Option.bind_eq_some_iff.1 hft
           obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
-          exact ih _ _ he''
+          exact ⟨h.unionTagVal htv, ih _ _ he''⟩
       · cases he
     · split at he
       · exact h.decodes_encOf h0 hp hs hb _ _ _ _ he
@@ -1642,9 +1649,9 @@ theorem decodes_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t
   · split at he
     · exact h.decodes_unionEncOf he (fun _ hte => h.decodes_itemEnc hte) fun ps hps part hp => by
         obtain ⟨_, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
-        obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+        obtain ⟨tv, htv, he'⟩ := Option.bind_eq_some_iff.1 hft
         obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
-        exact hpart he''
+        exact ⟨h.unionTagVal htv, hpart he''⟩
     · cases he
   · cases he
 
