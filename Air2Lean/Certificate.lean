@@ -6773,7 +6773,7 @@ def answerDefs (c : StructCtx) (answered : Array Func) (gen air stem : Func → 
     let vs ← viewSig c f false
     let read (v : ViewParam) (slice : String) := s!"readAt m₀ ({v.readSlice slice})"
     let viewOf (i : Nat) := vs.views.find? (·.idx == i)
-    typed := typed ++ typedCert structs f (air f) d vs
+    typed := typed ++ typedCert c f (air f) d vs
     ready := ready.push <| s!"  | {str f.name}, {if vs.views.isEmpty then "_ => True" else "args =>"}" ++
       " ∧".intercalate (vs.views.toList.map fun v =>
         s!"\n    (∀ s, args[{v.idx}]? = some (Value.slice s) → ∃ a, {read v "s"} = pure a)")
