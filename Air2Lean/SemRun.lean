@@ -284,10 +284,10 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     simp only [execInst, execTo, lead, run_liftMem_bind]
     refine (after_afterMem ..).trans (congrArg (afterMem _) (funext fun x => ?_))
     cases x <;> first | exact congrArg (after · k) (run_execBody ..) | exact congrArg (after · k) (run_liftR ..)
-  case br t v => simp only [execInst, execTo, lead, after_liftR]
-  case ret v => simp only [execInst, execTo, lead, after_liftR]
+  case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
+  case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
-  all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..)
+  all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead] <;> exact after_run_bind ..)
 
 omit [LawfulMonad M] in
 theorem bodyTo_nil (c : Ctx M) (env : Env) (fr : Frame) (k : Exit → Frame → M β) :
