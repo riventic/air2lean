@@ -82,7 +82,7 @@ theorem after_bind (x : M γ) (f : γ → M (α × σ)) (k : α → σ → M β)
 theorem after_run_bind (x : StateT σ M γ) (f : γ → StateT σ M α) (s : σ) (k : α → σ → M β) :
     after (lead ((x >>= f).run s)) k = after (lead (x.run s)) fun a s => after (lead ((f a).run s)) k := by
   simp only [after, lead, StateT.run_bind, bind_assoc]
-theorem after_after (x : M (γ × σ)) (f : γ → σ → M (α × σ)) (k : α → σ → M β) :
+theorem after_after {τ : Type} (x : M (γ × σ)) (f : γ → σ → M (α × τ)) (k : α → τ → M β) :
     after (lead (after x f)) k = after x fun a s => after (lead (f a s)) k := by simp only [after, lead, bind_assoc]
 theorem after_afterMem [BodyMonad M Tgt] (x : MemM γ) (f : γ → M (α × σ)) (k : α → σ → M β) :
     after (lead (afterMem x f)) k = afterMem x fun a => after (lead (f a)) k := by simp only [after, afterMem, lead, bind_assoc]
@@ -216,8 +216,10 @@ theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Fram
 theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftR x >>= k).run fr = afterRes (lead x) fun a => (k a).run fr := liftMem_bind_run _ k fr
 
+omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
     (execBody c l env).run fr = bodyTo (lead l) c env fr fun e fr => pure (e, fr) := (bind_pure _).symm
+omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem after_bodyTo {α σ : Type} (l : List Inst) (c : Ctx M) (env : Env) (fr : Frame) (f : Exit → Frame → M (α × σ))
     (k : α → σ → M β) : after (lead (bodyTo l c env fr f)) k = bodyTo l c env fr fun e fr => after (lead (f e fr)) k :=
   after_after ((execBody c l env).run fr) f k
@@ -282,17 +284,19 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     simp only [execInst, execTo, lead, run_liftMem_bind]
     refine (after_afterMem ..).trans (congrArg (afterMem _) (funext fun x => ?_))
     cases x <;> first | exact congrArg (after · k) (run_execBody ..) | exact congrArg (after · k) (run_liftR ..)
-  case br t v => simp only [execInst, execTo, lead, after_liftR]; rw [funext fun v => after_run_pure ..]
-  case ret v => simp only [execInst, execTo, lead, after_liftR]; rw [funext fun v => after_run_pure ..]
+  case br t v => simp only [execInst, execTo, lead, after_liftR]
+  case ret v => simp only [execInst, execTo, lead, after_liftR]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
   all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..)
 
+omit [LawfulMonad M] in
 theorem bodyTo_nil (c : Ctx M) (env : Env) (fr : Frame) (k : Exit → Frame → M β) :
     bodyTo [] c env fr k = afterRes (lead stuck) fun e => k e fr := by
   rw [bodyTo, execBody, after_stuck]; rfl
 theorem bodyTo_cons (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) :
     bodyTo (i :: rest) c env fr k = execTo c i rest env fr k := by
   rw [bodyTo, execBody, after_execInst]
+omit [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem switchTo_nil (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) :
     switchTo [] c x el env fr k = bodyTo (lead el.toList) c env fr k := by rw [switchTo, execSwitch]; rfl
 theorem switchTo_cons (c : Ctx M) (x : Value) (sc : SwitchCase) (more : List SwitchCase) (el : Array Inst) (env : Env)
