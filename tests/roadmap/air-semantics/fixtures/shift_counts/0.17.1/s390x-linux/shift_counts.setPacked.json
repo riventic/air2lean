@@ -56,7 +56,7 @@
  "src": {
   "file": "shift_counts.zig",
   "module": "shift_counts",
-  "decl_line": 61
+  "decl_line": 70
  },
  "params": [
   0,
