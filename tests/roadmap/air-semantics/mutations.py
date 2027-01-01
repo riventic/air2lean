@@ -1099,7 +1099,7 @@ SEM = {
     'union-sole-enc-size-unchecked': one('if e.size == size then', 'if size == size then', 'union.sole.size'),
     'union-sole-any-tag': one('    | some (.ok v) => v == g', '    | some (.ok _) => true', 'union.sole.set.tag.never'),
     # A spin hint: a scheduling point, of the target's own instruction.
-    'asm-spin-no-stop': one('liftC (do Zig.yieldC; pure .void)', 'liftC (pure .void)', 'asm.spin.stop asm.spin'),
+    'asm-spin-no-stop': one('liftC (do Zig.yieldC; pure .void)', 'liftC (pure .void)', 'asm.spin.stop'),
     'asm-spin-any-instruction': one('(i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .spinHint)', 'true',
                                     'asm.spin.arch'),
     'parent-union-any-check': one('  | some t => if parentUnchecked t then (layoutOf f c).map some else none\n  | none => none',
@@ -1416,7 +1416,7 @@ SEM = {
                                       'cast.optfn.mips64.misaligned cast.optfn.s390x.misaligned'),
     'cast-optfn-align-unknown': one('(optPayloadTy? f t).bind (castAlignOf f)',
                                     '(optPayloadTy? f t).bind fun c => some ((castAlignOf f c).getD 1)',
-                                    'cast.optfn.unknown cast.optfn.unknown.int'),
+                                    'cast.optfn.unknown.int'),
     'cast-optfn-unwrap-unchecked': one('(castAlignOf f t).map (NullCast.unwrap, ·)',
                                        '(castAlignOf f t).map fun _ => (NullCast.unwrap, (ptrAlignOf f t).getD 1)',
                                        'cast.optfn.unwrap.misaligned cast.optfn.mips64.unwrap cast.optfn.s390x.unwrap'),
