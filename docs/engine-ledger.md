@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 384 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 387 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -121,6 +121,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 | [certificate-literal-lane-cast](#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | V02, coordinator (2026-12-31) | - | None: nothing works around it. |
 | [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
+| [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
+| [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
+| [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
 | [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
@@ -4474,6 +4477,39 @@ Progress: Not started. The semantics encodes such a value part by part; the gene
 Request: Size and disjointness laws for each kind of dictionary, and the size theorem of each function, so that the two encodings are equal. Fixture: `optionalOf`, `resultOf` and `triedOf` of tests/roadmap/undef-values (4 versions each).
 
 Deletion plan: No workaround: the functions are refused (`Certificate.madeReason`).
+
+<a id="row-cert-shift-before-check"></a>
+### #cert-shift-before-check No certificate for a shift that runs before Sema's check of its count (`>>`)
+
+Status: **open**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
+
+Progress: Not started. With a count out of range the semantics is `.illegal` at the shift, the generated code goes on to Sema's panic, so the two are not equal.
+
+Request: Move the shift behind its check before the certificate, as `Canon` moves a pointer formation (docs/air-semantics.md, Moving a pointer formation later), which holds up to `≼`. Fixtures: `right` of tests/roadmap/air-semantics/shift_counts, `mixedShr` of tests/roadmap/illegal-behavior/shift-air and `shift.shr40` of tests/roadmap/bitops-native.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
+
+<a id="row-cert-unchecked-slicing"></a>
+### #cert-unchecked-slicing No certificate for a slicing that Sema does not check
+
+Status: **open**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
+
+Progress: Not started. The generated code is `.illegal` at a slicing out of bounds (`Zig.checkSliceEnd`), the semantics only at an access, so the two are not equal.
+
+Request: A maintainer decision: the semantics checks the bounds of a slicing too, or the certificate states `≼` for such a function. Fixtures: `array_values.trusting`, and `ib.sliceArray`, `ib.sliceEnd` and `ib.sliceCastArray` of tests/roadmap/illegal-behavior.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.boundsReason`).
+
+<a id="row-cert-packed-constant"></a>
+### #cert-packed-constant No certificate for a constant of a packed union, or of a packed struct with one
+
+Status: **open**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
+
+Progress: Not started. A packed union has no values in the certificate fragment (`Certificate.scalar?`), so its constants have no term.
+
+Request: Values of packed unions as their bits: a `Scalar` and a `PackedLaw` (Air2Lean/CertPacked.lean). Fixtures: `setUnion` and six more functions of tests/roadmap/packed-casts, `packed_const016.passConst`.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.operandWord`).
 
 <a id="row-cert-declared-error-sources"></a>
 ### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union

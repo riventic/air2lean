@@ -466,7 +466,14 @@ One rule admits the constants with parts, pointers and slices (`Certificate.cons
 constant's type has values in the fragment, and `Sem.constAgg` gives it one. So the payload of an error union or an
 optional can be any value, also a pointer into a global, a comptime address (what `std.mem.Allocator` returns for an
 allocation without bytes) or a slice of either, in a return, a call, a block's value, a store, a field or an item.
-Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block.
+Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block. A
+program has no blocks when the interpreter and the generated code number its constants differently
+(`Certificate.withBlocks`; docs/architecture-audit/2027-01-01-constant-addresses.md): then every function that uses an
+address of one is refused, as `std.mem.bytesAsSlice`, which returns an empty slice of a constant.
+
+A cast of a constant has the rule of the same cast of an instruction, by the constant's type. The interpreter has no meaning
+for two of them, which Sema does not leave either: a cast to an optional or a slice, and `@ptrFromInt` of an integer
+constant, which is the placeholder of a comptime-known local (`Sem.placeholder`).
 
 A store to memory of a constant with an `undefined` part or a NaN needs no value: both sides store its bytes, the
 interpreter those of `Sem.constBytes` (`storeConst`), the generated code an encoding with the undefined bytes and bits
@@ -657,10 +664,11 @@ of a value and of its bytes. The certificate states an instance per array type, 
 A slicing and a copy are different: the generated code checks their bounds itself (`Zig.checkSliceEnd`,
 `Zig.checkCopyLen`), while the AIR has the comparisons and the panics that Sema puts before them. The two
 agree only where those comparisons decide the generated check. `Air2Lean/CertBounds.lean` looks for that, from
-the branch conditions on the way to the operation and the unsigned sums and differences that did not wrap, and
-the proof repeats it with `omega` (`bind_congr_result`, in a concurrent function `bind_congr_pureC`, gives it the
-sums and differences). The search is not trusted: a wrong answer is a proof that fails. A
-slicing with runtime safety off has no comparison and no certificate.
+the branch conditions on the way to the operation, the unsigned sums, differences and products that did not wrap, and
+the quotients by a constant, and the proof repeats it with `omega` (`bind_congr_result`, in a concurrent function
+`bind_congr_pureC`, gives it the results). The search is not trusted: a wrong answer is a proof that fails. A
+slicing with runtime safety off has no comparison and no certificate: where its bounds are wrong, the generated code is
+`.illegal` at the slicing, the interpreter only at an access.
 
 Excluded, each with its reason:
 
@@ -1261,7 +1269,9 @@ With a float in it the generated code does the same (`Cert.packedEq_via`, `Zig.P
 (`PackedDict.Reads`, one rule per kind of field; `Cert.packedEq_det`).
 
 Two errors are compared by name on both sides, two `bool`s by value (`Air2Lean/SemCompare.lean`). `==` of two optionals
-that are no optional pointers has no certificate.
+that are no optional pointers compares the flags and then the payloads (`Sem.plainEq`), the generated code the two
+`Option`s: `Air2Lean/CertOptEq.lean` has a law per kind of payload (`PayloadEq`: an integer, an enum, `bool`, `void`, an
+error, another optional), which the certificate puts together along the nesting.
 
 ### Model registries
 
@@ -2651,6 +2661,9 @@ is an error of the run.
   structs at every version, 64-bit little- and big-endian, of a slice's cast to a stricter alignment and of a
   coercion of an error union into a larger error set; each mutant of a generated cast fails the step theorem of its
   function.
+* `tests/roadmap/air-semantics/operand_certificates.py`: the certificates of casts of constants, of slicings whose
+  bounds come from a product or a quotient, and of `==` of optionals (`optionals/`), with mutants of the generated code;
+  and the reasons of the slicings and constants that are refused.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
