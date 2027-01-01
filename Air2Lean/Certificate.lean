@@ -5370,7 +5370,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
     s!"         intro r _; {simplify})"] ++
     (shiftRules decl.source).map (fun rules =>
-      s!"      | (split; (rename_i h; simp only [{rules}, {simpSet}, *]); simp only [{simpSet}, *])") ++ #[
+      s!"      | (split; (rename_i h; simp only [{rules}, {simpSet}, *]); simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])") ++ #[
     s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
     -- The value and memory of a bind are two variables, as in `closeAlts`.
     (if mem && hasTry decl.source then
