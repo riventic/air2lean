@@ -39,7 +39,7 @@ MUTANTS = {
     'union-result-other-field': ('useMaybe', '(Side.get_right v1)', '(Side.get_left v1)'),
     'union-payload-other-error': ('useTried', '(.error i3)', '(.error "Other")'),
     'union-item-other-place': ('itemAt', '(p0.elem 8 p1)', '(p0.elem 4 p1)'),
-    'union-result-concurrent': ('useShared', '(Side.get_left i1)', '(Side.get_right i1)'),
+    'union-result-concurrent': ('useShared', 'callRC (Side.get_left i1)', 'callRC (Side.get_right i1)'),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/union_certificates.py'

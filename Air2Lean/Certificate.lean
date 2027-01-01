@@ -3323,13 +3323,13 @@ def stepArgs (f : Func) : String :=
   " ".intercalate (s.ps.toList.map (fun (i, sc) => if unions.contains i then s!"p{i}" else sc.decVar i) ++
     s.errNames ++ s.unionNames)
 
-/-- How a step knows that the tagged union in its result is defined: `rule` gives it from the equation of the run
-(`Air2Lean/SemDefined.lean`), for a result with `wraps` (`wrapsOf`) around the union. -/
+/-- What a step runs in: no memory, `Zig.MemM`, or a call in `Zig.ConcM`, whose rule is of the tree (`Returns`). -/
 inductive DefinedRun where
-  /-- A step without memory, one in `Zig.MemM`, and a call in `Zig.ConcM`, whose rule is of the tree (`Returns`). -/
   | pure | mem | conc
   deriving BEq
 
+/-- How a step knows that the tagged union in its result is defined: `rule` gives it from the equation of the run
+(`Air2Lean/SemDefined.lean`), for a result with `wraps` (`wrapsOf`) around the union. -/
 structure DefinedStep where
   run : DefinedRun
   wraps : List Bool
