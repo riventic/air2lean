@@ -72,7 +72,7 @@ def straight : Bool := by
       have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 3000) only [air_sem, r]
+      simp (maxSteps := 2000) only [air_sem, r]
     exact true
   | exact false
 
@@ -82,7 +82,7 @@ def branches : Bool := by
       have r := regs (f := func branch 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 4000) only [air_sem, r]
+      simp (maxSteps := 2600) only [air_sem, r]
     exact true
   | exact false
 
@@ -92,7 +92,7 @@ def cases : Bool := by
       have r := regs (f := func switch 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 24000) only [air_sem, r]
+      simp (maxSteps := 14000) only [air_sem, r]
     exact true
   | exact false
 
@@ -119,7 +119,7 @@ def round : Bool := by
       have r := regs (f := func br 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 3000) only [air_sem, r, h, t]
+      simp (maxSteps := 2000) only [air_sem, r, h, t]
     exact true
   | exact false
 
