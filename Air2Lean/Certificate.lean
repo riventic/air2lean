@@ -3024,11 +3024,11 @@ def madeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
     let some op := printOp i.op | continue
     let inst := s!"⟨{i.id}, {i.ty}, {op}⟩"
     -- What `i` gives where the environment has the entries `e` at its operands.
-    let made (e : Inst → String) := s!"Cert.made {air} {inst} {list (fun k => s!"({k.id}, {e k})") ks.toArray}"
-    let value := made fun k => s!"some ({k.ty}, .bytes {air}_bytes{k.id})"
+    let gives (e : Inst → String) := s!"Cert.made {air} {inst} {list (fun k => s!"({k.id}, {e k})") ks.toArray}"
+    let value := gives fun k => s!"some ({k.ty}, .bytes {air}_bytes{k.id})"
     let text := madeText? f texts i.id
     out := out ++ #[s!"def {air}_bytes{i.id} : Array Zig.Byte := {text.getD s!"Cert.bytesOf ({value})"}",
-      s!"theorem {air}_made{i.id} (env : Env) : evalPure {air} env {inst} =\n    {made (s!"env {·.id}")} :=\n" ++
+      s!"theorem {air}_made{i.id} (env : Env) : evalPure {air} env {inst} =\n    {gives (s!"env {·.id}")} :=\n" ++
         s!"  Cert.evalPure_made {list (toString ·.id) ks.toArray} rfl",
       s!"theorem {air}_value{i.id} : {value} =\n    pure (.bytes {air}_bytes{i.id}) :=\n" ++
         s!"  Cert.{if text.isSome then "made_bytes" else "made_bytesOf"} (by decide +kernel)"]
