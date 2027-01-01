@@ -114,7 +114,7 @@ run_meta do
   IO.println ("{MARKER}" ++ (Json.mkObj found.toList).compress)
 '''
 # The end of another part: its module, which Lean itself (`-o`) does not write for a file with an error.
-WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.getEnv) {path}\n'
+WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.MonadEnv.getEnv) {path}\n'
 
 
 @dataclasses.dataclass
@@ -382,7 +382,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
 
     gen, cert = files_of(directory)
     status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
-    result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=0, gen_s=gen_s, gen_mib=peak(), cert_s=0)
+    result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=[], gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
         status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, part_size, result)
     result.update(status=status, stopped=stopped, mib=peak())
@@ -399,20 +399,21 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
 
 def elaborate_parts(directory, text, limit_mib, part_size, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
-    in any part. Each part goes on from the modules that are there, so what is left out is in no later one."""
+    in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
+    each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
     parts, functions = commands(text), dict(stems(text))
     owners = [owner(functions, c.name) for c in parts]
     todo, previous, worst = cuts(parts, owners, part_size)[::-1], '', 0
     while todo:
         first, last = todo.pop()
-        name = f"{PARTS}{result['parts']}"
+        name = f"{PARTS}{len(result['parts'])}"
         path = directory / f'{name}.lean'
         # JSON's escapes are Lean's.
         end = WRITE.format(path=json.dumps(str(path.with_suffix('.olean')))) if todo else AUDIT
         source, lines = part_text(parts, first, last, previous, end)
         path.write_text(source)
         status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
-        result['parts'] += 1
+        result['parts'].append([parts[first].line if first < last else 0, last - first, seconds, stopped])
         result['cert_s'] = round(result['cert_s'] + seconds, 1)
         if stopped and last - first > 1:
             middle = halves(parts, first, last, owners)
@@ -507,7 +508,7 @@ def collect(selected, binary):
 def estimate_mib(unit):
     """The memory of a unit in the first pass of `elaborate_all`: its request (`--mem-mib` bounds the sum of the
     running ones) and its limit."""
-    return min(MEMORY_MIB, 3000 + unit.size // 280)
+    return min(MEMORY_MIB, 3000 + min(unit.size, PART_SIZE) // 280)
 
 
 def lean_env():

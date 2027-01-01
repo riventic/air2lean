@@ -2325,6 +2325,17 @@ python3 -B tests/roadmap/air-semantics/certificate_check.py run --shard 1/4     
 python3 -B tests/roadmap/air-semantics/certificate_check.py update              # take the checked ones out of the list
 ```
 
+A certificate of more than 400,000 characters is elaborated in parts, one Lean process after the other, so that
+neither its memory nor its time adds up over all functions. The parts are ranges of its commands. They are cut by the
+size of the text, before the first theorem of another function where the middle half of a piece has such a place. A
+part imports the one before it and repeats what ends with a file: options, `open`, `section`, `variable` and local
+attributes. Lean writes no module of a file with an error, so each part writes its own, without the theorems whose
+statement failed and with `sorryAx` below those whose proof failed. The last part imports all others and reads the
+axioms of their theorems and its own from that one environment; a part that did not run or did not write its module has
+no report there, and then every function fails. A part above 12000 MiB or 1800 s is cut again, down to one command. A
+theorem that alone is above them is left out: its function fails with that reason, and so does each function with a
+theorem that uses it. A definition that is above them fails the whole certificate.
+
 Equal certificates are elaborated once, and a result is kept in `.lake/certificate-check` under the hash of
 the certificate, its module and the library sources that they import: a change of `Certificate.lean` alone
 repeats only the certificates that it changes, one of `Sem.lean` repeats all.
@@ -2402,8 +2413,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   `native_decide`; a certified memory function with calls has `_run`; the census of each example has
   the certificate's reasons.
 * `tests/roadmap/air-semantics/test_certificate_check.py` (no Lean): a failed proof, a missing theorem, an error
-  outside a proof and a stopped process each fail their functions; the list may only shrink. `test_lean.py`
-  runs the runner on a good certificate and on a broken one.
+  outside a proof, a stopped process and a part without a module each fail their functions; the parts are the whole
+  certificate and repeat its local commands; the list may only shrink. `test_lean.py` runs the runner on a good
+  certificate, on a broken one and on one with a `sorry`, whole and in parts.
 * `tests/roadmap/air-semantics/test_census.py` (no translator): every export has its options, an
   export without them fails, and so does each kind of rise.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'

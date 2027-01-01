@@ -598,7 +598,7 @@ def check_runner(binary, tmp):
                                  text=True, timeout=1800)
         assert run.returncode == 0, run.stdout + run.stderr
         record = json.loads(output.read_text())
-        assert (record['parts'] > 2) == name.startswith('parts'), record
+        assert (len(record['parts']) > 2) == name.startswith('parts'), record
         found = certificate_check.verdict(text, record)
         if name.endswith('good'):
             assert found == {'basic.scale': [], 'basic.scaleTwice': []}, (found, record['errors'])

@@ -195,7 +195,7 @@ class Parts(unittest.TestCase):
             if path.stem not in lost:
                 modules[path.stem] = reached
             return 0, [], [check.MARKER + json.dumps(reached)] if text.endswith(check.AUDIT) else [], None, 1
-        record = result() | {'errors': [], 'axioms': None, 'parts': 0, 'cert_s': 0}
+        record = result() | {'errors': [], 'axioms': None, 'parts': [], 'cert_s': 0}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(check, 'lean', lean):
             record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, limit, 100, record)
         return record, runs
