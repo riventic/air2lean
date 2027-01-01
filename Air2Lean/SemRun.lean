@@ -338,7 +338,7 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
       · rw [run_liftMem_bind]; exact after_afterMem ..
       · simp only [after_liftR]
         refine congrArg (afterRes _) (funext fun a => congrArg (afterRes _) (funext fun n => ?_))
-        cases h : itemLayout c.func ty a.2 <;> simp only [h, after_liftR, after_stuck, afterRes_stuck]
+        cases itemLayout c.func ty a.2 <;> simp only [after_liftR, after_stuck, afterRes_stuck]
     all_goals simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
