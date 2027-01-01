@@ -139,6 +139,14 @@ class Parts(unittest.TestCase):
             with self.assertRaisesRegex(census.Error, 'begins no command'):
                 check.commands(text)
 
+    def test_comments_at_the_end(self):
+        text = PARTED + '\n/-! The exported functions:\n\n* `f` raw: no theorem -/\n-- Another.\n'
+        found = check.commands(text)
+        self.assertEqual('\n'.join(command.text for command in found), text)
+        self.assertEqual([c.line for c in found], [c.line for c in self.parts])
+        with self.assertRaisesRegex(census.Error, 'begins no command'):
+            check.commands(text + 'simp\n')
+
     def test_the_cuts_are_the_whole_and_small(self):
         for weight in (1, 300, 1000, 10 ** 6):
             _, _, cuts = check.cuts(PARTED, weight)
