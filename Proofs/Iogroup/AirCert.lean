@@ -33905,7 +33905,7 @@ theorem air_groupCounter_reg10 : regAlloc air_groupCounter 10 16 = true := regAl
 attribute [local air_sem ↓] air_groupCounter_slots air_groupCounter_reg1 air_groupCounter_copy1 air_groupCounter_reg8 air_groupCounter_copy8 air_groupCounter_reg10
 attribute [local air_sem] air_groupCounter_reg1 air_groupCounter_copy1 air_groupCounter_reg8 air_groupCounter_copy8 air_groupCounter_reg10
 
-theorem plain_0 : plain .std ["Io.Mutex.lockUncancelable", "Io.Mutex.unlock", "iogroup.add"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["Io.Mutex.lockUncancelable", "Io.Mutex.unlock", "iogroup.add"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" = some .unreachable := rfl
 theorem callee_1 : panicOf? "Io.futexWait__anon_3b6f741ff2d1" = none := rfl
 theorem bound_1 : boundStdFn? "Io.futexWait__anon_3b6f741ff2d1" .std = some (.thread .futexWait) := (rfl)

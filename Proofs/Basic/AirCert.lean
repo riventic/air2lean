@@ -6872,7 +6872,7 @@ attribute [local air_sem ↓] air_weightedTardiness_ok0
 theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
-theorem plain_0 : plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
 theorem callee_0 : panicOf? "basic.tardiness" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl

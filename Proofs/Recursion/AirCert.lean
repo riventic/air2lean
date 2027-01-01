@@ -2641,7 +2641,7 @@ attribute [local air_sem ↓] air_isEven_slots
 theorem air_isOdd_slots : slotsOf air_isOdd = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_isOdd_slots
 
-theorem plain_0 : plain .std ["recursion.fact", "recursion.gcd", "recursion.isOdd", "recursion.isEven"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["recursion.fact", "recursion.gcd", "recursion.isOdd", "recursion.isEven"] = true := by decide +kernel
 theorem callee_0 : panicOf? "recursion.fact" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "recursion.fact" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
