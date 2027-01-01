@@ -12617,7 +12617,7 @@ attribute [local air_sem ↓] air_xorLanes_ok0
 theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_xorLanes_slots
 
-theorem plain_0 : plain .std ["vectors.addTo"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["vectors.addTo"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 theorem callee_1 : panicOf? "vectors.addTo" = none := (plain_at plain_0 0 rfl).1
 theorem bound_1 : boundStdFn? "vectors.addTo" .std = none := (plain_at plain_0 0 rfl).2
