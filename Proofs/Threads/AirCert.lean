@@ -21119,7 +21119,7 @@ theorem air_xchgRace_copy10 : copyAlloc air_xchgRace 10 6 = false := copyAlloc_f
 attribute [local air_sem ↓] air_xchgRace_slots air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 attribute [local air_sem] air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 
-theorem plain_0 : plain .std ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"] = true := by decide +kernel
 theorem callee_0 : panicOf? "atomic.Value(threads.Phase).init" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "atomic.Value(threads.Phase).init" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 1 rfl).1

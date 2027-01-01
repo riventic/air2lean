@@ -7435,7 +7435,7 @@ attribute [local air_sem] air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
 theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_swap_slots
 
-theorem plain_0 : plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
 theorem callee_0 : panicOf? "pointers.addDown" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "pointers.addTo" = none := (plain_at plain_0 1 rfl).1
