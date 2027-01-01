@@ -261,6 +261,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     },
     {
+      "out": "fixtures/lanes80/{version}/x86_64-linux",
+      "source": "laneops/lanes80.zig",
+      "filter": "lanes80.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/lanes80/{version}/aarch64-linux",
+      "source": "laneops/lanes80.zig",
+      "filter": "lanes80.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux"]
+    },
+    {
       "out": "fixtures/lanestores/{version}/x86_64-linux",
       "source": "laneops/lanestores.zig",
       "filter": "lanestores.",

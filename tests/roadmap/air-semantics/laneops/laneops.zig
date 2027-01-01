@@ -42,15 +42,6 @@ pub fn greatest64(v: @Vector(2, f64)) f64 {
     return @reduce(.Max, v);
 }
 
-/// On aarch64 compiler_rt reads the lanes, which must be canonical.
-pub fn sum80(v: @Vector(2, f80)) f80 {
-    return @reduce(.Add, v);
-}
-
-pub fn product80(v: @Vector(2, f80)) f80 {
-    return @reduce(.Mul, v);
-}
-
 comptime {
     _ = &negate;
     _ = &quotient;
@@ -62,6 +53,4 @@ comptime {
     _ = &product64;
     _ = &least16;
     _ = &greatest64;
-    _ = &sum80;
-    _ = &product80;
 }
