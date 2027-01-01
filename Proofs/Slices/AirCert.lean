@@ -19741,7 +19741,7 @@ theorem errorName (e : Zig.ErrName) :
   rfl
 attribute [local air_sem] errorName
 
-theorem plain_0 : plain .std ["slices.sumSlice"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["slices.sumSlice"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).copyLenMismatch" = some .panic := rfl
