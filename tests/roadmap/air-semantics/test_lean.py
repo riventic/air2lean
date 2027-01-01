@@ -533,7 +533,8 @@ def check_carried(binary, tmp):
     for fn in CARRIED_CHECKED:
         shutil.copy(air / f'values.{fn}.json', few)
     gen, cert, certified = certify(binary, few, tmp, 'CarriedMutants', 'values.')
-    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, 'errLen', 'optBuf'])], certified
+    parts = ['errLen', 'errLenOf', 'optBuf', 'optBufOf']
+    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, *parts])], certified
     check_module(gen, cert, tmp)
     print(f'carried values: {len(certified)} certified functions check')
     together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in CARRIED_MUTATIONS.items()]
