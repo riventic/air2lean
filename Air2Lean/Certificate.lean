@@ -4405,7 +4405,7 @@ round; and those of the run from the defaults (`startSelectors`). -/
 def dispatchSet (f : Func) (loops : Array LoopCertData) (d : String) : List String :=
   (if (startCells f).isEmpty then [] else ["Renumber.execFuncAt", "Renumber.execFuncVAt", "Renumber.selFrame"]) ++
   if !loops.any (·.labelled) then [] else
-    ["execRound"] ++
+    ["↓execRound"] ++
       match (loops.filterMap (·.pend? d)).toList with | [] => [] | ps => "exitRes" :: ps
 
 /-- The first step of a function with labelled switches, or with registers allocated in or after a loop: the run starts

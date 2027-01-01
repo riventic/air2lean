@@ -15,11 +15,11 @@ namespace RunSteps
 
 open Air2Lean Air2Lean.Sem Air2Lean.Sem.Cert
 
--- `u32`, `*u32`, `void`, `noreturn`, `bool`.
-def types : Array Ty := #[.int false 32, .ptr "one" false 0, .void, .noreturn, .bool]
+-- `u32`, `*u32`, `void`, `noreturn`, `bool`, `error{E}!u32`, `error{E}`.
+def types : Array Ty := #[.int false 32, .ptr "one" false 0, .void, .noreturn, .bool, .errorUnion 6 0, .errorSet (some #["E"])]
 
 def layouts : Array Layout := #[{ size := some 4, align := some 4 }, { size := some 8, align := some 8, ptrAlign := some 4 },
-  { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }]
+  { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, {}, {}]
 
 /-- A block with the local `b + 1`: set to %0, read, and left at `exit`. -/
 def block (exit : InstId → List Inst) (b : InstId) : Inst :=
@@ -119,11 +119,12 @@ def wrong : Bool := by
 /-- `try` on a value that stays unknown: one `match` on it, which `split` then decides. -/
 def tries : Bool := by
   first
-  | have (c : Ctx) (h : isErrorUnion c.func 5 = true) (x : BitVec 32) (e : Except Zig.ErrName (BitVec 32)) (fr : Frame) :
-        (execBody c [⟨10, 0, .«try» (.inst 8) #[⟨11, 3, .ret (.inst 0)⟩]⟩, ⟨12, 3, .ret (.inst 10)⟩]
+  | have (call : Oracle) (x : BitVec 32) (e : Except Zig.ErrName (BitVec 32)) (fr : Frame) :
+        (execBody { prog := { funcs := #[func br 0] }, func := func br 0, args := [], call }
+          [⟨10, 0, .«try» (.inst 8) #[⟨11, 3, .ret (.inst 0)⟩]⟩, ⟨12, 3, .ret (.inst 10)⟩]
           (Env.set (Env.set (fun _ => none) 8 5 (.ofExcept (.int false 32) e)) 0 0 (.int false 32 x))).run fr =
         pure (.ret (.int false 32 (e.toOption.getD x)), fr) := by
-      simp only [air_sem, h]
+      simp only [air_sem]
       split <;> rfl
     exact true
   | exact false

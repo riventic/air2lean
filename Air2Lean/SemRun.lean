@@ -87,6 +87,7 @@ theorem after_pure (a : α) (s : σ) (k : α → σ → M β) : after (pure (a, 
   simp only [after, pure_bind]
 theorem after_run_pure (a : α) (s : σ) (k : α → σ → M β) : after ((pure a : StateT σ M α).run s) k = k a s := by
   simp only [after, StateT.run_pure, pure_bind]
+theorem after_done (x : M (α × σ)) : (after x fun a s => pure (a, s)) = x := bind_pure x
 theorem after_bind (x : M γ) (f : γ → M (α × σ)) (k : α → σ → M β) :
     after (x >>= f) k = x >>= fun c => after (lead (f c)) k := by simp only [after, lead, bind_assoc]
 theorem after_run_bind (x : StateT σ M γ) (f : γ → StateT σ M α) (s : σ) (k : α → σ → M β) :
@@ -243,6 +244,13 @@ theorem after_bodyTo {α σ : Type} (l : List Inst) (c : Ctx M) (env : Env) (fr 
     (k : α → σ → M β) : after (lead (bodyTo l c env fr f)) k = bodyTo l c env fr fun e fr => after (lead (f e fr)) k :=
   after_after ((execBody c l env).run fr) f k
 
+/-- A round of a loop: its body on the frame, and not first without one. -/
+theorem run_iteration (c : Ctx M) (body : StateT Frame M α) (fr : Frame) : (iteration c body).run fr =
+    if c.prog.ticked c.func.name then afterMem (lead Zig.tick) fun _ => body.run fr else body.run fr := by
+  rw [iteration]; split
+  · exact run_liftMem_bind ..
+  · rfl
+
 /-- A lifted step at the head of a run, and the rest of the run. -/
 theorem after_liftR (x : Result γ) (f : γ → StateT Frame M Exit) (fr : Frame) (k : Exit → Frame → M β) :
     after ((liftR x >>= f).run fr) k = afterRes x fun a => after ((f a).run fr) k := by
@@ -349,11 +357,13 @@ dsimproc ↓ [air_sem] reduceAfter (after (lead _) _) := fun e => do
   let some x' := x' | return .continue
   return .visit (.app (.app e.appFn!.appFn! (.app lead.appFn! x')) e.appArg!)
 
+-- A run of anything that a run goes into, before `simp` visits it without the state.
+attribute [air_sem ↓] StateT.run'_eq StateT.run_map run_ite' execIteration run_iteration
 attribute [air_sem ↓] run_bind_after after_run_bind after_run_ite after_lead_ite after_after after_afterMem after_afterRes
 attribute [air_sem ↓] allocSlots_bind execBody_bind run_execBody after_bodyTo execTo execTo_ofExcept
 attribute [air_sem ↓] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
 attribute [air_sem] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons lead_eq
-attribute [air_sem high] after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
+attribute [air_sem high] after_done after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
   afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
 attribute [air_sem low] after_eq afterMem_eq afterRes_eq
 
