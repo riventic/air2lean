@@ -3892,23 +3892,35 @@ slice) is no sum, and unfolding it to find out is slow. `conc`: the step is one 
 where a pure step and a check are lifted. -/
 def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
-  let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
-  let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
   let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure, Zig.CNorm.liftMem_lift_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
     else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
-  -- The bound is a goal of its own: only the rewrite knows its numbers.
-  let drop (rule : String) :=
-    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [{done}, pure_bind])"
-  #[drop "checkSliceEnd_of", drop "checkCopyLen_of"] ++
-  -- The value of a shift may be the result of the step: then nothing is left to normalize.
-  (if guardsShift f then #["shlChk_of", "shrChk_of"].map fun rule =>
-    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); all_goals simp (config := \{ failIfUnchanged := false }) only [{done}, pure_bind, map_pure])"
-    else #[]) ++ #[
+  dropChecks f (simpOnly boundNums) done ++ #[
     -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
-    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}]; omega))"
+    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {boundNums}"}; omega))"
       else s!"    | (refine ({count} (by omega) ..).trans ?_)",
-    s!"    | ({congr} fun _ h => ?_; first | {" | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")})",
-    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
+    s!"    | ({congr} fun _ h => ?_; {boundOfResult f})",
+    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {simpOnly boundFacts} at h)"]
+where
+  simpOnly (rules : String) : String := s!"simp (config := \{ failIfUnchanged := false }) only [{rules}]"
+  boundNums : String := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
+  boundFacts : String := s!"le_toNat, lt_toNat, eq_toNat, {boundNums}"
+  /-- A check that the bounds in the context decide goes away. `norm` puts them into the normal form of `omega`. The
+  bound is a goal of its own: only the rewrite knows its numbers. The value of a shift may be the result of the step:
+  then nothing is left to normalize. -/
+  dropChecks (f : Func) (norm done : String) : Array String :=
+    (#["checkSliceEnd_of", "checkCopyLen_of"] ++ if guardsShift f then #["shlChk_of", "shrChk_of"] else #[]).map fun rule =>
+      s!"    | (rw [{rule} ?bound]; (case bound => {norm}; omega); all_goals {simpOnly s!"{done}, pure_bind, map_pure"})"
+  /-- The bound `h` of the result of a sum, a difference, a product or a quotient. -/
+  boundOfResult (f : Func) : String :=
+    "first | " ++ " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {simpOnly boundFacts} at h)")
+
+/-- As `boundsStep`, where the generated code of `f` is below its run (`CompleteEnv.step`): the branches are cases, whose
+conditions have no normal form yet. -/
+def boundsBelow (f : Func) : Array String :=
+  if !checksBounds f then #[] else
+  let norm := s!"{boundsStep.simpOnly boundsStep.boundFacts} at *"
+  (boundsStep.dropChecks f norm "StateT.run_pure" ++ #[
+    s!"    | (with_reducible refine bind_le_ok _ _ (fun _ h => h) fun _ h => ?_; {boundsStep.boundOfResult f})"]).map ("  " ++ ·)
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
 def loadedUnions (f : Func) : Array TyId := (readTys f).filter (definedLoad f)
@@ -5784,7 +5796,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
           bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)"
             (if callee.unread.isEmpty then "refine" else "refine'") ++
           s!"         rintro {value} _\n         {split})"]
-  pure <| out ++ #[
+  pure <| out ++ boundsBelow decl.source ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
     s!"         intro r _; {simplify})",
