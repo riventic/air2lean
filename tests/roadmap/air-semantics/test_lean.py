@@ -1027,6 +1027,8 @@ def check_functions(binary, tmp, table, what, mutants):
             (here / 'air').mkdir(parents=True)
             for name in functions:
                 shutil.copy(ROOT / 'tests/roadmap' / fixture / export / f'{module}.{name}.json', here / 'air')
+            for errors in (ROOT / 'tests/roadmap' / fixture / export).glob('error-table.air2lean'):
+                shutil.copy(errors, here / 'air')
             gen, cert, certified = certify(binary, here / 'air', here, re.sub(r'[^A-Za-z0-9]', '', module.title()), f'{module}.')
             assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
         check_module(gen, cert, here)

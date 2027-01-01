@@ -259,7 +259,6 @@ partial def printOp : Op → Option String
   | .trap => some ".trap"
   | .line n => some s!"(.line {n})"
   | .dbg n v => some s!"(.dbg {opt str n} {opt printVal v})"
-  | _ => none
 
 partial def printCases (cs : Array SwitchCase) : Option String := do
   let cases ← cs.mapM fun c => do
@@ -1729,7 +1728,6 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   | .cmpxchg _ p a b _ _ => do atomicPtr .cmpxchg p; vals [a, b]
   | .loop _ | .«repeat» _ | .alloc => pure ()  -- checked with the function's shape (`localsReason`)
   | .asm _ _ _ outs ins => vals ((outs ++ ins).toList.filterMap (·.ref))  -- and by `AsmCert.reason`
-  | op => throw s!"inst {i.id}: an instruction outside the fragment: `{opWord op}`"
 
 /-- The registers (`Sem.regAlloc`) of `f`, by id. -/
 def registers (f : Func) : Array InstId :=

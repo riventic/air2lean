@@ -46,57 +46,57 @@ variable {f : Func} {fmt : FloatFmt} {d : TyId} (e a b : FExpr fmt) (x : Zig.Flo
     match intTy? f d with
     | some (s, w) => Value.int s w <$> (if safe then Zig.Float.fastToIntSafe s w e else Zig.Float.fastToInt s w e)
     | none => StateT.lift stuck := by
-  simp only [fastUnLane, asExpr_expr]
-  split <;> rfl
+  cases h : intTy? f d <;> simp only [fastUnLane, asExpr_expr, h]
+  cases safe <;> rfl
 
 @[air_sem] theorem fastBin_add : fastBinLane fmt (.arith .add) (.expr fmt a) (.expr fmt b) =
     StateT.lift (Value.expr fmt <$> Zig.Float.fastAdd a b) := by
-  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_sub : fastBinLane fmt (.arith .sub) (.expr fmt a) (.expr fmt b) =
     StateT.lift (Value.expr fmt <$> Zig.Float.fastSub a b) := by
-  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_mul : fastBinLane fmt (.arith .mul) (.expr fmt a) (.expr fmt b) =
     StateT.lift (Value.expr fmt <$> Zig.Float.fastMul a b) := by
-  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_quot : fastBinLane fmt (.quot) (.expr fmt a) (.expr fmt b) =
     StateT.lift (Value.expr fmt <$> Zig.Float.fastDiv a b) := by
-  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  rw [lift_map]; simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_divTrunc : fastBinLane fmt (.div .divTrunc) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastDivTrunc a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_divFloor : fastBinLane fmt (.div .divFloor) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastDivFloor a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_divCeil : fastBinLane fmt (.div .divCeil) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastDivCeil a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_divExact : fastBinLane fmt (.div .divExact) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastDivExact a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_rem : fastBinLane fmt (.div .rem) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastRem a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_mod : fastBinLane fmt (.div .mod) (.expr fmt a) (.expr fmt b) =
     Value.expr fmt <$> Zig.Float.fastMod a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_lt : fastBinLane fmt (.cmp .lt) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.lt a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_le : fastBinLane fmt (.cmp .le) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.le a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_gt : fastBinLane fmt (.cmp .gt) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.gt a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_ge : fastBinLane fmt (.cmp .ge) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.ge a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_eq : fastBinLane fmt (.cmp .eq) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.eq a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 @[air_sem] theorem fastBin_ne : fastBinLane fmt (.cmp .ne) (.expr fmt a) (.expr fmt b) =
     Value.bool <$> Zig.Float.fastCmp Zig.Float.ne a b := by
-  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc ..
+  simp only [fastBinLane, asExpr_expr, fastBin]; exact bind_assoc (m := MemM) ..
 end
 
 /-! ## All lanes -/
@@ -133,6 +133,13 @@ end
 section
 variable {σ α β γ δ : Type} {n : Nat} {ea : α → Value} {eb : β → Value} {er : δ → Value}
 
+theorem lift_bind_mem (x : Zig.Result α) (k : α → Zig.Result β) :
+    (StateT.lift (x >>= k) : MemM β) = StateT.lift x >>= fun a => StateT.lift (k a) := by
+  funext m
+  show (x >>= k >>= fun b => pure (b, m)) = (x >>= fun a => pure (a, m)) >>= fun p => k p.1 >>= fun b => pure (b, p.2)
+  rw [bind_assoc, bind_assoc]
+  exact bind_congr fun a => (pure_bind (a, m) _).symm
+
 theorem lift_pure_mem (a : α) : (StateT.lift (pure a : Zig.Result α) : MemM α) = pure a := rfl
 
 /-- `mapM_enc` for a step without memory: the whole is one. -/
@@ -142,8 +149,7 @@ theorem mapM_enc_lift {e : γ → σ} {g : γ → Zig.Result δ} {k : σ → Mem
   | [] => rfl
   | x :: l => by
     rw [List.map_cons, List.mapM_cons, hk, mapM_enc_lift hk l, List.mapM_cons]
-    funext m
-    simp [StateT.lift, bind, StateT.bind, pure, StateT.pure, ExceptT.bind, ExceptT.pure, ExceptT.mk]
+    simp only [lift_map, lift_bind_mem, lift_pure_mem, map_bind, bind_map_left, map_pure, List.map_cons]
 
 theorem ofList_lift {e : γ → σ} {g : γ → Zig.Result δ} {k : σ → MemM Value}
     (hk : ∀ x, k (e x) = StateT.lift (er <$> g x)) (v : Vector γ n) :
