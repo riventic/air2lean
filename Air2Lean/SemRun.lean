@@ -261,8 +261,10 @@ theorem run_iteration (c : Ctx M) (body : StateT Frame M α) (fr : Frame) : (ite
   rw [iteration]; split
   · exact run_liftMem_bind ..
   · rfl
+omit [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem run_execIteration (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
     (execIteration c l env).run fr = (iteration c (execBody c l env)).run fr := rfl
+omit [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem run_execRound (c : Ctx M) (id : InstId) (cases : Array SwitchCase) (el : Array Inst) (env : Env) (fr : Frame) :
     (execRound c id cases el env).run fr = (iteration c (do
       match (← get).cells id with
@@ -336,7 +338,7 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
       · rw [run_liftMem_bind]; exact after_afterMem ..
       · simp only [after_liftR]
         refine congrArg (afterRes _) (funext fun a => congrArg (afterRes _) (funext fun n => ?_))
-        split <;> simp only [after_liftR, after_stuck, afterRes_stuck]
+        cases h : itemLayout c.func ty a.2 <;> simp only [h, after_liftR, after_stuck, afterRes_stuck]
     all_goals simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
