@@ -1,0 +1,47 @@
+[
+ {
+  "name": "outcomes-place-dropped",
+  "def": "Reads.spin.inv",
+  "old": "g₁ = E.set g EPh.w0 ∨ ",
+  "new": "",
+  "in": [
+   "runSpin_wp"
+  ]
+ },
+ {
+  "name": "outcomes-place-out",
+  "def": "Reads.spin.inv",
+  "old": "E.set g EPh.w0",
+  "new": "E.set g EPh.out",
+  "in": [
+   "runSpin_wp"
+  ]
+ },
+ {
+  "name": "outcomes-any-thread",
+  "def": "Reads.spin.inv",
+  "old": "m.current = t",
+  "new": "True",
+  "in": [
+   "runSpin_wp"
+  ]
+ },
+ {
+  "name": "outcomes-other-place",
+  "def": "Reads.doze.inv",
+  "old": "EPh.w1",
+  "new": "EPh.w0",
+  "in": [
+   "runDoze_wp"
+  ]
+ },
+ {
+  "name": "outcomes-one-any-thread",
+  "def": "Reads.doze.inv",
+  "old": "m.current = t",
+  "new": "True",
+  "in": [
+   "runDoze_wp"
+  ]
+ }
+]

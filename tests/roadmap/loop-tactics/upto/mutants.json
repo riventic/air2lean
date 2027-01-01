@@ -1,0 +1,114 @@
+[
+ {
+  "name": "upto-count-ahead",
+  "def": "pump.loop5.inv",
+  "old": "Ran c s.i.toNat c'",
+  "new": "Ran c (s.i.toNat + 1) c'",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-bound-forgotten",
+  "def": "pump.loop5.inv",
+  "old": "s.i.toNat ≤ p1.toNat",
+  "new": "True",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-exit-one-more",
+  "def": "pump.loop5.post",
+  "old": "| .br4 =>\n    FAssn.ex fun c' : BitVec 32 =>\n    ⟪Ran c p1.toNat c'⟫",
+  "new": "| .br4 =>\n    FAssn.ex fun c' : BitVec 32 =>\n    ⟪Ran c (p1.toNat + 1) c'⟫",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-measure-constant",
+  "def": "pump.loop5.meas",
+  "old": "p1.toNat - s.i.toNat",
+  "new": "p1.toNat",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-found-too-early",
+  "def": "seek.loop5.inv",
+  "old": "Sought c s.i.toNat false c'",
+  "new": "Sought c s.i.toNat true c'",
+  "in": [
+   "seek_spec"
+  ]
+ },
+ {
+  "name": "upto-exit-other-answer",
+  "def": "seek.loop5.post",
+  "old": "Sought c p1.toNat v c'",
+  "new": "Sought c p1.toNat (!v) c'",
+  "in": [
+   "seek_spec"
+  ]
+ },
+ {
+  "name": "upto-whole-list",
+  "def": "sendAll.loop6.inv",
+  "old": "Sent c (List.take s.i.toNat ys') c'",
+  "new": "Sent c ys' c'",
+  "in": [
+   "sendAll_spec"
+  ]
+ },
+ {
+  "name": "upto-room-one-off",
+  "def": "sendAll.loop6.inv",
+  "old": "Port p0 p1 c' s.i.toNat k",
+  "new": "Port p0 p1 c' (s.i.toNat + 1) k",
+  "in": [
+   "sendAll_spec"
+  ]
+ },
+ {
+  "name": "upto-program-two-steps",
+  "inv": "Upto/Gen.lean",
+  "def": "pump.loop5",
+  "old": "let _i10 ← Zig.callM (tick p0)",
+  "new": "let _ ← Zig.callM (tick p0)\n      let _i10 ← Zig.callM (tick p0)",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-program-skips-a-count",
+  "inv": "Upto/Gen.lean",
+  "def": "pump.loop5",
+  "old": "Zig.add false i11 (1 : BitVec 32)",
+  "new": "Zig.add false i11 (2 : BitVec 32)",
+  "in": [
+   "pump_spec"
+  ]
+ },
+ {
+  "name": "upto-program-other-answer",
+  "inv": "Upto/Gen.lean",
+  "def": "seek.loop5",
+  "old": "pure (.ret true)",
+  "new": "pure (.ret false)",
+  "in": [
+   "seek_spec"
+  ]
+ },
+ {
+  "name": "upto-program-goes-on-when-full",
+  "inv": "Upto/Gen.lean",
+  "def": "sendAll.loop6",
+  "old": "pure (!i24)",
+  "new": "pure i24",
+  "in": [
+   "sendAll_spec"
+  ]
+ }
+]

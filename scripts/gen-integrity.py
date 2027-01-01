@@ -350,6 +350,10 @@ FIXTURES = [
      ["--namespace", "Blocks", "--prefix", "blocks."], "exact"),
     ("tests/roadmap/loop-tactics/partial/Partial/Gen.lean", "tests/roadmap/loop-tactics/partial/air",
      ["--namespace", "Partial", "--prefix", "partial."], "exact"),
+    ("tests/roadmap/loop-tactics/upto/Upto/Gen.lean", "tests/roadmap/loop-tactics/upto/air",
+     ["--namespace", "Upto", "--prefix", "upto."], "exact"),
+    ("tests/roadmap/loop-tactics/wait/Wait/Gen.lean", "tests/roadmap/loop-tactics/wait/air",
+     ["--namespace", "Wait", "--prefix", "wait."], "exact"),
     ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
@@ -383,6 +387,8 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/blocks", "Blocks", "blocks."),
                                       ("tests/roadmap/loop-tactics/partial", "Partial", "partial."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
+                                      ("tests/roadmap/loop-tactics/upto", "Upto", "upto."),
+                                      ("tests/roadmap/loop-tactics/wait", "Wait", "wait."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
