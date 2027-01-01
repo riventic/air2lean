@@ -4682,7 +4682,7 @@ def childErrOr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
     #[⟨33, tEU32, .wrapErrPayload (.inst 1)⟩, ret 34 (.inst 33)]⟩]
 
 /-- `%k`: one try to lock the mutex at the first argument. -/
-def lockI (k : InstId) : Inst := ⟨k, tOptU32, .cmpxchg false (.inst 0) (cU32 0) (cU32 1) .acquire .relaxed⟩
+def lockI (k : InstId) : Inst := ⟨k, tOptU32, .cmpxchg false (.inst 0) (cU32 0) (cU32 1) .acquire .monotonic⟩
 def unlockI (k : InstId) (name : String := "Thread.Mutex.FutexImpl.unlock") : Inst := bcall k tVoid name #[.inst 0]
 
 /-- `%k = &g` of the `threadlocal` global 0, a `u32`. -/
