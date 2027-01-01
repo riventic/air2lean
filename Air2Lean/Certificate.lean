@@ -2660,7 +2660,12 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let setOp := if (namedDict? c.structNames f t).isSome then access "memset" else s!"Zig.memset (α := {x})"
     let loadOp := if (namedDict? c.structNames f t).isSome then access "load" else s!"Zig.load {x}"
     -- Without this fact `simp` proves it from the parts at each use, and stops at its depth of side conditions.
-    let undo := if isArray f t then some "toArr_ofArr" else if f.types[t]? matches some (.future _) then some "toFuture_ofFuture" else none
+    let nests (p : TyId) := f.types[p]? matches some (.optional _) | some (.errorUnion ..)
+    let undo := match f.types[t]? with
+      | some (.future _) => some "toFuture_ofFuture"
+      | some (.optional p) => if nests p then some "toOpt_ofOpt" else none
+      | some (.errorUnion _ p) => if nests p then some "toExcept_ofExcept" else none
+      | _ => if isArray f t then some "toArr_ofArr" else none
     if let some rule := undo then
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  {rule} (fun _ => by first | rfl | simp only [air_sem]) v",

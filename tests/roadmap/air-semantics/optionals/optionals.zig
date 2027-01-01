@@ -2,7 +2,6 @@
 //! payload. `operand_certificates.py` elaborates the certificates.
 
 const Kind = enum(u3) { low, mid, high };
-const Failure = error{ Late, Lost };
 
 pub fn sameWord(a: ?u24, b: ?u24) bool {
     return a == b;
@@ -14,7 +13,7 @@ pub fn isFive(a: ?u24) bool {
 pub fn otherKind(a: ?Kind, b: ?Kind) bool {
     return a != b;
 }
-pub fn sameError(a: ?Failure, b: ?Failure) bool {
+pub fn sameError(a: ?anyerror, b: ?anyerror) bool {
     return a == b;
 }
 /// `null` is not the optional that holds `null`.
