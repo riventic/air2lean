@@ -5,7 +5,7 @@
     python3 -B tests/roadmap/air-semantics/slice_certificates.py BINARY [--jobs N]
 
 fixtures/slice_items (slice_items/slice_items.zig): at every exported Zig version and target each function but
-`EXCLUDED` has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must fail the
+`excluded` has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must fail the
 certificate at the theorem it names, and nowhere else. `ALONE` are functions of other fixtures whose certificate must
 check without another function's, whose imports would hide a missing one. The runner is test_lean.py's.
 """
@@ -24,8 +24,18 @@ ITEMS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/slice_items'
 # 4 Zig versions, 3 targets, without wasm32 at 0.14.1: there the compiler aligns an integer above 64 bits to 8, which the
 # translator rejects.
 EXPORTS = 11
-# The function without a certificate, and the reason. Before Zig 0.16 the AIR loads the whole item.
-EXCLUDED = {'lanesAt': 'an item, through its pointer, of a vector whose lanes have no byte of their own'}
+# The function without a certificate, and the reason.
+LANES = 'an item, through its pointer, of a vector whose lanes have no byte of their own'
+# The AIR of the versions before 0.16 loads the whole item, whose lane has a certificate at the 64-bit targets.
+LOADED = {'0.15.2/wasm32-freestanding': 'an item of a value that is no array or vector of the fragment'}
+
+
+def excluded(export):
+    """The functions of `export` without a certificate, each with the reason."""
+    reason = LOADED.get(export) if export < '0.16' else LANES
+    return {'lanesAt': reason} if reason else {}
+
+
 # A cast to a pointer to a function, which reads its alignment (`fnAlignFacts`).
 ALONE = [(test_lean.ROOT / 'tests/roadmap/pointer-bytes' / air, 'ptrbytes.', 'fnPtr')
          for air in ('air/0.14.1', 'air/0.15.2', 'air/0.16.0', 'air/0.17.1', 'air-wasm32/0.16.0', 'air-wasm32/0.17.1')]
@@ -75,10 +85,9 @@ def main():
             gen, cert, certified = test_lean.certify(args.binary, air, here, 'SliceItems', 'slice_items.')
             names = {p.stem.removeprefix('slice_items.') for p in air.glob('*.json')}
             text = cert.read_text()
-            excluded = {} if air.parent.name in ('0.14.1', '0.15.2') else EXCLUDED
             missing = names - {n.removeprefix('slice_items.') for n in certified}
-            assert missing == excluded.keys(), (export, missing)
-            for name, reason in excluded.items():
+            assert missing == excluded(export).keys(), (export, missing)
+            for name, reason in excluded(export).items():
                 assert re.search(rf'^\* `slice_items\.{name}`: .*{re.escape(reason)}', text, re.M), (export, name)
             checks.append((check, gen, cert, here, export))
         assert len(checks) == EXPORTS, 'an export is gone'
