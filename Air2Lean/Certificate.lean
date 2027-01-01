@@ -2418,8 +2418,8 @@ partial def unionTuplesIn (f : Func) (ts : Array TyId) : Array TyId :=
 
 /-- A field with a tagged union of a defined tuple is defined, as that of a struct (`structDecls`). -/
 def tupleFacts (f : Func) (air : String) : Array String :=
-  (unionTuplesIn f (valueTypes f ++ payloadTys f)).flatMap fun t => match f.types[t]?, scalar? f t with
-    | some (.tuple fields), some sc => fields.zipIdx.flatMap fun (p, k) => match fieldScalar? f p with
+  (unionTuplesIn f (valueTypes f ++ payloadTys f)).flatMap fun (t : TyId) => match f.types[t]?, scalar? f t with
+    | some (Ty.tuple fields), some sc => fields.zipIdx.flatMap fun (p, k) => match fieldScalar? f p with
       | some part =>
         if !hasUnion f p then #[] else
         let at_ := "v" ++ String.join (List.replicate k ".2") ++ if k + 1 == fields.size then "" else ".1"
@@ -7899,7 +7899,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasStoredTuples then "\nimport Air2Lean.SemTupleStored" else "") ++
       (if frag.any fun f => (writtenTys f ++ f.params).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if errFacts.any (!·.2.isEmpty) then "\nimport Air2Lean.SemErrLoad\nimport Air2Lean.SemDefined"
-        else if valued.any (!(loadedUnions ·).isEmpty) then "\nimport Air2Lean.SemErrLoad" else "") ++
+        else if valued.any fun f => !(loadedUnions f).isEmpty then "\nimport Air2Lean.SemErrLoad" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
