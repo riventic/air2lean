@@ -1,3 +1,4 @@
+import Air2Lean.SemDispatch
 import Air2Lean.SemLocals
 
 /-!
@@ -11,6 +12,7 @@ all its arms, and the environment after it is a stuck term too. The laws here ru
   Their laws pass its value on; where it stays a step of the memory, the last law turns them into `>>=`, and the
   rest is normalized once, with the value's variable.
 * A function's body starts with the addresses of its stack blocks (`slotsTo`), one step after the other.
+* A round of a loop is its body on the frame (`run_iteration`).
 * `execTo` is an instruction, the rest of its body and what follows that body, in these terms. So a body is no value
   that `simp` normalizes first and then again with what follows.
 -/
@@ -250,6 +252,13 @@ theorem run_iteration (c : Ctx M) (body : StateT Frame M α) (fr : Frame) : (ite
   rw [iteration]; split
   · exact run_liftMem_bind ..
   · rfl
+theorem run_execIteration (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
+    (execIteration c l env).run fr = (iteration c (execBody c l env)).run fr := rfl
+theorem run_execRound (c : Ctx M) (id : InstId) (cases : Array SwitchCase) (el : Array Inst) (env : Env) (fr : Frame) :
+    (execRound c id cases el env).run fr = (iteration c (do
+      match (← get).cells id with
+      | some x => execSwitch c x cases.toList el env
+      | none => liftR stuck)).run fr := rfl
 
 /-- A lifted step at the head of a run, and the rest of the run. -/
 theorem after_liftR (x : Result γ) (f : γ → StateT Frame M Exit) (fr : Frame) (k : Exit → Frame → M β) :
@@ -358,7 +367,7 @@ dsimproc ↓ [air_sem] reduceAfter (after (lead _) _) := fun e => do
   return .visit (.app (.app e.appFn!.appFn! (.app lead.appFn! x')) e.appArg!)
 
 -- A run of anything that a run goes into, before `simp` visits it without the state.
-attribute [air_sem ↓] StateT.run'_eq StateT.run_map run_ite' execIteration run_iteration
+attribute [air_sem ↓] StateT.run'_eq StateT.run_map run_ite' run_iteration run_execIteration run_execRound
 attribute [air_sem ↓] run_bind_after after_run_bind after_run_ite after_lead_ite after_after after_afterMem after_afterRes
 attribute [air_sem ↓] allocSlots_bind execBody_bind run_execBody after_bodyTo execTo execTo_ofExcept
 attribute [air_sem ↓] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
