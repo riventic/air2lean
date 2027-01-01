@@ -2667,6 +2667,13 @@
       },
       "entry_sha256": "23c1a5c2203aa9ef4c60de1fcb2690a7f301a47e6754aae12eb77aff2c4383e3"
     },
+    "tests/roadmap/air-semantics/mutations.py#asm-spin-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "5d5431763a0a1a79896b0dd8655009d898aa6e3c928f8208c226e7ff2702293a"
+    },
     "tests/roadmap/air-semantics/mutations.py#atomic-acqrel-relaxed": {
       "killed_by": {
         "kind": "check",
@@ -3401,6 +3408,13 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "4bfa52f2d286afb1b0df516604086ca65272310e497d39fc13e00826cc226e7a"
+    },
+    "tests/roadmap/air-semantics/mutations.py#cast-optfn-align-unknown": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "05554ed9d4ad3872db4889527ce1ba469ab1f5a6c4e647f8890a361214bd8040"
     },
     "tests/roadmap/air-semantics/mutations.py#cast-optfn-unwrap-unchecked": {
       "killed_by": {
