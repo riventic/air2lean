@@ -93,7 +93,8 @@ class FocusedLibraries(unittest.TestCase):
             self.assertEqual(build.call_args.args[0],
                              ["lake", "build", "Air2Lean.Air.Anon", "Air2Lean.Air.Normalize", "Air2Lean.Census",
                               "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
-                              "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
+                              "ZigLean.Sep.Core.Ghost", "ZigLean.Sep.Fsym.AutoAll", "ZigLean.Sep.Fsym.AutoAttr",
+                              "ZigLean.Sep.Inv.ListSeg", "air2lean"])
 
     def test_prepare_the_whole_root_package_for_a_step_its_job_hands_it_to(self):
         for package, expected in ((True, True), (False, False)):
@@ -119,9 +120,10 @@ class FocusedLibraries(unittest.TestCase):
         def unit(name):
             return {"checks": [f"tests/roadmap/{name}/check.sh"]}
 
-        for path in ("alloc-fba", "queue-adt", "env-boundaries", "loop-tactics", "loop-tactics/nested"):
+        for path in ("alloc-fba", "queue-adt", "env-boundaries", "loop-tactics", "loop-tactics/nested",
+                     "volatile-effects"):
             self.assertTrue(fc.needs_invgen([unit("lists-fba"), unit(path)]))
-        self.assertFalse(fc.needs_invgen([unit("lists-fba"), unit("volatile-effects")]))
+        self.assertFalse(fc.needs_invgen([unit("lists-fba"), unit("address-reuse")]))
         self.assertTrue(fc.needs_invgen([dict(unit("other"), run="scripts/invgen.py check")]))
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
                 mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
@@ -871,7 +873,8 @@ class Passes(unittest.TestCase):
     def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
         (self.hidden / "input").write_text("ok\n")
         self.unit["checks"] = ["tests/roadmap/volatile-effects/check-device.sh"]
-        # The check names root modules: `shared_build` would build them with Lake.
+        # The check names root modules and has a generated invariant: `shared_build` would build
+        # them and the generator with Lake.
         roots = fc.root_build_targets([self.unit])
         self.assertTrue(roots)
         with mock.patch.object(fc, "build_package", side_effect=AssertionError), \
@@ -879,7 +882,8 @@ class Passes(unittest.TestCase):
                 mock.patch.object(fc.assumptions, "prepared_tool", wraps=offline_prepared_tool) as tool:
             status, out, err = self.run_checks("--only", "volatile-effects")
         self.assertEqual(status, 0, out + err)
-        self.assertEqual([call.args[0] for call in shared.call_args_list], [["lake", "build", *roots]])
+        self.assertEqual([call.args[0] for call in shared.call_args_list],
+                         [["lake", "build", *roots], fc.invgen.BUILD_COMMAND])
         tool.assert_called_once()
         self.assertEqual(self.runs_of_unit(), 1)
         self.assertIn("shared libraries: none (standalone)", (self.temp / "logs/progress.txt").read_text())

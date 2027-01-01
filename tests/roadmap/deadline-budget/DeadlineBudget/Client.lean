@@ -1,7 +1,5 @@
-import DeadlineBudget.Gen
-import ZigLean.Sep.Fsym.AutoAll
+import DeadlineBudget.Inv
 import ZigLean.Sep.Std.IoTimeout
-import Proofs.Shared.Budget
 
 /-!
 # A solver under a time budget (C04), for every `std.Io` and every solver
@@ -25,53 +23,7 @@ namespace DeadlineBudget.Client
 
 open Zig Zig.FAssn Zig.Budget
 
-/-- The nanoseconds of a timestamp. -/
-abbrev nanos (t : Io_Timestamp) : Int := t.nanoseconds.toInt
-
-/-- The verdict as `Budget.Post`'s outcome. -/
-@[reducible] def outcome : Verdict → Outcome
-  | .solved => .solved
-  | .expired => .expired
-  | .capped => .capped
-
 variable [Ext]
-
-/-- The environment's `now` functions: `Ext.call0`. -/
-def nowEnv : EnvFn Tgt (Option Ptr × Io_Clock) Io_Timestamp := fun f a => Ext.call0 f a.1 a.2
-
-/-- The program's `now` functions, at their addresses in `mem0`. -/
-def nowTbl : Table Tgt (Option Ptr × Io_Clock) Io_Timestamp :=
-  [(⟨some 90, 0⟩, fun a => ConcM.liftMem (tickNow a.1 a.2))]
-
-/-- The environment's solvers: `Ext.call1`. -/
-def stepEnv : EnvFn Tgt (Option Ptr) Bool := fun f a => Ext.call1 f a
-
-/-- The program's solvers, at their addresses in `mem0`. -/
-def stepTbl : Table Tgt (Option Ptr) Bool := [(⟨some 1, 0⟩, fun a => ConcM.liftMem (countStep a))]
-
-/-- The invariant of the loop: a run of `s.i` rounds from the states `c` and `x`. Written by hand: the
-loop is in no family of `air2lean-invgen` (engine ledger, `p09-budget-loops`). -/
-@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.inv (_ext : Ext) (io : Io) (_sv : Solver)
-    (dl : Io_Timestamp) (cap : BitVec 32) (κ σ : Type) (f : Ptr) (C : Model κ Io_Timestamp)
-    (M : Model σ Bool) (c : κ) (x : σ) (s0 s : solveUntilLocals) : FAssn :=
-  FAssn.ex fun c' : κ => FAssn.ex fun x' : σ =>
-    ⟪s.i.toNat ≤ cap.toNat⟫ ⋆ ⟪Run Eq C.Step M.Step nanos (nanos dl) c x s.i.toNat c' x'⟫ ⋆
-      vtR (io.vtable.add 704) [f] ⋆ C.own c' ⋆ M.own x' ⋆ plain
-
-/-- The rounds left. -/
-@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.meas (cap : BitVec 32) (s : solveUntilLocals) : Nat :=
-  cap.toNat - s.i.toNat
-
-/-- The exit post of the loop: the verdict's meaning; leaving the loop at its condition is `capped`. -/
-@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.post (io : Io) (dl : Io_Timestamp) (cap : BitVec 32)
-    (κ σ : Type) (f : Ptr) (C : Model κ Io_Timestamp) (M : Model σ Bool) (c : κ) (x : σ)
-    (r : solveUntilExit × solveUntilLocals) : FAssn :=
-  FAssn.ex fun c' : κ => FAssn.ex fun x' : σ =>
-    ⟪(match r.1 with
-      | .ret v => Post Eq C.Step M.Step nanos (nanos dl) c x cap.toNat (outcome v) c' x'
-      | .br6 => Post Eq C.Step M.Step nanos (nanos dl) c x cap.toNat .capped c' x'
-      | _ => False)⟫ ⋆
-      vtR (io.vtable.add 704) [f] ⋆ C.own c' ⋆ M.own x' ⋆ plain
 
 variable {κ σ : Type} {C : Model κ Io_Timestamp} {M : Model σ Bool} (io : Io) (f : Ptr)
   (hv : 0 ≤ io.vtable.off) (sv : Solver)
