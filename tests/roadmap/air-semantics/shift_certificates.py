@@ -4,7 +4,7 @@
     python3 -B tests/roadmap/air-semantics/shift_certificates.py BINARY [--jobs N]
 
 fixtures/shift_counts (shift_counts/shift_counts.zig): at every exported Zig version and target each function but
-`EXCLUDED` has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must fail the
+`EXCLUDED` (and `NO_SLICE`, at wasm32) has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must fail the
 certificate at the theorem it names, and nowhere else. The runner is test_lean.py's.
 """
 import argparse
@@ -22,6 +22,8 @@ SHIFTS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/shift_counts'
 EXPORTS = 12  # 4 Zig versions, 3 targets
 # The function without a certificate, and the reason.
 EXCLUDED = {'right': 'a shift before the check of its count, illegal in the semantics and a panic in the generated code'}
+# No function with a slice parameter has a certificate at a 32-bit target.
+NO_SLICE = {'leftItems': 'a parameter that is not an integer'}
 # name -> (function, text of the generated module of the export `MUTATED`, its replacement).
 MUTATED = '0.17.1/x86_64-linux'
 MUTANTS = {
@@ -62,8 +64,9 @@ def main():
             gen, cert, certified = test_lean.certify(args.binary, air, here, 'ShiftCounts', 'shift_counts.')
             names = {p.stem.removeprefix('shift_counts.') for p in air.glob('*.json')}
             text = cert.read_text()
-            assert {n.removeprefix('shift_counts.') for n in certified} == names - EXCLUDED.keys(), (export, certified)
-            for name, reason in EXCLUDED.items():
+            excluded = EXCLUDED | (NO_SLICE if 'wasm32' in export else {})
+            assert {n.removeprefix('shift_counts.') for n in certified} == names - excluded.keys(), (export, certified)
+            for name, reason in excluded.items():
                 assert re.search(rf'^\* `shift_counts\.{name}`: .*{re.escape(reason)}', text, re.M), (export, name)
             checks.append((check, gen, cert, here, export))
         assert len(checks) == EXPORTS, 'an export is gone'

@@ -69,11 +69,6 @@ pub fn leftItems(xs: []const u32, c: u5) u24 {
     for (xs) |x| r ^= @as(u24, @truncate(x)) << c;
     return r;
 }
-pub fn xorItems(xs: []const u24) u24 {
-    var r: u24 = 0;
-    for (xs) |x| r ^= x;
-    return r;
-}
 pub fn leftAtomic(p: *u32, x: u24, c: u5) u24 {
     @atomicStore(u32, p, 1, .release);
     return x << c;
@@ -120,7 +115,6 @@ comptime {
     _ = &leftDown;
     _ = &leftLoopCalls;
     _ = &leftItems;
-    _ = &xorItems;
     _ = &leftAtomic;
     _ = &leftLanes;
     _ = &rightLanes;
