@@ -44,10 +44,10 @@ theorem ofArray_padTo (k : Nat) (bs : Array Zig.Byte) :
     by_cases hk : i - bs.size < k - bs.size <;> simp [Array.getElem?_replicate, hk]
 
 /-- The bytes of the backing integer, in the order of the target. -/
-theorem ofArray_intBytesOf {w : Nat} (b : BitVec w) :
-    Zig.Raw.ofArray n (Zig.PackedU.leBytes .big w (Zig.padTo n (Zig.intBytes b))) =
+theorem ofArray_intBytesOf {w : Nat} (k : Nat) (b : BitVec w) :
+    Zig.Raw.ofArray n (Zig.PackedU.leBytes .big w (Zig.padTo k (Zig.intBytes b))) =
       Zig.Raw.ofArray n (Zig.intBytesOf .big b) := by
-  have h : Zig.PackedU.leBytes .big w (Zig.padTo n (Zig.intBytes b)) = Zig.padTo n (Zig.intBytesOf .big b) := by
+  have h : Zig.PackedU.leBytes .big w (Zig.padTo k (Zig.intBytes b)) = Zig.padTo k (Zig.intBytesOf .big b) := by
     have hs := Zig.intBytes_size b
     have hr : (Zig.intBytesOf .big b).size = (w + 7) / 8 := by
       simp [Zig.intBytesOf, Zig.ByteOrder.arrange, hs]
@@ -115,19 +115,7 @@ theorem init_int : Zig.PackedU.init n b = Zig.Raw.ofArray n (Zig.intBytes b) := 
   rw [Zig.PackedU.init, bytes_int]
 
 theorem initOf_int : Zig.PackedU.initOf .big w n b = Zig.Raw.ofArray n (Zig.intBytesOf .big b) := by
-  rw [Zig.PackedU.initOf, bytes_int, ← ofArray_intBytesOf]
-  simp only [Zig.PackedU.leBytes, Zig.padTo, Zig.intBytes_size, Nat.sub_self]
-  rw [← Zig.intBytes_size b]
-  simp only [Array.replicate_zero, Array.append_empty, Array.extract_size]
-  have e : ∀ k, (Zig.intBytes b ++ Array.replicate k Zig.Byte.undef).extract 0 (Zig.intBytes b).size = Zig.intBytes b :=
-    fun k => by simp
-  rw [e]
-  simp only [Array.extract_eq_empty_of_le (Nat.le_refl _), Array.append_empty, Array.size_append]
-  have h := ofArray_padTo (n := n) (n) (Zig.intBytes b).reverse
-  simp only [Zig.padTo, Array.size_reverse] at h
-  rw [← h]
-  congr 2
-  simp
+  rw [Zig.PackedU.initOf, bytes_int, ofArray_intBytesOf]
 
 theorem initOf_int_full :
     Zig.PackedU.initOf .big (8 * n) n b = Zig.Raw.ofArray n (Zig.PackedU.leBytes .big (8 * n) (Zig.padTo n (Zig.intBytes b))) := by
