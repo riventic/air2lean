@@ -1570,7 +1570,18 @@ retry loop) and no relation is guessed. The family (`Air2Lean/InvGenCount.lean`)
 * takes the statement's postcondition at the value for the exit of the loop's test, with the count in the place of the
   bound. Where a hypothesis says that the bound is a list's length (`items.len.toNat = ys.length`), the list's first
   items stand for the list. An assertion that the precondition has word for word is a frame and stays as it is;
-* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure.
+* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure;
+* reads a fact that gives the number of iterations (the function returns the count, and the statement says `r = N`) as the
+  bound `count ≤ N`, with the count in the place of `N` in the rest.
+
+**A statement that counts its steps** (credits `T` in the precondition and no plain mode, receipts `T` in the
+postcondition) gets the credit mode's definitions, `B.credits.inv` and `B.credits.post`. The exact count is `N - count` (the bound
+for `N` where the loop's test is its only exit), and the counted loop rule pays one credit for each run of the body. When `T` is more than
+`N + 1`, the iterations cost more, and the invariant holds the rest: the credits that the function needs **from the state after `i`
+iterations**, which is `T` with the precondition's variables as the postcondition gives them at the count (`xs` is now
+`xs ++ ys.take i`) and the part of the bound that is left (`ys.drop i`), and the receipts of what is spent. The laws
+that the walk needs are about `T`: how it splits into a credit for each run and the rest, and what one iteration takes
+off the rest (`pushAllSteps_eq`, `ranSteps_at`). The statement may be about every logic `L : FLogic`.
 
 Why the postcondition at the count is an invariant is said by laws of the statement's relations (`@[fsym]`), next to their
 definitions: they hold of no iteration and of one more, and an exit gives what the function promises
@@ -1579,13 +1590,16 @@ function against the statement, with the rules of the calls. A call through a po
 (`Table.callOr`).
 
 Outside the family, each with its reason in the record: a count that does not start at 0, a function that does more after
-the loop than return, a postcondition that does not depend on the number of iterations, and a statement whose
-postcondition at the count is no invariant.
+the loop than return, a postcondition that does not depend on the number of iterations, a statement whose
+postcondition at the count is no invariant, and a statement that counts its steps and does not say how many
+iterations of a loop with two exits run.
 
 Clients: `solveUntil` (`tests/roadmap/deadline-budget`, statement `SolveStmt` in `DeadlineBudget/Spec.lean`), whose
 hand-written invariant is deleted: a solver of any kind, called through a pointer until a clock's deadline or a
 cap; and `tests/roadmap/loop-tactics/upto` (`upto.zig`: a number of steps, a search with a cap, items sent while there is room,
-and four loops outside the family; mutants of the invariants and of the program).
+and four loops outside the family; mutants of the invariants and of the program); and `pushAll`
+(`tests/roadmap/queue-adt`, statement `PushAllStmt` in `QueueAdt/PushSpec.lean`), whose hand-written invariant is deleted: the pushes
+of a slice's items to any queue, in every logic, with the exact steps of a push of any cost, until the queue is full.
 
 ### Implemented: the wait (loops that ask until the answer ends them)
 
@@ -1824,7 +1838,7 @@ the fact that the exit's counter is a multiple of it (`roundUp_total` bounds the
 
 A pure function (`Zig.Result`) runs its loops over `Zig.M σ ε`, which has no memory; a caller
 runs such a loop lifted into memory, `StateT.lift ((Zig.loop body again).run s)`, and `fsym` steps
-it with the lifted loop rules (`FTotalTriple.liftLoop_measure`, `ZigLean/Sep/Core/Loop.lean`) and
+it with the lifted loop rules (`FLogic.liftLoop_measure`, `ZigLean/Sep/Core/Loop.lean`) and
 the same `@[fsym_inv]` registrations as a memory loop's. The generator reads such a body too
 (`candLoop`: a body whose declared type is `Zig.M σ ε`), and its step check is the lifted run
 (`Cand.lift`, `Cand.cmd`). It reads `Zig.call` of a pure computation: an item of an array
@@ -2195,10 +2209,9 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | Loops | Count | Family | Why |
 |---|---|---|---|
 | `WP.loop` over a protocol: `Proofs/Shared`, `Threads`; `tests/roadmap/event-reuse` | 3 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
-| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call. The statement is for every queue and every logic `L` with `L.Pushes`, and it pays for each step. `fsym` has no loop rule for a variable `FLogic` and a counted rule for total and concurrent triples only, so the walk that would check an invariant stops at the loop |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 
-So 5 loops keep a hand-written invariant: 3 concurrent and 2 sequential.
+So 4 loops keep a hand-written invariant: 3 concurrent and 1 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2208,7 +2221,7 @@ waits of the hand-off (2), of `late` and of the gate are generated since, which 
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
 (4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10. The
 loops whose place the value read last gives (3) make it 7, and the counted statement (`solveUntil`) and the wait (`putc`)
-make it 5.
+make it 5. The counted statement that pays for each step (`pushAll`) makes it 4.
 
 ### Engine ledger rows
 

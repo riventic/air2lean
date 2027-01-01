@@ -1,7 +1,7 @@
 import ZigLean.Sep.Core.Tick
 import ZigLean.Sep.Core.Loop
 import ZigLean.Sep.Core.Witness
-import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Core.ConcLoop
 import ZigLean.Sep.Core.Deadline
 
 /-!
@@ -25,11 +25,12 @@ function of a recursive call group (L8b). A step needs a credit or the plain mod
   fewer credits: `FTotalTriple.not_fewer_credits` makes a bound tight. The partial forms
   (`FTriple.ticks_le`, `ticks_ge`, `ticks_eq_post`) count the steps of a run that returns; a
   call of a concurrent function is read through `CTriple.toSolo`.
-* **Counted loops.** `FTotalTriple.loop_exact`: a loop whose measure drops by exactly one per body
+* **Counted loops.** `loop_exact_of`: a loop whose measure drops by exactly one per body
   run and is zero at the exit runs its body `n + 1` times from the measure `n`; it spends `n + 1`
-  credits and returns `n + 1` receipts. The client proves one body run with `fsym`
-  (`tick_credit` pays the step). `CTriple.loop_exact` is the same for a loop of a concurrent
-  function (partial correctness: a run that exits has run its body `n + 1` times). With a deadline for one body
+  credits and returns `n + 1` receipts. It is stated once, over the rules that a logic provides; the instances are
+  `FLogic.loop_exact` (every logic of a sequential program, a variable `L : FLogic` too, so `FTriple` and
+  `FTotalTriple`) and `CTriple.loop_exact` (partial correctness: a run that exits has run its body `n + 1`
+  times). The client proves one body run with `fsym` (`tick_credit` pays the step). With a deadline for one body
   run, `CTriple.deadline_loop_exact` is total.
 * **Admissible inputs** with the plain mode or with credits (`FAdmit.of_mem_plain`,
   `FAdmit.up_plain`, `FAdmit.of_mem_credits`).
@@ -337,59 +338,93 @@ theorem floopExact_exit {e : ε} {s : σ} {r : Res} (ha : again e = false) (hp :
   simp only [floopExact, ha, Bool.false_eq_true, ↓reduceIte]
   exact sep_lift.mpr ⟨by trivial, hp⟩
 
-/-- One body run of `loop_exact`, given the loop from the next measure. -/
-private theorem loop_exact_run
-    (step : ∀ s n, FTotalTriple (inv s n ⋆ credits 1) (body.run s)
-      (fun r => floopExact again inv post n r ⋆ spent 1))
-    (s : σ) (n : Nat) (hrest : ∀ n', n = n' + 1 → ∀ s', FTotalTriple (inv s' n' ⋆ credits (n' + 1))
-      ((Zig.loop body again).run s') (fun r => post r ⋆ spent (n' + 1))) :
-    FTotalTriple (inv s n ⋆ credits (n + 1)) ((Zig.loop body again).run s)
-      (fun r => post r ⋆ spent (n + 1)) := by
-  rw [loop_run]
-  refine FTotalTriple.bind ((step s n).frame (R := credits n) |>.pre fun _ h => ?_)
-    fun ⟨e, s'⟩ => ?_
-  · rw [credits_add n 1] at h
-    rwa [show (inv s n ⋆ (credits n ⋆ credits 1)) = ((inv s n ⋆ credits 1) ⋆ credits n) by ac_rfl] at h
-  cases ha : again e
-  · simp only [floopExact, ha, Bool.false_eq_true, ↓reduceIte]
-    refine (FTotalTriple.ret (Q := fun r => post r ⋆ spent (n + 1)) (e, s')).pre fun _ h => ?_
-    rw [show (((⟪n = 0⟫ ⋆ post (e, s')) ⋆ spent 1) ⋆ credits n) =
-      (⟪n = 0⟫ ⋆ ((post (e, s') ⋆ spent 1) ⋆ credits n)) by ac_rfl] at h
-    obtain ⟨rfl, h⟩ := sep_lift.mp h
-    rw [credits_zero] at h
-    exact sep_emp.mp h
-  · simp only [floopExact, ha, ↓reduceIte]
-    refine FTotalTriple.pre (P := FAssn.ex fun n' =>
-      ⟪n = n' + 1⟫ ⋆ ((inv s' n' ⋆ credits n) ⋆ spent 1)) ?_ fun _ h => ?_
-    · refine FTotalTriple.ex fun n' => FTotalTriple.lift fun hn => ?_
-      subst hn
-      refine ((hrest n' rfl s').frame (R := spent 1)).post fun _ _ h => ?_
-      rw [spent_add]
-      exact sep_assoc h
-    · obtain ⟨n', h⟩ := sep_ex.mp (sep_assoc h)
-      refine ⟨n', ?_⟩
-      rwa [show ((⟪n = n' + 1⟫ ⋆ inv s' n') ⋆ (spent 1 ⋆ credits n)) =
-        (⟪n = n' + 1⟫ ⋆ ((inv s' n' ⋆ credits n) ⋆ spent 1)) by ac_rfl] at h
+/-- **A loop that counts its body runs**, stated once over what a logic has to provide: `T` is the logic's
+triple of a program of the monad `m`, `ret`, `bind`, `frame`, `conseq`, `ex` and `lift` its rules, and
+`loop` unfolds to a run of the body `run` and the loop again (`hloop`). The count makes the number of runs
+finite, so no rule of recursion is needed. Instances: `FLogic.loop_exact` (every logic of a sequential
+program, `FTriple` and `FTotalTriple` among them) and `CTriple.loop_exact`. -/
+theorem loop_exact_of {m : Type → Type} [Monad m]
+    {T : FAssn → m (ε × σ) → (ε × σ → FAssn) → Prop} {run loop : σ → m (ε × σ)}
+    (hloop : ∀ s, loop s = run s >>= fun r => if again r.1 then loop r.2 else pure r)
+    (ret : ∀ {Q : ε × σ → FAssn} (v), T (Q v) (pure v) Q)
+    (bind : ∀ {P Q R} {c : m (ε × σ)} {f : ε × σ → m (ε × σ)}, T P c Q → (∀ v, T (Q v) (f v) R) →
+      T P (c >>= f) R)
+    (frame : ∀ {P R Q} {c : m (ε × σ)}, T P c Q → T (P ⋆ R) c (fun v => Q v ⋆ R))
+    (conseq : ∀ {P P' Q Q'} {c : m (ε × σ)}, T P c Q → (∀ r, P' r → P r) → (∀ v r, Q v r → Q' v r) →
+      T P' c Q')
+    (ex : ∀ {P : Nat → FAssn} {Q} {c : m (ε × σ)}, (∀ n, T (P n) c Q) → T (FAssn.ex P) c Q)
+    (lift : ∀ {φ : Prop} {P Q} {c : m (ε × σ)}, (φ → T P c Q) → T (⟪φ⟫ ⋆ P) c Q)
+    (step : ∀ s n, T (inv s n ⋆ credits 1) (run s) (fun r => floopExact again inv post n r ⋆ spent 1))
+    (s : σ) (n : Nat) :
+    T (inv s n ⋆ credits (n + 1)) (loop s) (fun r => post r ⋆ spent (n + 1)) := by
+  induction n using Nat.strongRecOn generalizing s with
+  | ind n ih =>
+    rw [hloop]
+    refine bind (conseq (frame (R := credits n) (step s n)) (fun _ h => ?_) fun _ _ h => h)
+      fun ⟨e, s'⟩ => ?_
+    · rw [credits_add n 1] at h
+      rwa [show (inv s n ⋆ (credits n ⋆ credits 1)) = ((inv s n ⋆ credits 1) ⋆ credits n) by ac_rfl] at h
+    cases ha : again e
+    · simp only [floopExact, ha, Bool.false_eq_true, ↓reduceIte]
+      refine conseq (ret (Q := fun r => post r ⋆ spent (n + 1)) (e, s')) (fun _ h => ?_) fun _ _ h => h
+      rw [show (((⟪n = 0⟫ ⋆ post (e, s')) ⋆ spent 1) ⋆ credits n) =
+        (⟪n = 0⟫ ⋆ ((post (e, s') ⋆ spent 1) ⋆ credits n)) by ac_rfl] at h
+      obtain ⟨rfl, h⟩ := sep_lift.mp h
+      rw [credits_zero] at h
+      exact sep_emp.mp h
+    · simp only [floopExact, ha, ↓reduceIte]
+      refine conseq (P := FAssn.ex fun n' => ⟪n = n' + 1⟫ ⋆ ((inv s' n' ⋆ credits n) ⋆ spent 1)) ?_
+        (fun _ h => ?_) fun _ _ h => h
+      · refine ex fun n' => lift fun hn => ?_
+        subst hn
+        refine conseq (frame (R := spent 1) (ih n' (Nat.lt_succ_self _) s')) (fun _ h => h) fun _ _ h => ?_
+        rw [spent_add]
+        exact sep_assoc h
+      · obtain ⟨n', h⟩ := sep_ex.mp (sep_assoc h)
+        refine ⟨n', ?_⟩
+        rwa [show ((⟪n = n' + 1⟫ ⋆ inv s' n') ⋆ (spent 1 ⋆ credits n)) =
+          (⟪n = n' + 1⟫ ⋆ ((inv s' n' ⋆ credits n) ⋆ spent 1)) by ac_rfl] at h
 
-/-- **A loop that counts its body runs** (total correctness and an exact step count): one run of
+/-- **A loop that counts its body runs, in every logic** (an exact step count): one run of
 the body pays one credit and returns its receipt, and either repeats with the measure lowered by
 exactly one or exits at zero. From the measure `n` and `n + 1` credits the loop runs its body
-`n + 1` times and returns `n + 1` receipts, so `FTotalTriple.not_fewer_credits` shows that `n`
-credits do not pay it. -/
+`n + 1` times and returns `n + 1` receipts (in partial correctness: if it exits). A proof over a variable
+`L : FLogic` has the rule too (`fsym` takes it, `loopRuleOf`). -/
+theorem FLogic.loop_exact (L : FLogic)
+    (step : ∀ s n, L.T (inv s n ⋆ credits 1) (body.run s)
+      (fun r => floopExact again inv post n r ⋆ spent 1)) (s : σ) (n : Nat) :
+    L.T (inv s n ⋆ credits (n + 1)) ((Zig.loop body again).run s) (fun r => post r ⋆ spent (n + 1)) :=
+  loop_exact_of (T := L.T) (loop_run body again) L.ret L.bind L.frame L.conseq L.ex L.lift step s n
+
+/-- `FLogic.loop_exact` for total correctness, where `FTotalTriple.not_fewer_credits` shows that `n`
+credits do not pay the loop. -/
 theorem FTotalTriple.loop_exact
     (step : ∀ s n, FTotalTriple (inv s n ⋆ credits 1) (body.run s)
       (fun r => floopExact again inv post n r ⋆ spent 1)) :
     ∀ s n, FTotalTriple (inv s n ⋆ credits (n + 1)) ((Zig.loop body again).run s)
-      (fun r => post r ⋆ spent (n + 1)) := by
-  intro s n
-  induction n generalizing s with
-  | zero => exact loop_exact_run step s 0 fun n' h => absurd h (by omega)
-  | succ n ih =>
-    refine loop_exact_run step s (n + 1) fun n' h => ?_
-    obtain rfl : n = n' := by omega
-    exact ih
+      (fun r => post r ⋆ spent (n + 1)) :=
+  FLogic.total.loop_exact step
 
-/-- The state of a counted loop of a concurrent function that started with the measure `N`: the
+/-- `FLogic.loop_exact` for partial correctness. -/
+theorem FTriple.loop_exact
+    (step : ∀ s n, FTriple (inv s n ⋆ credits 1) (body.run s)
+      (fun r => floopExact again inv post n r ⋆ spent 1)) :
+    ∀ s n, FTriple (inv s n ⋆ credits (n + 1)) ((Zig.loop body again).run s)
+      (fun r => post r ⋆ spent (n + 1)) :=
+  FLogic.partial.loop_exact step
+
+/-- `loop_exact_of` for a call of a concurrent function (partial correctness): from the
+measure `n` and `n + 1` credits, a run of the loop that exits has run its body `n + 1` times and
+returns `n + 1` receipts. -/
+theorem CTriple.loop_exact {Tgt : Type} {cbody : CM Tgt σ ε}
+    (step : ∀ s n, CTriple (inv s n ⋆ credits 1) (cbody.run s)
+      (fun r => floopExact again inv post n r ⋆ spent 1)) (s : σ) (n : Nat) :
+    CTriple (inv s n ⋆ credits (n + 1)) ((Zig.loop cbody again).run s)
+      (fun r => post r ⋆ spent (n + 1)) :=
+  loop_exact_of (T := CTriple) (CM.loop_run cbody again) CTriple.ret CTriple.bind CTriple.frame
+    CTriple.conseq CTriple.ex CTriple.lift step s n
+
+/-- The state of a counted loop in a goal with a deadline that started with the measure `N`: the
 invariant at the measure `n`, the credits of the runs left and the receipts of the runs so far. -/
 private def countedInv (inv : σ → Nat → FAssn) (N : Nat) (s : σ) (n : Nat) : FAssn :=
   ⟪n ≤ N⟫ ⋆ (inv s n ⋆ (credits (n + 1) ⋆ spent (N - n)))
@@ -400,7 +435,7 @@ private theorem countedInv_entry {s : σ} {N : Nat} {r : Res} (h : (inv s N ⋆ 
   rw [Nat.sub_self, spent_zero]
   exact sep_mono_right (fun _ h => sep_emp.mpr h) h
 
-/-- One counted body run as a step of the plain loop rules. -/
+/-- One counted body run as a step of the loop rule of a deadline. -/
 private theorem countedInv_step {Tgt : Type} {x : ConcM Tgt (ε × σ)} {N : Nat} {s : σ} {n : Nat}
     (step : CTriple (inv s n ⋆ credits 1) x (fun r => floopExact again inv post n r ⋆ spent 1)) :
     CTriple (countedInv inv N s n) x
@@ -426,26 +461,6 @@ private theorem countedInv_step {Tgt : Type} {x : ConcM Tgt (ε × σ)} {N : Nat
       obtain ⟨rfl, h⟩ := sep_lift.mp h
       refine floopNext_repeat ha (n' := n') (by omega) (sep_lift.mpr ⟨by omega, ?_⟩)
       rwa [← spent_add, show N - (n' + 1) + 1 = N - n' by omega] at h
-
-/-- **A loop that counts its body runs, for a call of a concurrent function** (`CTriple`, partial
-correctness): as `FTotalTriple.loop_exact`, one run of the body pays one credit and returns its
-receipt, and either repeats with the measure lowered by exactly one or exits at zero. From the
-measure `n` and `n + 1` credits, a run of the loop that exits has run its body `n + 1` times and
-returns `n + 1` receipts. -/
-theorem CTriple.loop_exact {Tgt : Type} {cbody : CM Tgt σ ε}
-    (step : ∀ s n, CTriple (inv s n ⋆ credits 1) (cbody.run s)
-      (fun r => floopExact again inv post n r ⋆ spent 1)) (s : σ) (N : Nat) :
-    CTriple (inv s N ⋆ credits (N + 1)) ((Zig.loop cbody again).run s)
-      (fun r => post r ⋆ spent (N + 1)) := by
-  refine (CTriple.loop (fun s => FAssn.ex (countedInv inv N s))
-    (fun r => post r ⋆ spent (N + 1)) (fun s => CTriple.ex fun n =>
-      (countedInv_step (step s n)).post fun ⟨e, s'⟩ _ h => ?_) s).pre
-    fun _ h => ⟨N, countedInv_entry h⟩
-  cases ha : again e
-  · simpa only [floopNext, ha, Bool.false_eq_true, ↓reduceIte] using h
-  · simp only [floopNext, ha, ↓reduceIte] at h ⊢
-    obtain ⟨n', h⟩ := h
-    exact ⟨n', (sep_lift.mp h).2⟩
 
 /-- **The same loop in a goal with a deadline** (`Core/Deadline.lean`): when one run of the body keeps
 the deadline `b`, the loop returns within `b * (n + 1)` stops, after exactly `n + 1` body runs. -/

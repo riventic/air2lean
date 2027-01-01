@@ -6,7 +6,7 @@ import ZigLean.Sep.Fsym.AutoAll
 A loop body `B` in the shape the translator emits (`Zig.loop (B p n) again` over a locals
 structure, its exit matched by the caller) with the invariant `B.inv`, the measure `B.meas` and
 the exit post `B.post` registered by `@[fsym_inv]`. `fsym` proves the function that runs the loop
-with no loop lemma: at the loop it applies `FTotalTriple.loop_measure` (`FTriple.loop` in the
+with no loop lemma: at the loop it applies `FLogic.loop_measure` (`FTriple.loop` in the
 partial logic) with the registered definitions, plans the invariant at entry (the unknown `v0`,
 the value at `p` there, and the frame) and walks the body's step.
 
@@ -313,7 +313,7 @@ set_option linter.unusedVariables false in
 
 A pure function (`Zig.Result`) runs its loop over `Zig.M σ ε`; a caller that inlines it has the
 command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. `fsym` applies the lifted loop rule
-(`FTotalTriple.liftLoop_measure`, `FTriple.liftLoop`, `FTTotalTriple.liftLoop_measure`) with the
+(`FLogic.liftLoop_measure`, `FTriple.liftLoop`, `FTTotalTriple.liftLoop_measure`) with the
 body's registered invariant, as for a memory loop. -/
 
 structure CLocals where

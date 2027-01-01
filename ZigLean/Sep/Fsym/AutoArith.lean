@@ -323,14 +323,14 @@ attribute [fsym_arith] BitVec.toNat_ofNat BitVec.toNat_ofInt BitVec.toNat_add Bi
   BitVec.lt_def BitVec.le_def decide_eq_true_eq decide_eq_false_iff_not true_eq_decide_iff
   false_eq_decide_iff Bool.not_eq_true
   Bool.not_eq_true' beq_iff_eq bne_iff_ne Int.natCast_add Int.natCast_mul Int.toNat_natCast
-  Bool.or_eq_true Bool.and_eq_true Nat.not_lt Nat.not_le BlockKind.mapped.injEq
+  Bool.or_eq_true Bool.and_eq_true Nat.not_lt Nat.not_le Nat.zero_mod BlockKind.mapped.injEq
 
 -- The ghost lists of a list family (a list walk's visited and remaining items, ledger
 -- #list-walk-step) in a normal form: appends to the right, reversals of variables, sums and
--- lengths of the parts.
+-- lengths of the parts, the first items at none (a count that starts at 0).
 attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.append_assoc
   List.singleton_append List.reverse_nil List.reverse_cons List.reverse_append List.reverse_reverse
-  List.length_append List.length_reverse List.map_nil List.map_cons List.map_append List.sum_nil
+  List.length_append List.length_reverse List.take_zero List.map_nil List.map_cons List.map_append List.sum_nil
   List.sum_cons List.sum_append
 
 -- The items of an array as a list (a loop over a slice: the length, the items not yet read
