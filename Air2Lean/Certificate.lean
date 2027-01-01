@@ -138,6 +138,11 @@ def libmOp : LibmOp → String
   | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
 def cmpOp : CmpOp → String
   | .lt => ".lt" | .le => ".le" | .eq => ".eq" | .ne => ".ne" | .ge => ".ge" | .gt => ".gt"
+def fastBinOp : FastBin → String
+  | .arith o => s!"(.arith {arithOp o})" | .quot => ".quot" | .div o => s!"(.div {divOp o})" | .cmp o => s!"(.cmp {cmpOp o})"
+def fastUnOp : FastUn → String
+  | .neg => ".neg" | .reduce o => s!"(.reduce {reduceOp o})" | .toInt safe => s!"(.toInt {bool safe})"
+  | .leaf => ".leaf" | .observe => ".observe"
 
 def atomicOrder : AtomicOrder → String
   | .unordered => ".unordered" | .monotonic => ".monotonic" | .acquire => ".acquire"
@@ -197,6 +202,7 @@ partial def printOp : Op → Option String
   | .runtimeNavPtr g => some s!"(.runtimeNavPtr {g})"
   | .bitcast s a => some s!"(.bitcast {bool s} {printVal a})"
   | .store p v => some s!"(.store {printVal p} {printVal v})"
+  | .vectorStoreElem p i v => some s!"(.vectorStoreElem {printVal p} {printVal i} {printVal v})"
   | .ptrAdd sub p n => some s!"(.ptrAdd {bool sub} {printVal p} {printVal n})"
   | .elemPtr p i => some s!"(.elemPtr {printVal p} {printVal i})"
   | .ptrElemVal p i => some s!"(.ptrElemVal {printVal p} {printVal i})"
@@ -226,6 +232,8 @@ partial def printOp : Op → Option String
   | .retAddr => some ".retAddr"
   | op@(.asm ..) => AsmCert.printOp printVal op
   | .libm op a => some s!"(.libm {libmOp op} {printVal a})"
+  | .fastBin op a b => some s!"(.fastBin {fastBinOp op} {printVal a} {printVal b})"
+  | .fastUn op a => some s!"(.fastUn {fastUnOp op} {printVal a})"
   | .structFieldVal a idx => some s!"(.structFieldVal {printVal a} {idx})"
   | .aggregateInit elems => some s!"(.aggregateInit {arr printVal elems})"
   | .unionTag a => some s!"(.unionTag {printVal a})"
@@ -479,6 +487,13 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decVar := fun i => s!"(v{i}.toFloat {floatFmt fmt})",
       decT := fun t => s!"(Value.toFloat {floatFmt fmt} {t})",
       encF := s!"(Value.float {floatFmt fmt})", decF := s!"(Value.toFloat {floatFmt fmt})" }
+  -- A value inside a region of flagged operations (`Air2Lean/CertFast.lean`).
+  | some (.floatExpr n) => (Sem.floatFmt? n).map fun fmt => valOk "Cert.valOk_expr (hf := rfl)" {
+      lean := s!"Zig.FExpr {floatFmt fmt}", enc := fun v => s!"(Value.expr {floatFmt fmt} {v})",
+      dec := fun i => s!"((args.getD {i} .void).toExpr {floatFmt fmt})",
+      decVar := fun i => s!"(v{i}.toExpr {floatFmt fmt})",
+      decT := fun t => s!"(Value.toExpr {floatFmt fmt} {t})",
+      encF := s!"(Value.expr {floatFmt fmt})", decF := s!"(Value.toExpr {floatFmt fmt})" }
   | some .bool => some <| valOk "valOk_bool" {
       lean := "Bool", enc := fun v => s!"(Value.bool {v})",
       dec := fun i => s!"((args.getD {i} .void).toBool)",
@@ -508,7 +523,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
     else none
   -- A vector is the aggregate of its lanes (`Air2Lean/SemVec.lean`).
   | some (.vector n c) => do
-    unless Sem.vecLane f c do none
+    unless Sem.vecLane f c || f.types[c]? matches some (.floatExpr _) do none
     let sc ← scalar? f c
     let dec (v : String) := s!"(Value.toVec {n} {sc.decF} {v})"
     some {
@@ -1205,6 +1220,19 @@ def shiftCheck? (f : Func) (i : Inst) : Option Bool := match i.op, f.types[i.ty]
 /-- Has `f` a shift without a check of its own after Sema's? -/
 def checksShift (f : Func) : Bool := (allInsts f.body).any (shiftCheck? f · == some true)
 
+/-- The types of a flagged float operation as the interpreter reads them (`Sem.fastBinTys?`, `Sem.fastUnTys?`): the term
+that reads them, and the lanes and the format that it gives. -/
+def fastTys? (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Option (String × Option Nat × Zig.FloatFmt) :=
+  let ty : Val → Option TyId | .inst x => tyOf x | v => v.constTy?
+  match i.op with
+  | .fastBin op a b => do
+    let (ta, tb) := (← ty a, ← ty b)
+    (Sem.fastBinTys? f op ta tb i.ty).map (s!"{fastBinOp op} {ta} {tb} {i.ty}", ·)
+  | .fastUn op a => do
+    let ta ← ty a
+    (Sem.fastUnTys? f op ta i.ty).map (s!"{fastUnOp op} {ta} {i.ty}", ·)
+  | _ => none
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
@@ -1255,12 +1283,11 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
       let runTime := if (Sem.Cert.madeOf i.op).isSome then ", of operands known only at run time" else ""
       throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes{runTime}"
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
-  -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
-  let vecOf (n : Option Nat) (v : Val) : Except String TyId := match v with
-    | .inst x => match (tyOfInst x).bind (Sem.vecTy? f) with
-      | some (m, c) => if n.all (· == m) then pure c else throw s!"inst {i.id}: vectors of different lengths"
-      | none => throw s!"inst {i.id}: a vector operand outside the fragment"
-    | _ => throw s!"inst {i.id}: a vector operand outside the fragment"
+  -- A vector operand: an instruction or a constant of a vector type of `n` lanes (any number for `none`).
+  let vecOf (n : Option Nat) (v : Val) : Except String TyId :=
+    match (if simpleVal f v then (v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).bind (Sem.vecTy? f) else none) with
+    | some (m, c) => if n.all (· == m) then pure c else throw s!"inst {i.id}: vectors of different lengths"
+    | none => throw s!"inst {i.id}: a vector operand outside the fragment"
   if let some (vs, op) := Sem.laneOf? i.op then if let some (n, c) := Sem.vecTy? f i.ty then
     let cs ← vs.mapM (vecOf (some n))
     return ← instReason f (cs[·]?) #[] #[] ⟨i.id, c, op⟩
@@ -1360,7 +1387,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     for v in [p, a, b] do let _ ← vecOf (some n) v
   | .reduce op a => do
     let c ← vecOf none a
-    unless isIntTy f c || op matches .and | .or | .xor do
+    unless isIntTy f c || isFloat c || op matches .and | .or | .xor do
       throw s!"inst {i.id}: a reduction outside the fragment"
   | .shuffle a b mask => do
     unless (Sem.vecTy? f i.ty).isSome do throw s!"inst {i.id}: a shuffle outside the fragment"
@@ -1376,6 +1403,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     if (Sem.vecTy? f i.ty).isSome then throw s!"inst {i.id}: a transcendental function on vectors"
     floatRes
     vals [a]
+  -- Inside a region of flagged operations, and at its border (`fastFacts`).
+  | .fastBin .. | .fastUn .. => do
+    vals i.op.effects.values.toList
+    unless (fastTys? f tyOfInst i).isSome do throw s!"inst {i.id}: a flagged float operation on other types"
   | .floatConv a => do
     floatRes
     vals [a]
@@ -1447,6 +1478,18 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
       vals [v]
       unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       unless isReg p do nanFree v
+  -- A lane known at run time, in the bits of the vector or in its own cell (`laneStoreFacts`).
+  | .vectorStoreElem p idx v => do
+    let t ← ptrVal p
+    vals [idx, v]
+    let some (_, c) := (Sem.pointee? f t).bind (Sem.vecTy? f) | throw s!"inst {i.id}: a store to a lane of no vector"
+    unless typed (· == c) v || v matches .bool _ do throw s!"inst {i.id}: a store to a lane of a value of another type"
+    match if isReg p then none else (Sem.ptrAlignOf f t).bind (Sem.laneAt? f t · 0) with
+    | some (.bits .., _) => unless packedTy f c do throw s!"inst {i.id}: a store to the bits of a lane of a type outside the fragment"
+    | some (.cell .., _) => do
+      unless memTy f c do throw s!"inst {i.id}: a store to a lane of a type outside the fragment{memNote f c}"
+      nanFree v
+    | none => throw s!"inst {i.id}: a store to a lane without a place"
   | .fieldPtr b idx => do
     -- From or to a pointer to bits: the offset that the two types give (`bitPlaceFacts`).
     if let some t := (placeOf b).or (if f.placeTy i.ty then ptrOf b else none) then
@@ -1854,9 +1897,22 @@ def placeTys (f : Func) : Array TyId :=
 def toBits (f : Func) (tys : Std.HashMap InstId TyId) (p : Val) : Bool :=
   ((valTy? tys p).bind (Sem.place? f)).any (· matches .bits ..)
 
+/-- The stores of `f` to a lane known at run time, each with its value: the type of the pointer to the vector, the
+pointer's alignment, the vector's lanes and lane type, and the place of lane 0 (`Sem.laneAt?`). -/
+def laneStores (f : Func) : Array ((TyId × Nat × Nat × TyId × Sem.Place) × Val) :=
+  let tys := instTys f
+  (allInsts f.body).filterMap fun i => match i.op with
+    | .vectorStoreElem p _ v => do
+      let t ← valTy? tys p
+      let a ← Sem.ptrAlignOf f t
+      let (n, c) ← (Sem.pointee? f t).bind (Sem.vecTy? f)
+      some ((t, a, n, c, (← Sem.laneAt? f t a 0).1), v)
+    | _ => none
+
 /-- The types whose values `f` loads from bits or stores to them. -/
 def bitsTys (f : Func) : Array TyId :=
-  ((placeTys f).filter fun t => Sem.place? f t matches some (.bits ..)).filterMap (Sem.pointee? f)
+  (((placeTys f).filter fun t => Sem.place? f t matches some (.bits ..)).filterMap (Sem.pointee? f) ++
+    (laneStores f).filterMap fun ((_, _, _, c, pl), _) => if pl matches .bits .. then some c else none)
     |>.toList.eraseDups.toArray
 
 /-- The types with a dictionary of their own (`memDict`) that `f` loads from memory, the items of its slices
@@ -1895,7 +1951,8 @@ def writtenTys (f : Func) : Array TyId :=
   let written := (allInsts f.body).filterMap fun i => match i.op with
     | .store p v => if inMem p && !constStored f v then valTy? tys v else none
     | _ => none
-  (written ++ (tagUnions f).filterMap (unionTag? f)).filter (memDict f)
+  let cells := (laneStores f).filterMap fun ((_, _, _, c, pl), _) => if pl matches .cell .. then some c else none
+  (written ++ cells ++ (tagUnions f).filterMap (unionTag? f)).filter (memDict f)
 
 /-- The optional, error union and tuple types of `f`'s parameters and register locals, and those that it
 reads or writes. Those of its other values need no law of `SemStruct`: a step computes on them. -/
@@ -2064,6 +2121,7 @@ def hasPlaces (f : Func) : Bool :=
   !(placeTys f).isEmpty || (allInsts f.body).any fun i => match i.op with
     | .fieldPtr b _ => f.placeTy i.ty || (valTy? tys b).any f.placeTy
     | .elemPtr .. | .bitcast .. => f.placeTy i.ty
+    | .vectorStoreElem .. => true
     | _ => false
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
@@ -4464,7 +4522,7 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
       let several (op : HelperOp) (name : String) (used : Bool) := if used then
         #[(s!"{name}_{fmt.width}", s!"floatSeveral {air} .{name} {floatFmt fmt}", bool (Sem.floatSeveral f op fmt))]
         else #[]
-      several .mul "mul" (ops.any (· matches .arith .mul ..)) ++
+      several .mul "mul" (ops.any (· matches .arith .mul .. | .reduce .mul _)) ++
       several .div "div" (ops.any (· matches .div .. | .divFloat ..)) ++
       several .rem "rem" (ops.any (· matches .div .rem .. | .div .mod ..)) ++
       several .sqrt "sqrt" (ops.any (· matches .sqrt _)) ++
@@ -4483,6 +4541,16 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
       out := out.push <| s!"theorem {air}_routes_{fmt.width} (a b c : Zig.Float {floatFmt fmt}) :\n" ++
         s!"    floatMulAdd {air} a b c = floatMulAddBy {air} {routes} a b c := floatMulAdd_by (by decide +kernel) a b c"
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+
+/-- The types of the flagged operations of `f` (`Sem.fastBinTys?`, `Sem.fastUnTys?`), which the kernel evaluates. -/
+def fastFacts (f : Func) (air : String) : Array String :=
+  let tys := instTys f
+  let facts := (allInsts f.body).filterMap fun i => (fastTys? f (tys[·]?) i).map fun (at_, n, fmt) =>
+    (if i.op matches .fastBin .. then "Bin" else "Un", at_, s!"some ({opt toString n}, {floatFmt fmt})")
+  if facts.isEmpty then #[] else
+    let facts := facts.toList.eraseDups.toArray.zipIdx
+    facts.map (fun ((kind, at_, res), k) => s!"theorem {air}_fast{k} : fast{kind}Tys? {air} {at_} = {res} := rfl") ++
+      #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map fun (_, k) => s!"{air}_fast{k}")}", ""]
 
 /-- The laws of the vectors of `f` (`Air2Lean/SemVec.lean`): its parameters' types, and per lane-wise
 operation `<id>` on vectors its scalar arm `<air>_k<id>`, the operation as a `laneStep` of it, and the step
@@ -4524,7 +4592,7 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     let some (n, c) := Sem.vecTy? f i.ty | continue
     let some opT := printOp op | continue
     let some opV := printOp i.op | continue
-    let cs := vs.map fun | .inst x => ((tys[x]?).bind (Sem.vecTy? f)).elim 0 (·.2) | _ => 0
+    let cs := vs.map fun v => ((valTy? tys v).bind (Sem.vecTy? f)).elim 0 (·.2)
     let names := ["a", "b", "d"].take vs.length
     let k := s!"{air}_k{i.id}"
     let envOf := s!"(laneEnv [{", ".intercalate ((cs.zip names).map fun (c, v) => s!"({c}, [{(lane c).encF} {v}])")}] 0)"
@@ -5115,6 +5183,36 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
         s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = loadAs {air} {ct} {q} {al} := {load}",
         s!"theorem {air}_storePlace{t} (env : Env) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env {air}_place{t} {a} q v = storeAs {air} env {q} {al} v := {store}"]
       names := names ++ ["placeOf", "loadPlace", "storePlace"].map (s!"{air}_{·}{t}")
+  for u in ((laneStores f).map (·.1.1)).toList.eraseDups do
+    let some ((t, a, n, c, place), _) := (laneStores f).find? (·.1.1 == u) | continue
+    let some sc := scalar? f c | continue
+    let w := (f.dialect.ptrBytes * 8)
+    let bound (k : String) := s!"Zig.checkIndex (BitVec.ofNat 64 {n}) {k}"
+    let vals := ((laneStores f).filter (·.1.1 == t)).map (·.2) |>.toList.eraseDups
+    match place with
+    | .bits _ host _ d =>
+      let some D := packedDict? f c | continue
+      let big := f.dialect.bigEndian
+      let op := "Zig.storeLane" ++ if big then "Of .big" else ""
+      let bit (k : String) := if big then s!"(Zig.laneBitOf .big {n} {d.bits} {k})" else s!"({k} * {d.bits})"
+      let (at_, idx, law) := if big then ("AtOf .big", "i", "Cert.storeLaneAtOf_checked (by decide) _ _ _ _ .big i")
+        else ("At", "(i.setWidth 64)", "Cert.storeLaneAt_checked (by decide) _ _ _ _ (by decide) i")
+      out := out ++ #[
+        s!"def {air}_lane{t} (k : Nat) : Place := .bits .lane {host} (Zig.laneBitOf {order} {n} {d.bits} k) {D}",
+        s!"theorem {air}_laneAt{t} (k : Nat) : laneAt? {air} {t} {a} k = some ({air}_lane{t} k, {a}) := rfl",
+        s!"theorem {air}_putLane{t} (k : Nat) (q : Zig.Ptr) (w : Value) (hw : Encodes {sc.encF} {sc.decF} w) :\n    Cert.putPlace {air} ({air}_lane{t} k) {a} q w = {op} (α := {sc.lean}) {host} {a} {bit "k"} q ({sc.decF} w) :=\n  Cert.putPlace_via {air}_packed{c}.via (fun _ _ => by exact {if big then "Cert.storeBits_lane .." else "Zig.storeLaneOf_little .."}) q hw",
+        s!"theorem {air}_storeLane{t} (q : Zig.Ptr) (i : BitVec {w}) (x : {sc.lean}) :\n    Zig.storeLane{at_} (α := {sc.lean}) {n} {host} {a} q i x = (do {bound idx}; {op} {host} {a} {bit s!"{idx}.toNat"} q x) :=\n  {law}"]
+      for (v, j) in vals.zipIdx do
+        out := out.push s!"theorem {air}_lanePlace{t}_{j} (env : Env) (k : Nat) (q : Zig.Ptr) :\n    storePlace {air} env ({air}_lane{t} k) {a} q {printVal v} false = (do Cert.putPlace {air} ({air}_lane{t} k) {a} q (← StateT.lift (operand {air} env {printVal v}))) :=\n  Cert.storePlace_put {air} env rfl {a} q rfl"
+      names := names ++ ["laneAt", "putLane", "storeLane"].map (s!"{air}_{·}{t}") ++ (List.range vals.length).map (s!"{air}_lanePlace{t}_{·}")
+    | .cell .. =>
+      let some (size, _) := Sem.layoutOf f c | continue
+      let al := Nat.gcd a size
+      out := out ++ #[
+        s!"def {air}_lane{t} (k : Nat) : Place := .cell {c} (k * {size})",
+        s!"theorem {air}_laneAt{t} (k : Nat) : laneAt? {air} {t} {a} k = some ({air}_lane{t} k, {al}) := rfl",
+        s!"theorem {air}_lanePlace{t} (env : Env) (k : BitVec 64) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env ({air}_lane{t} k.toNat) {al} q v false = storeAs {air} env (q.elem {size} k) {al} v false :=\n  Cert.storePlace_cell {air} env {c} {size} {a} q v false k"]
+      names := names ++ ["laneAt", "lanePlace"].map (s!"{air}_{·}{t}") ++ ["Cert.storeCellAt_checked"]
   let made := (allInsts f.body).flatMap fun i => match i.op with
     | .elemPtr p _ | .bitcast _ p => match (valTy? tys p).bind fun t => (Sem.lanePtr? f t i.ty).join.map (t, ·) with
       | some (t, k) => #[(s!"lane{t}_{i.ty}", s!"lanePtr? {air} {t} {i.ty} = some (some {k})")]
@@ -5183,7 +5281,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   let packed := packedFacts c f air
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
-    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
+    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ fastFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ coerceFacts f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++ errEqFacts f air ++ optEqFacts f air ++
     osFacts c f air ++ constStoreFacts c f air ++ madeFacts c f air
 
@@ -7869,6 +7967,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if frag.any (fun f => concFuncs.contains f.name && hasPackedAtomic f) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
+      (if frag.any fun f => !(laneStores f).isEmpty then "\nimport Air2Lean.CertLaneStore" else "") ++
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
       (if frag.any checksShift then "\nimport Air2Lean.SemShift" else "") ++
@@ -7900,6 +7999,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if valued.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
+      (if frag.any fun f => (allInsts f.body).any (·.op.isFast) then "\nimport Air2Lean.CertFast" else "") ++
       (if valued.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else "") ++
       (if valued.any hasHandles then "\nimport Air2Lean.SemHandle" else "") ++
       (if frag.any fun f => !(errEqTys f).isEmpty then "\nimport Air2Lean.SemCompare" else "") ++
