@@ -6675,6 +6675,9 @@ theorem policy_weightedTardiness : program.ticked "basic.weightedTardiness" = fa
 theorem entry_weightedTardiness : program.entryTicked "basic.weightedTardiness" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_weightedTardiness
 theorem frame_weightedTardiness : program.framed "basic.weightedTardiness" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_weightedTardiness
 
+instance : Zig.Enc Job :=
+  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
+
 theorem air_absDiff_slots : slotsOf air_absDiff = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_absDiff_slots
 
@@ -6737,9 +6740,6 @@ attribute [local air_sem] air_sum_reg1 air_sum_reg3
 
 theorem air_tardiness_slots : slotsOf air_tardiness = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_tardiness_slots
-
-instance : Zig.Enc Job :=
-  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
 
 /-- struct `basic.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_basic'Job : Type := Basic.Job
@@ -6872,7 +6872,7 @@ attribute [local air_sem ↓] air_weightedTardiness_ok0
 theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
-theorem plain_0 : plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
 theorem callee_0 : panicOf? "basic.tardiness" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
@@ -8101,6 +8101,7 @@ def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify",
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_absDiff, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_clampAdd, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_classify, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_scale, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_sum, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_tardiness, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_totalWeightedTardiness, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_weightedTardiness, raw_bound_7.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩
@@ -8109,6 +8110,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_absDiff, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_clampAdd, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_classify, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_scale, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_sum, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_tardiness, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_totalWeightedTardiness, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_weightedTardiness, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_absDiff, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_clampAdd, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_classify, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_scale, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_tardiness, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_weightedTardiness, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
 

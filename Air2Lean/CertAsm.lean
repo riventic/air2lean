@@ -158,6 +158,12 @@ theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = matc
 theorem cellOf?_cell (k : InstId) (pt : TyId) (path : List Nat) : cellOf? (pure (.cell k pt path)) = some (k, pt, path) := rfl
 theorem cellOf?_ptr (p : Zig.Ptr) : cellOf? (pure (.ptr p)) = none := rfl
 
+/-- A block with another template is no spin hint. -/
+theorem spinHint_source (f : Func) (id : InstId) (ty : TyId) {source : String} (vol : Bool) (clobbers : Array String)
+    (outs ins : Array AsmOperand) (h : (source == "pause" || source == "isb") = false) :
+    spinHint f ⟨id, ty, .asm source vol clobbers outs ins⟩ = false := by
+  cases vol <;> simp only [spinHint, Op.isSpinHint, h, Bool.false_and]
+
 /-- A block that writes no memory location or one has nothing to compare. -/
 theorem guard_nil : Zig.Asm.guard [] = pure () := rfl
 theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
@@ -166,7 +172,7 @@ theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
 theorem setWidth_register {w : Nat} (x : BitVec w) (h : decide (w ≤ 128) = true) : (x.setWidth 128).setWidth w = x := by
   rw [BitVec.setWidth_setWidth_of_le _ (of_decide_eq_true h), BitVec.setWidth_eq]
 
-attribute [air_sem] asmStep asmCells asmCell? cellOf?_cell cellOf?_ptr asmApart pathsMeet asmWrites AsmPlace.loc?
+attribute [air_sem] asmStep spinHint_source asmCells asmCell? cellOf?_cell cellOf?_ptr asmApart pathsMeet asmWrites AsmPlace.loc?
   AsmPlace.isResult evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmFinish asmGuard asmOld asmNew asmStore
   asmRegionAt asmWriteRegions asmEnv asmTyBits asmOps_load asmOps_ptr? asmOps_ofPtr asmOps_void asmOps_nat?_int
   asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register guard_nil guard_one ptrOf?
