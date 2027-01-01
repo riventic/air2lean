@@ -4429,8 +4429,8 @@ def optEqTys (f : Func) : Array TyId :=
 
 /-- What a step of `f` rewrites its comparisons of optionals by (`Air2Lean/CertOptEq.lean`). -/
 def optEqFacts (f : Func) (air : String) : Array String :=
-  (optEqTys f).flatMap fun t => Option.getD (dflt := #[]) do
-    let some (.optional c) := f.types[t]? | none
+  (optEqTys f).flatMap fun (t : TyId) => Option.getD (dflt := #[]) do
+    let some (Ty.optional c) := f.types[t]? | none
     let sc ← scalar? f t
     some #[
       s!"theorem {air}_unpacked{t} : packedVal? {air} {t} = none := rfl",
