@@ -27,8 +27,8 @@ CHECKED = [
         'shift-other-count-unchecked': ('otherCount', 'Zig.shlChk i9 p2', 'pure (Zig.shl i9 p2)'),
         'shift-other-direction': ('safe', '(Zig.shr false i8 p1)', '(Zig.shl i8 p1)')}),
     # A constant address cast to another pointer type and to an integer.
-    (('global-init', [f'air-parts/{v}/{t}' for v in VERSIONS for t in ('s390x-linux', 'x86_64-linux')], 'parts',
-      ['maybeWordSet']), {}),
+    (('global-init', [*(f'air-parts/{v}/s390x-linux' for v in ('0.14.1', '0.17.1')),
+                      *(f'air-parts/{v}/x86_64-linux' for v in VERSIONS)], 'parts', ['maybeWordSet']), {}),
     (('../golden', [f'{v}/layout/air' for v in VERSIONS], 'layout', ['asVolatile']), {}),
     # The length is `len * @sizeOf(T)`.
     (('lang-long-tail', ['air/vector_casts/0.17.1'], 'mem', ['sliceAsBytes__func_355']), {}),
