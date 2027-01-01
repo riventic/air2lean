@@ -2492,11 +2492,11 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
 /-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
-values by `∃`, and would try both values of a `bool`. -/
+values by quantifiers, which it must not split into the two values of a `bool`. -/
 def noPtrSet (f : Func) : String :=
   let items := f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   noPtrSetOf f (structTys f) (f.params ++ items) ++
-    if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool" else ""
+    if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool, -Bool.forall_bool" else ""
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
