@@ -3589,16 +3589,15 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
     s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
-/-- The alternatives of `closeAlts` at Sema's check of a shift count: where it holds, the semantics' check does. One
-for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
-def shiftAlts (f : Func) (set opt : String) : Array String :=
+/-- At Sema's check of a shift count, the rules for the branch `h` where it holds: the semantics' check holds too. One
+group for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
+def shiftRules (f : Func) : Array String :=
   let widths : Array Nat := (allInsts f.body).filterMap fun i => do
     guard (shiftCheck? f i == some true)
     let .int _ w ← f.types[i.ty]? | none
     return w
   (widths.toList.eraseDups.toArray.qsort (fun v w => decide (v < w))).map fun w =>
-    let rule (name : String) := s!"{name} (n := {w}) h (by decide)"
-    s!"    | (refine ite_congr rfl (fun h => ?_) fun _ => ?_; simp{stepOpt opt} only [{rule "shlChk_lt"}, {rule "shrChk_lt"}, {set}])"
+    s!"shlChk_lt (n := {w}) h (by decide), shrChk_lt (n := {w}) h (by decide)"
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
 def loadedUnions (f : Func) : Array TyId := ((readTys f).filter (definedLoad f)).toList.eraseDups.toArray
@@ -3673,7 +3672,10 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
     (calls : Array DefinedStep := #[]) (same : Bool := false) : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  boundsStep f conc ++ shiftAlts f set opt ++ discardAlts f conc ++
+  boundsStep f conc ++
+  (shiftRules f).map (fun rules =>
+    s!"    | (refine ite_congr rfl (fun h => ?_) fun _ => ?_; simp{stepOpt opt} only [{rules}, {set}])") ++
+  discardAlts f conc ++
   (calls ++ definedSteps f air).flatMap (·.alts set opt conc same) ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -5366,7 +5368,9 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   pure <| out ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
-    s!"         intro r _; {simplify})",
+    s!"         intro r _; {simplify})"] ++
+    (shiftRules decl.source).map (fun rules =>
+      s!"      | (split; (rename_i h; simp only [{rules}, {simpSet}, *]); simp only [{simpSet}, *])") ++ #[
     s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
     -- The value and memory of a bind are two variables, as in `closeAlts`.
     (if mem && hasTry decl.source then

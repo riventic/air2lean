@@ -49,6 +49,30 @@ pub fn leftLoop(x: u24, n: u5) u24 {
     while (i < n) : (i += 1) r ^= x << i;
     return r;
 }
+/// With calls: the proof that the generated function ends only where the semantics does has the check too.
+pub fn leftCalled(x: u24, c: u5) u24 {
+    return left(x, 1) << c;
+}
+pub fn leftDown(x: u24, c: u5) u24 {
+    if (c == 0) return x;
+    return leftDown(x, c - 1) << c;
+}
+pub fn leftLoopCalls(x: u24, n: u5) u24 {
+    var r = x;
+    var i: u5 = 0;
+    while (i < n) : (i += 1) r ^= left(x, i) << i;
+    return r;
+}
+/// With a slice, and with an atomic operation.
+pub fn leftItems(xs: []const u24, c: u5) u24 {
+    var r: u24 = 0;
+    for (xs) |x| r ^= x << c;
+    return r;
+}
+pub fn leftAtomic(p: *u32, x: u24, c: u5) u24 {
+    @atomicStore(u32, p, 1, .release);
+    return x << c;
+}
 /// Lane by lane. (The lanes of the constant in Sema's check have no certificate yet.)
 pub fn leftLanes(x: @Vector(2, u24), c: @Vector(2, u5)) @Vector(2, u24) {
     @setRuntimeSafety(false);
@@ -87,6 +111,11 @@ comptime {
     _ = &rightUnsafe;
     _ = &leftStored;
     _ = &leftLoop;
+    _ = &leftCalled;
+    _ = &leftDown;
+    _ = &leftLoopCalls;
+    _ = &leftItems;
+    _ = &leftAtomic;
     _ = &leftLanes;
     _ = &rightLanes;
     _ = &setExtern;
