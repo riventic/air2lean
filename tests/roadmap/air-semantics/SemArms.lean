@@ -1019,7 +1019,7 @@ def valueChecks : List Check :=
   inRegs "len.stored" (lenLocal #[⟨4, tPU64, .sliceFieldPtr true (.inst 1)⟩, store 5 4 (cIdx 9)]) false,
   inRegs "len.passed" (lenLocal #[⟨4, tPU64, .sliceFieldPtr true (.inst 1)⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
   inRegs "len.narrow" (lenLocal (lenRead (lenTy 2) tU32 (base := 1))) false,
-  inRegs "items" (lenLocal (lenRead (lenTy 4) tMany (base := 1) (len := false))) false] ++
+  inRegs "items.local" (lenLocal (lenRead (lenTy 4) tMany (base := 1) (len := false))) false] ++
   (usesOf (.inst 3)).map fun (n, op) => inRegs s!"const.use.{n}" (constFn #[⟨4, tU8, op⟩]) false
 
 /-- Field pointers of Sema's placeholder, an `undefined` pointer (`Sem.undefField`). -/
