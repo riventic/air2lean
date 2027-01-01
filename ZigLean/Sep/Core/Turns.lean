@@ -47,7 +47,7 @@ theorem turns_add (a b : Nat) : turns (a + b) = (turns a ⋆ turns b) := fragOwn
 
 theorem turns_zero : turns 0 = emp := fragOwn_zero .turn
 
-attribute [fsym_plan] turns_add
+attribute [fsym_plan] turns_add turns_zero
 
 /-- **Turns that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.turns_drop {n : Nat} {R : FAssn} : EUpd (turns n ⋆ R) R :=

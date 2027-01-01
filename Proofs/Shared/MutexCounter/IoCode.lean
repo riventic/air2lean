@@ -155,12 +155,12 @@ variable (ids : Array (BlockId × BlockId))
 by `fsym` in its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
 theorem loop_body (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : rp.Plain) (t : ThreadId)
     (s : K.W.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.W.Inv t (AtWork (K.lo b io cn) K.workOf ids rp t) s G m d) :
+    (h : Counted.Code.body.inv K.W t (AtWork (K.lo b io cn) K.workOf ids rp t) s G m d) :
     (K.P b io cn).WP t ((K.W.body (K.lo b io cn).st.ptr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (AtWork (K.lo b io cn) K.workOf ids rp t) r.2 G' m' d' ∧
+      if K.W.again r.1 then Counted.Code.body.inv K.W t (AtWork (K.lo b io cn) K.workOf ids rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (AtWork (K.lo b io cn) K.workOf ids rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, ⟨hi, ht⟩, hk, hle⟩ := h
+  obtain ⟨hc, k, hk, hle, hi, ht⟩ := h
   have hpk : (rp.addTurns ((K.lo b io cn).left k)).Plain := Res.addTurns_plain.mpr hp
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (Lo := K.lo b io cn) (workOf := K.workOf)).wp_tick_plain,
@@ -181,7 +181,7 @@ theorem loop_body (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : rp.Plain) 
     U_hold (Lo := K.lo b io cn), shape_next, sum_le4, sum_next, set_out, set_hold, ph_out, ph_hold,
     setPart_out, setPart_hold, part_lock, part_unlock, Res.addTurns_plain,
     K.W.kB_mid, K.W.kB_stop, Counted.stepOf, K.W.cnt_setCnt, K.W.again_rep, K.W.again_stop,
-    Counted.Code.Inv, Counted.Code.Post, AtWork]
+    Counted.Code.body.inv, Counted.Code.Post, AtWork]
 
 /-- **`work`**: two runs of its loop (`Counted.Code.work_wp`). -/
 theorem work_wp (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : rp.Plain) (t : ThreadId)

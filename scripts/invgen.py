@@ -112,6 +112,8 @@ FIRST = [
      'Partial.Gen', 'Partial'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
+    ('tests/roadmap/loop-tactics/upto/Upto/Inv.lean', 'tests/roadmap/loop-tactics/upto', 'Upto.Gen', 'Upto'),
+    ('tests/roadmap/loop-tactics/wait/Wait/Inv.lean', 'tests/roadmap/loop-tactics/wait', 'Wait.Gen', 'Wait'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
      'Consume.Gen', 'Consume'),
     ('tests/roadmap/loop-tactics/fold/Fold/Inv.lean', 'tests/roadmap/loop-tactics/fold', 'Fold.Gen', 'Fold'),
@@ -122,10 +124,19 @@ FIRST = [
      'Waits'),
     ('tests/roadmap/loop-tactics/places/Counts/Inv.lean', 'tests/roadmap/loop-tactics/places', 'Counts.Forms',
      'Counts'),
+    ('tests/roadmap/loop-tactics/promises/Promises/Inv.lean', 'tests/roadmap/loop-tactics/promises', 'Promises.Forms',
+     'Promises'),
+    ('tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean', 'tests/roadmap/loop-tactics/outcomes', 'Reads.Forms',
+     'Reads'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
-    ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
-     'QueueAdt'),
+    *((f'tests/roadmap/queue-adt/QueueAdt/{inv}.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen', 'QueueAdt')
+      for inv in ('Inv', 'PushInv')),
+    ('tests/roadmap/volatile-effects/DeviceEffects/Inv.lean', 'tests/roadmap/volatile-effects', 'DeviceEffects.Gen',
+     'DeviceEffects'),
+    ('tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean', 'tests/roadmap/deadline-budget', 'DeadlineBudget.Gen',
+     'DeadlineBudget'),
+    ('tests/roadmap/event-reuse/EventReuse/PausedInv.lean', 'tests/roadmap/event-reuse', 'EventReuse.Gen', 'EventReuse'),
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
@@ -165,7 +176,11 @@ FIRST = [
     ('Proofs/Shared/Late/Inv.lean', '.', 'Proofs.Shared.Late.Forms', 'Zig.Late'),
     ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
     ('Proofs/Shared/MutexCounter/ThreadInv.lean', '.', 'Proofs.Shared.MutexCounter.ThreadForms', 'Zig.MutexCounter'),
+    ('Proofs/Shared/Counted/LoopInv.lean', '.', 'Proofs.Shared.Counted.Forms', 'Zig.Counted'),
     ('Proofs/Threads/CounterInv.lean', '.', 'Proofs.Threads.CounterForms', 'Threads.Counter'),
+    ('Proofs/Atomics/StackLoopInv.lean', '.', 'Proofs.Atomics.StackForms', 'Atomics.Stack'),
+    ('Proofs/Threadsync/EventInv.lean', '.', 'ZigLean.Sep.Std.ThreadEvent', 'Zig'),
+    ('Proofs/Threadsync/CondInv.lean', '.', 'ZigLean.Sep.Std.ThreadCond', 'Zig'),
     *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
 
@@ -174,11 +189,16 @@ FIRST = [
 # generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms',
               'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
-              'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
-              'Counts.Forms'}
+              'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Shared.Counted.Forms',
+              'Proofs.Threads.CounterForms', 'Waits.Forms',
+              'Counts.Forms', 'Reads.Forms', 'Promises.Forms', 'Proofs.Atomics.StackForms',
+              'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
 
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
+
+# The place of a thread in a sync object's code that is set twice.
+PLACE_SET = 'Zig.FPlace.set_set'
 
 # The value of each flagged float operation that a loop may fold with, and the load of an item of a region of bytes:
 # with it the arrays that a loop only reads are owned as such regions (Air2Lean/InvGenDigest.lean).
@@ -198,14 +218,28 @@ FIRST_CONTRACTS = {
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
     'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
+    'Proofs/Shared/Counted/LoopInv.lean': ('Proofs.Shared.Counted.Forms', ['Zig.Counted.Code.WorkStmt']),
     'Proofs/Threads/CounterInv.lean': (
-        'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
+        'Proofs.Threads.CounterForms',
+        [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join', 'start_ok')]),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
+    'Proofs/Atomics/StackLoopInv.lean': (
+        'Proofs.Atomics.StackInv', [f'Atomics.Stack.{step}' for step in ('wp_rload', 'wp_next', 'wp_cas')]),
+    'Proofs/Threadsync/EventInv.lean': (
+        'Proofs.Threadsync.EventSteps', ['Zig.ThreadEventCode.dwait_wp', 'Zig.FEvent.wp_load', 'Zig.FEvent.wp_cas',
+                                         'Zig.ThreadEventCode.gD_set', PLACE_SET]),
+    'Proofs/Threadsync/CondInv.lean': (
+        'ZigLean.Sep.Sync.Cond', ['Zig.FCond.wp_sload', 'Zig.FCond.wp_post', PLACE_SET]),
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
         'Proofs.Shared.Handoff.CancelForms', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
                                               'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
+    'tests/roadmap/loop-tactics/promises/Promises/Inv.lean': (
+        'Promises.Forms', [f'Promises.{f}' for f in ('TurnsStmt', 'TwiceStmt', 'SilentStmt', 'LateStmt', 'PaidStmt',
+                                                     'ValuedStmt', 'start_ok')]),
+    'tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean': (
+        'ZigLean.Sep.Sync.Event', ['Zig.FEvent.wp_load', 'Zig.FEvent.wp_cas', 'Reads.StayStep', 'Reads.LeaveStep', PLACE_SET]),
     **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
        for v in FAST_DOT},
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
@@ -235,6 +269,22 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
+    'tests/roadmap/loop-tactics/upto/Upto/Inv.lean': (
+        'UptoSpec', [f'Upto.{f}' for f in ('PumpStmt', 'SeekStmt', 'SendAllStmt', 'PumpFromStmt', 'PumpThenStmt',
+                                           'PumpAnyStmt', 'PumpMoreStmt', 'tick_spec', 'attempt_spec', 'send_spec')]),
+    'tests/roadmap/loop-tactics/wait/Wait/Inv.lean': (
+        'WaitSpec', [f'Wait.{f}_spec' for f in ('move', 'read', 'poll')]),
+    # (a read of the status register that the loop waits on)
+    'tests/roadmap/volatile-effects/DeviceEffects/Inv.lean': (
+        'DeviceEffects.Spec', ['DeviceEffectsProofs.status_poll']),
+    # (the statement of the function with the loop, and the calls through the two pointers)
+    'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
+        'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
+    # (the statement of the function with the loop, the push it calls and what one more pushed item does)
+    'tests/roadmap/queue-adt/QueueAdt/PushInv.lean': (
+        'QueueAdt.PushSpec', [f'QueueAdt.{c}' for c in ('PushAllStmt', 'ring_push', 'pushed_take_upd')]),
+    'tests/roadmap/event-reuse/EventReuse/PausedInv.lean': (
+        'EventReuse.PausedSpec', ['EventReuse.Paused.SolvePausedStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (
@@ -301,6 +351,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/partial': ('tests/roadmap/loop-tactics/partial/variants',
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/upto': ('tests/roadmap/loop-tactics/upto/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/wait': ('tests/roadmap/loop-tactics/wait/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
           ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout', 'wide']),
