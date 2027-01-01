@@ -4049,6 +4049,36 @@
    "request": "Size and disjointness laws for each kind of dictionary, and the size theorem of each function, so that the two encodings are equal. Fixture: `optionalOf`, `resultOf` and `triedOf` of tests/roadmap/undef-values (4 versions each).",
    "workaround_sites": [],
    "deletion_plan": "No workaround: the functions are refused (`Certificate.madeReason`)."
+  },
+  {
+   "id": "cert-shift-before-check",
+   "title": "No certificate for a shift that runs before Sema's check of its count (`>>`)",
+   "status": "open",
+   "requester": "V02, claude/v02-operands-2 (PR #1733, 2027-01-01)",
+   "progress": "Not started. With a count out of range the semantics is `.illegal` at the shift, the generated code goes on to Sema's panic, so the two are not equal.",
+   "request": "Move the shift behind its check before the certificate, as `Canon` moves a pointer formation (docs/air-semantics.md, Moving a pointer formation later), which holds up to `≼`. Fixtures: `mixedShr` of tests/roadmap/illegal-behavior/shift-air and `shift.shr40` of tests/roadmap/bitops-native.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround: the functions are refused (`Certificate.boundsReason`)."
+  },
+  {
+   "id": "cert-unchecked-slicing",
+   "title": "No certificate for a slicing that Sema does not check",
+   "status": "open",
+   "requester": "V02, claude/v02-operands-2 (PR #1733, 2027-01-01)",
+   "progress": "Not started. The generated code is `.illegal` at a slicing out of bounds (`Zig.checkSliceEnd`), the semantics only at an access, so the two are not equal.",
+   "request": "A maintainer decision: the semantics checks the bounds of a slicing too, or the certificate states `≼` for such a function. Fixtures: `array_values.trusting`, and `ib.sliceArray`, `ib.sliceEnd` and `ib.sliceCastArray` of tests/roadmap/illegal-behavior.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround: the functions are refused (`Certificate.boundsReason`)."
+  },
+  {
+   "id": "cert-packed-constant",
+   "title": "No certificate for a constant of a packed union, or of a packed struct with one",
+   "status": "open",
+   "requester": "V02, claude/v02-operands-2 (PR #1733, 2027-01-01)",
+   "progress": "Not started. A packed union has no values in the certificate fragment (`Certificate.scalar?`), so its constants have no term.",
+   "request": "Values of packed unions as their bits: a `Scalar` and a `PackedLaw` (Air2Lean/CertPacked.lean). Fixtures: `setUnion` and six more functions of tests/roadmap/packed-casts, `packed_const016.passConst`.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround: the functions are refused (`Certificate.operandWord`)."
   }
  ],
  "mechanisms": [
