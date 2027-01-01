@@ -355,9 +355,10 @@ A certificate runs a body from the left (`Air2Lean/SemRun.lean`). In `x >>= k`, 
 the body, before it knows the value of `x`, and again with the value: twice the time for each block on the way. So a
 bind on a frame is `after x k` (`afterMem`, `afterRes` for a step of the memory and a result), whose congruence rule
 takes `simp` into `x` only, and `execTo` is an instruction, the rest of its body and what follows that body, in these
-terms. A `match` on a value at the head of a run is reduced when the value is known (`reduceRun`), so no other arm is
-normalized. After `simp`, each loop of the step needs its own lemma. `refine` with the lemma of another loop would unfold
-both to compare them, so a function with several loops tries the lemmas `with_reducible` first (`of_loop`).
+terms. A panic and an unreachable point are a `throw`, which drops what follows. A `match` on a value at the head of a
+run is reduced when the value is known (`reduceRun`), so no other arm is normalized. After `simp`, each loop of the
+step needs its own lemma. `refine` with the lemma of another loop would unfold both to compare them, so a function
+with several loops tries the lemmas `with_reducible` first (`of_loop`).
 
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
