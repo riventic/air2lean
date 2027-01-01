@@ -50,6 +50,10 @@ theorem afterMem_eq [BodyMonad M Tgt] (x : MemM α) (k : α → M β) : afterMem
 theorem afterRes_eq [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
     afterRes x k = BodyMonad.mem (StateT.lift x) >>= k := rfl
 
+theorem run_liftR [BodyMonad M Tgt] (x : Result α) (fr : Frame) :
+    (liftR x : StateT Frame M α).run fr = afterRes (lead x) fun a => pure (a, fr) := by
+  simp only [liftR, liftMem, StateT.run_lift, afterRes, lead]
+
 theorem after_ite (c : Prop) [Decidable c] (x y : M (α × σ)) (k : α → σ → M β) :
     after (if c then x else y) k = if c then after (lead x) k else after (lead y) k := by split <;> rfl
 theorem afterMem_ite [BodyMonad M Tgt] (c : Prop) [Decidable c] (x y : MemM α) (k : α → M β) :
@@ -149,11 +153,10 @@ theorem execAt_ofExcept {α β : Type} (g : α → Value) (e : Except Zig.ErrNam
     (match Value.ofExcept g e with | .errOk x => ok x | .errErr n => err n | _ => other) =
       match e with | .error n => err n | .ok x => ok (g x) := try_ofExcept g e ok err other
 
-theorem run_liftR (x : Result α) (fr : Frame) :
-    (liftR x : StateT Frame M α).run fr = afterRes (lead x) fun a => pure (a, fr) := by
-  simp only [liftR, liftMem, StateT.run_lift, afterRes, lead]
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
     (execBody c l env).run fr = bodyAt (lead l) c env fr := rfl
+theorem bodyAt_nil (c : Ctx M) (env : Env) (fr : Frame) : bodyAt [] c env fr = afterRes (lead stuck) fun e => pure (e, fr) := by
+  rw [bodyAt, execBody, run_liftR]
 theorem run_execSwitch (c : Ctx M) (x : Value) (l : List SwitchCase) (el : Array Inst) (env : Env) (fr : Frame) :
     (execSwitch c x l el env).run fr = switchAt (lead l) c x el env fr := rfl
 theorem switchAt_nil (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) :
@@ -255,8 +258,6 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
     cases x <;> first | rfl | exact run_liftR ..
   all_goals first | rfl | simp only [execInst, execAt, bodyAt, lead, run_bind_after]
 
-theorem bodyAt_nil (c : Ctx M) (env : Env) (fr : Frame) : bodyAt [] c env fr = afterRes (lead stuck) fun e => pure (e, fr) := by
-  rw [bodyAt, execBody, run_liftR]
 theorem bodyAt_cons (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
     bodyAt (i :: rest) c env fr = execAt c i rest env fr := by
   rw [bodyAt, execBody, run_execInst]
