@@ -2569,6 +2569,11 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
       | _ => none
     let later := stores.toList.dropWhile fun p => match p with | .inst b => parts.contains b | _ => false
     later.length > 2
+  -- Each block with a local adds its steps to the one `simp` call of the function: with eight of them, the 22 functions of
+  -- a translation (tests/roadmap/c-ptr-arith, `signed`) pass one by one, but not within certificate_check.py's limit.
+  let nested := regs.filter fun a => !top.any (·.id == a)
+  if let some a := if nested.size > 4 then nested[4]? else none then
+    throw s!"inst {a}: a register local inside a nested body, after four others"
   for a in regs do
     let late := s!"inst {a}: a register local set late in a function with a loop"
     if hasLoop && !conc && steps && !early.contains a then throw late

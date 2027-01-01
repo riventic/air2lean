@@ -58,6 +58,10 @@ def loop (body again : List Inst) : Inst :=
   let exit : Inst := ⟨36, 3, .condBr (.bool true) #[br 37 30] again.toArray⟩
   block 30 [⟨31, 3, .loop (body ++ [exit]).toArray⟩]
 
+/-- `n` blocks with a local each. -/
+def nestedLocals (n : Nat) : List Inst := store 10 1 (.inst 0) ::
+  (List.range n).map fun k => let b := 100 + 10 * k; block b [alloc (b + 2), store (b + 3) (b + 2) (.inst 0), load (b + 4) (b + 2), br (b + 5) b]
+
 def early' (id : Nat) : Option String := some s!"inst {id}: a register local read before it is set"
 def early : Option String := early' 1
 def afterLoop (id : Nat) : Option String := some s!"inst {id}: a register local set after a loop"
@@ -90,6 +94,9 @@ def checks : List (String × Option String × Option String) := [
   -- A local in a nested body.
   ("nested", reason false [store 10 1 (.inst 0), block 11 [alloc 12, store 13 12 (.inst 0), load 14 12, br 15 11]], none),
   ("nested.early", reason false [store 10 1 (.inst 0), block 11 [alloc 12, load 13 12, br 14 11]], early' 12),
+  -- At most four of them (the cost of a step).
+  ("nested.four", reason false (nestedLocals 4), none),
+  ("nested.five", reason false (nestedLocals 5), some "inst 142: a register local inside a nested body, after four others"),
   -- Set in each branch that leaves the block, or in one of them only.
   ("branches", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [store 13 1 (.inst 0), br 14 10], load 20 1], none),
   ("branches.one", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [br 14 10], load 20 1], early),
