@@ -56,9 +56,10 @@ private def printPolicy (p : TickPolicy) : String := s!"⟨{bool p.loop}, {bool 
 private def heartbeats (size : Nat) : String :=
   if size == 0 then "" else s!"set_option maxHeartbeats {200000 * (1 + size)} in\n"
 
-/-- The recursion depth of a proof that goes through a list with an item for each of the program's `size` functions. -/
-def depth (size : Nat) : String :=
-  if size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * size} in\n"
+/-- The budget of a proof that goes through a list with an item for each of the program's `size` functions: heartbeats
+that grow with the list, and above 60 of them also a recursion depth. -/
+def listBudget (size : Nat) : String :=
+  heartbeats (size / 8) ++ if size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * size} in\n"
 
 /-- The lines of the theorem `name` about `program`, which the certificate calls `prog` and whose functions it calls
 `<source>_<i>`. -/
@@ -125,13 +126,13 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   let codesOf := (base.map (·.written.name)).getD name
   if base.isNone then
     lines := lines.push s!"theorem {name}_order : {eval}increasing {codes} = true := by decide +kernel\n"
-  let deep := depth table.size
-  lines := lines.push (s!"{deep}theorem {name}_all : {eval}Rows {codes} {refsOf} {prog}.funcs.toList {owner}_rows :=\n" ++
+  let budget := listBudget table.size
+  lines := lines.push (s!"{budget}theorem {name}_all : {eval}Rows {codes} {refsOf} {prog}.funcs.toList {owner}_rows :=\n" ++
     s!"  ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n")
   if base.isNone then
     lines := lines.push (s!"theorem {name}_names : ({prog}.funcs.toList.map (·.name)).Nodup :=\n" ++
       s!"  {eval}names_nodup {name}_order {name}_all (by decide +kernel)\n")
-  lines := lines.push (s!"{deep}{heartbeats (table.size / 16)}theorem {name} : {prog}.tickPolicies =\n    #[" ++
+  lines := lines.push (s!"{budget}theorem {name} : {prog}.tickPolicies =\n    #[" ++
     ",\n      ".intercalate (table.toList.map entry) ++
     s!"] :=\n  {eval}tickPolicies_of {codesOf}_order {(base.map (·.refs)).getD "rfl"} {name}_all\n" ++
     s!"    (by decide +kernel) (by decide +kernel) rfl {owner}_table\n")

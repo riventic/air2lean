@@ -4067,24 +4067,26 @@ def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++
 that the AIR does not have (`boundsReason`): each branch and each result of `numLaws` that returns gives its
 inequality, and a check that these decide goes away. `with_reducible`: the result of any other step (a read of a
 slice) is no sum, and unfolding it to find out is slow. `conc`: the step is one of trees (`Air2Lean/SemConc.lean`),
-where a pure step and a check are lifted. -/
+where a pure step and a check are lifted. Unfolding two trees that differ goes as deep as the function is long, and no
+alternative after a recursion limit is tried, so there every alternative is reducible (`closeAlts`). -/
 def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let simpOnly (rules : String) := s!"simp (config := \{ failIfUnchanged := false }) only [{rules}]"
   let at_ := simpOnly s!"le_toNat, lt_toNat, eq_toNat, {nums}" ++ " at h"
-  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
-    else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
+  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "bind_congr_pureC")
+    else ("StateT.run_pure", "memcpy_count", "bind_congr_result")
+  let refine := if conc then "with_reducible refine" else "refine"
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
     s!"    | (rw [{rule} ?bound]; (case bound => {simpOnly nums}; omega); simp only [{done}, pure_bind])"
   let results := " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
-    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {nums}"}; omega))"
-      else s!"    | (refine ({count} (by omega) ..).trans ?_)",
-    s!"    | ({congr} fun _ h => ?_; first | {results})",
-    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
+    if narrowPtr f then s!"    | ({refine} ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {nums}"}; omega))"
+      else s!"    | ({refine} ({count} (by omega) ..).trans ?_)",
+    s!"    | ({refine} {congr} fun _ h => ?_; first | {results})",
+    s!"    | ({refine} ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- At Sema's check of a shift count, the rules for the branch `h` where it holds: the semantics' check holds too. One
 group for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
@@ -4176,8 +4178,10 @@ of a bind are two variables at a `try`: `split` then puts the case of the value 
 syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
 def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
-  let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
-  let bind := "    | (refine bind_congr fun _ => ?_)"
+  -- As in `boundsStep`.
+  let refine := if conc && checksBounds f then "with_reducible refine" else "refine"
+  let branch := s!"    | ({refine} ite_congr rfl (fun _ => ?_) fun _ => ?_)"
+  let bind := s!"    | ({refine} bind_congr fun _ => ?_)"
   -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
   let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
   boundsStep f conc ++
@@ -5335,7 +5339,7 @@ def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String
 /-- The oracle `name` of the type `oracle`, in the monad `monad`: a definition for each name of `arms`, over `args`, and
 `other` for any other name (`Sem.answer`). `<name>_at_<i>` is the equation of the name at place `i`, for `simp`. -/
 private def answersCert (name oracle monad doc other : String) (arms : Array (String × String)) : Array String :=
-  let deep := PolicyCert.depth arms.size
+  let deep := PolicyCert.listBudget arms.size
   let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
   #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
     s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup :=\n  names_of (names := {list (str ·.1) arms}) rfl (by decide +kernel)\n",
@@ -7688,7 +7692,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    PolicyCert.depth program.funcs.size ++ "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
+    PolicyCert.listBudget program.funcs.size ++ "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC :=",
     "  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)",
@@ -8108,7 +8112,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "/-- The generated program satisfies every certified function's AIR equation. -/",
     "theorem gen_fixpoint : Fixpoint program gen table :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    PolicyCert.depth program.funcs.size ++ "/-- The AIR semantics restricted to the certified names, using the complete original",
+    PolicyCert.listBudget program.funcs.size ++ "/-- The AIR semantics restricted to the certified names, using the complete original",
     "program's lookup and cost policy, is below the",
     "generated program: every terminating AIR behaviour is the generated definition's. -/",
     s!"theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
