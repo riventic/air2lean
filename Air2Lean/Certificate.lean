@@ -2960,7 +2960,7 @@ def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Ar
       if let some why := restricted? f then
         throw s!"a function with a slice parameter and a parameter of {why}"
       -- Nor does one hold the bytes of a pointer (`Sem.Value.noPtr`), which those of an untagged union can be.
-      if f.params.any fun p => !f.plainSlice p && !(structsIn f #[p]).all fun t => !isRawUnion f t then
+      if f.params.any fun p => !f.plainSlice p && (structsIn f #[p]).any (isRawUnion f) then
         throw "a function with a slice parameter and a parameter of an `extern` or `packed` union"
       -- Its statement is for every memory (`GlobalsRo.of_noBlocks`).
       if f.globals.any (·.block.isSome) then
