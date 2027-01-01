@@ -844,7 +844,7 @@ def check_struct_values(binary, tmp):
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
-    'orHigh': 'a parameter', 'orSide': 'in an optional',
+    'orSide': 'in an optional',
     'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
@@ -852,7 +852,7 @@ UNION_PARTS = [
     ['coarse', 'lefts', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
-    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orHigh', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
@@ -1170,8 +1170,6 @@ def check_places(binary, tmp):
             reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
-# The functions of casts/casts.zig without a certificate, and why: a word of the reason.
-CAST_EXCLUDED = {'toBytes': 'a type whose bits have no rule'}
 # Mutants of the generated modules of Zig 0.17.1 for x86_64, as in `BIT_MUTANTS`, per source: bits read without the
 # test of the enum, a NaN's bits determined in a cast from and to a float field, other bits, another `bool`, and an
 # enum's failed check as illegal behaviour in place of Sema's panic.
@@ -1215,7 +1213,7 @@ def check_packed(binary, tmp, excluded, mutants):
 
 def check_casts(binary, tmp):
     """`@bitCast` from and to packed structs."""
-    check_packed(binary, tmp, {'casts': CAST_EXCLUDED}, CAST_MUTANTS)
+    check_packed(binary, tmp, {}, CAST_MUTANTS)
 
 
 # Mutants as in `CAST_MUTANTS`: the other comparison, a NaN's bits compared as the model's, a constant with another
@@ -1238,8 +1236,6 @@ def check_compares(binary, tmp):
     check_packed(binary, tmp, {}, COMPARE_MUTANTS)
 
 
-# The functions of constants/ without a certificate, and why: a word of the reason.
-CONSTANT_EXCLUDED = {'slices': {'partly': 'an error constant'}}
 # Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
 CONSTANT_MUTANTS = {
     'constants': {
@@ -1268,7 +1264,7 @@ CONSTANT_MUTANTS = {
 
 def check_constants(binary, tmp):
     """Constants with pointers and slices in them, at every position of an operand."""
-    check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
+    check_packed(binary, tmp, {}, CONSTANT_MUTANTS)
 
 
 # The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
@@ -1290,7 +1286,7 @@ ERR_STORE_MUTANTS = {
         'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
         'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
-                                  'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
+                                  'if i2 then (do\n        pure (.ret (.error "Nope"', 'step', 'errs'),
         'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
         'err-store-copy-other-place': ('copied', '2 p0 i2)\n    pure .ret) : Zig.MM copiedLocals', '2 p1 i2)\n    pure .ret) : Zig.MM copiedLocals'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
