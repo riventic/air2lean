@@ -222,13 +222,13 @@ NULL_GEN_MUTATIONS = {
 # Values carried as bytes: the certified functions of tests/roadmap/undef-values, some reasons of the others, and the
 # functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
 CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
-    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
-    'badRefs badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch '
-    'okFilled okNested okNestedOf okParam okPointerArg okRefs okStruct okStructOf okThrough okTupleOf pass refs state stateOf '
-    'through tupleOf').split())]
+    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badOptional badParam badPointerArg '
+    'badRefs badResult badScalar badStruct badStructOf badThrough badTupleOf badWhole branch bufOf complete lenOf nested nestedOf '
+    'okArray okArrayOf okBranch okFilled okNested okNestedOf okOptional okParam okPointerArg okRefs okResult okStruct okStructOf '
+    'okThrough okTried okTupleOf optional pass refs result scalar state stateOf through tried tupleOf whole').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
-                    'whole': '`aggregateInit` of a value carried as bytes'}
+                    'optionalOf': '`wrapOptional` of a value carried as bytes, of operands known only at run time'}
 CARRIED_CHECKED = 'array badArray bufOf lenOf nested okNested okStruct okThrough state through'.split()
 # Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
 CARRIED_MUTATIONS = {

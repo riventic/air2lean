@@ -3,8 +3,9 @@
 
     python3 -B tests/roadmap/air-semantics/const_certificates.py BINARY
 
-Each row of `PROGRAMS` has the words of `undefined` pointers in operands (undef-operands/words.zig) or the stores of
-constants by their bytes, with undefined parts (global-init/parts.zig) and with NaNs (nan-bits, big-endian/f80.zig). In every export of a
+Each row of `PROGRAMS` has the words of `undefined` pointers in operands (undef-operands/words.zig), the constants
+carried as bytes (there and in undef-values/values.zig), or the stores of constants by their bytes, with undefined
+parts (global-init/parts.zig) and with NaNs (nan-bits, big-endian/f80.zig). In every export of a
 row its functions certify, and those of `excluded` do not. Lean checks the certificate of the row's last export, and
 each mutant of that export's generated module fails it at the step theorem of its function. The runner is test_lean.py's.
 """
@@ -20,17 +21,25 @@ import test_lean  # noqa: E402
 VERSIONS = test_lean.VERSIONS
 WORD = '(← Zig.callM Zig.undefPtr)'
 # (exports, prefix, certified functions, functions without a certificate, mutants: name -> (function, text of the
-# generated module, its replacement)). `argUnread` passes an `undefined` struct (`Zig.undefArg`), `argCarried` a
-# struct carried as bytes, and `argIndirect` calls through a pointer (it needs `ops`' targets `both` and `swapped`).
+# generated module, its replacement)). `argUnread` passes an `undefined` struct (`Zig.undefArg`), and `argIndirect`
+# calls through a pointer (it needs `ops`' targets `both` and `swapped`).
 PROGRAMS = [
     (['undef-operands/air-words-wasm32/0.17.1', *(f'undef-operands/air-words/{v}' for v in VERSIONS)], 'words.',
-     ['after', 'argAfter', 'argBefore', 'argMade', 'argUnion', 'args', 'argsSwapped', 'before', 'blockStruct',
-      'blockValue', 'both', 'held', 'number', 'result', 'resultStruct', 'swapped', 'unread'],
-     ['argCarried', 'argIndirect', 'argUnread'], {
+     ['after', 'argAfter', 'argBefore', 'argCarried', 'argMade', 'argUnion', 'args', 'argsSwapped', 'before',
+      'blockStruct', 'blockValue', 'both', 'held', 'number', 'result', 'resultStruct', 'swapped', 'unread'],
+     ['argIndirect', 'argUnread'], {
+         'made-const-defined-part': ('argCarried', '8 (Array.replicate 4 .undef)', '8 (Array.replicate 4 (.int 0))'),
+         'made-const-other-value': ('argCarried', 'n := (7 : BitVec 32)', 'n := (6 : BitVec 32)'),
          'undef-pointer-no-word': ('argUnion', f'(held (Choice.p {WORD}))', '(held (Choice.p Zig.Ptr.null))'),
          'undef-pointers-swapped': (
              'argMade', f'pure {{ a := {WORD}, n := p0, b := {WORD} : Three }}',
              'do let b ← Zig.callM Zig.undefPtr; let a ← Zig.callM Zig.undefPtr; pure { a := a, n := p0, b := b : Three }'),
+     }),
+    # Constants that a function returns as bytes, and callers that read them.
+    ([f'undef-values/air/{v}' for v in VERSIONS], 'values.',
+     ['badScalar', 'badWhole', 'okResult', 'optional', 'result', 'scalar', 'whole'], [], {
+         'made-const-short-undef': ('whole', '(Array.replicate 16 .undef)', '(Array.replicate 15 .undef)'),
+         'made-const-other-error': ('result', '(.error "Big" :', '(.error "Small" :'),
      }),
     # At Zig 0.14.1 the pointers of these stores are outside the fragment.
     ([*(f'global-init/air-parts/{v}/x86_64-linux' for v in VERSIONS[1:]), 'global-init/air-parts/0.17.1/wasm32-freestanding',

@@ -1035,7 +1035,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       if let .arrayElemVal _ n := i.op then vals [n]
       return
     | none => unless i.op matches .arg _ | .block _ | .br .. | .ret _ | .call .. | .load _ | .store .. do
-      throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes"
+      let runTime := if (Sem.Cert.madeOf i.op).isSome then ", of operands known only at run time" else ""
+      throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes{runTime}"
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
   -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
   let vecOf (n : Option Nat) (v : Val) : Except String TyId := match v with
@@ -3648,7 +3649,10 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
     Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
+  -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
+  let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
   boundsStep f conc ++ discardAlts f conc ++
+  (if isErr then #[s!"    | (with_reducible refine errUnionAt_congr (fun _ h => ?_) (fun _ h => ?_) <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])"] else #[]) ++
   (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -7029,9 +7033,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       let s := sig target.source
       let targetArgs := if target.loop.isSome then target.values else s.ps.map (fun (i, _) => s!"p{i}")
       if group.recursive then lines := lines ++ inductionBudget members
-      -- A callee that makes a constant's bytes is a closed term: unification would evaluate them.
+      -- A callee that makes a constant's bytes can be a closed term, and its run too: unification would evaluate them.
       let closed := complete.filter fun (decl, _, _) => externals.contains decl.emitted.id && !(madeConsts decl.source).isEmpty
-      unless closed.isEmpty do lines := lines.push s!"seal {" ".intercalate (closed.map (·.2.1)).toList} in"
+      unless closed.isEmpty do lines := lines.push s!"seal Air2Lean.Sem.runOn {" ".intercalate (closed.map (·.2.1)).toList} in"
       if target.loop.isSome then
         lines := lines ++ #[
           s!"/-- One generated helper iteration is below its canonical AIR iteration. -/",

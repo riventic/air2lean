@@ -224,6 +224,17 @@ theorem option_optionAt (α : Type) (size : Nat) (bs : Array Zig.Byte) :
 theorem errUnion_errUnionAt (α : Type) (b : Nat) (d : Option Zig.ErrorDomain) (size align : Nat)
     (bs : Array Zig.Byte) : Zig.Bytes.errUnion (α := α) b d size align bs = errUnionAt b d size align bs := rfl
 
+/-- A `try` on a carried error union: each side decodes it again for the payload or the error. In the case of an error
+and in that of a payload, decoding it is the value that it gave. -/
+theorem errUnionAt_congr {β : Type} {b size align : Nat} {d : Option Zig.ErrorDomain} {bs : Array Zig.Byte}
+    {k₁ k₂ : Except Zig.ErrName (Array Zig.Byte) → Result β}
+    (he : ∀ n, errUnionAt b d size align bs = pure (.error n) → k₁ (.error n) = k₂ (.error n))
+    (ho : ∀ v, errUnionAt b d size align bs = pure (.ok v) → k₁ (.ok v) = k₂ (.ok v)) :
+    errUnionAt b d size align bs >>= k₁ = errUnionAt b d size align bs >>= k₂ :=
+  bind_congr_result fun
+    | .error n, h => he n h
+    | .ok v, h => ho v h
+
 theorem extract_part (bs : Array Zig.Byte) (off size : Nat) :
     (bs.extract off (off + size)).extract 0 size = bs.extract off (off + size) := by
   rw [Array.extract_extract, Nat.add_zero, Nat.min_self]
