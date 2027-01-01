@@ -4081,9 +4081,12 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
   let drop (rule : String) :=
     s!"    | (rw [{rule} ?bound]; (case bound => {simpOnly nums}; omega); simp only [{done}, pure_bind])"
   let results := " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")
-  #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
-    -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
-    if narrowPtr f then s!"    | ({refine} ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {nums}"}; omega))"
+  -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
+  let counts := s!"(case count => {simpOnly (if narrowPtr f then s!"toNat_wide32, {nums}" else nums)}; omega)"
+  -- Reducible, a copy that is the last step of a tree is no bind.
+  let last := if conc then #[s!"    | (with_reducible refine {count}_map ?count ..; {counts})"] else #[]
+  #[drop "checkSliceEnd_of", drop "checkCopyLen_of"] ++ last ++ #[
+    if narrowPtr f then s!"    | ({refine} ({count} ?count ..).trans (bind_congr fun _ => ?_); {counts})"
       else s!"    | ({refine} ({count} (by omega) ..).trans ?_)",
     s!"    | ({refine} {congr} fun _ h => ?_; first | {results})",
     s!"    | ({refine} ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
