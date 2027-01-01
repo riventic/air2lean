@@ -171,6 +171,11 @@ def execAt (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) : 
   | .sliceElemVal .. => (execInst c i rest env).run fr
   | _ => after (lead ((evalStep c.prog.toProgramEnv c.func env i).run fr)) fun v fr => bodyAt rest c (env.set i.id i.ty v) fr
 
+/-- `try_ofExcept` for the `match` of `execAt`, which is another constant than the one of `execInst`. -/
+theorem execAt_ofExcept {α β : Type} (g : α → Value) (e : Except Zig.ErrName α) (ok : Value → β) (err : String → β) (other : β) :
+    (match Value.ofExcept g e with | .errOk x => ok x | .errErr n => err n | _ => other) =
+      match e with | .error n => err n | .ok x => ok (g x) := try_ofExcept g e ok err other
+
 theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftMem x >>= k).run fr = afterMem (lead x) fun a => (k a).run fr := liftMem_bind_run x k fr
 theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Frame) :
@@ -249,7 +254,7 @@ dsimproc ↓ [air_sem] reduceRun (StateT.run _ _) := fun e => do
   return .visit (.app (.app e.appFn!.appFn! x') e.appArg!)
 
 attribute [air_sem ↓] run_bind_after
-attribute [air_sem ↓] run_execBody execAt run_execSwitch
+attribute [air_sem ↓] run_execBody execAt run_execSwitch execAt_ofExcept
 attribute [air_sem ↓] bodyAt_nil bodyAt_cons switchAt_nil switchAt_cons
 attribute [air_sem] bodyAt_nil bodyAt_cons switchAt_nil switchAt_cons lead_eq
 attribute [air_sem high] after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
