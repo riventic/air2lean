@@ -2376,7 +2376,7 @@ Lean accepts: 943 of them are pinned as rejected (`certificate-failures.json`), 
 since which the rules have grown. The count of the certificates that are not pinned is the generator's, not Lean's
 verdict. Parts were elaborated: four whole fixtures, and a selection of units ([below](#checked-certificates)). 662 of the
 16094 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
-takes the generator's choice there, and no run elaborates them.
+takes the generator's choice there, and the check makes their certificates ([below](#checked-certificates)).
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -2418,9 +2418,26 @@ python3 -B tests/roadmap/air-semantics/certificate_check.py run --shard 1/4     
 python3 -B tests/roadmap/air-semantics/certificate_check.py update              # take the checked ones out of the list
 ```
 
+A large certificate is elaborated in parts, one Lean process after the other, so that neither its memory nor its time
+adds up over all functions. The parts are ranges of its commands. They are cut by the weight of the text, in which a
+character of a theorem counts ten times one of a quoted function (`PART_WEIGHT`), before the first theorem of another
+function where the middle half of a piece has such a place. A part imports the one before it and repeats what ends
+with a file: options, `open`, `section`, `variable` and local attributes. Lean writes no module of a file with an
+error, so each part writes its own, without the theorems whose statement failed and with `sorryAx` below those whose
+proof failed. The last part imports all others and reads the axioms of their theorems and its own from that one
+environment; a part that did not run or did not write its module has no report there, and then every function fails.
+
+A part above 12000 MiB or 1800 s is stopped and cut at the command that it had reached: what is before it, in two
+halves, the command alone, and the rest. A theorem that alone is above the limits is left out: its function fails with that reason, and so
+does each function with a theorem that uses it. A definition that is above them fails the whole certificate. The first
+pass over the certificates gives each process less, so that more run at once; what needs more goes on from its finished
+parts in a pass with twice that, and then with 12000 MiB.
+
 Equal certificates are elaborated once, and a result is kept in `.lake/certificate-check` under the hash of
 the certificate, its module and the library sources that they import: a change of `Certificate.lean` alone
-repeats only the certificates that it changes, one of `Sem.lean` repeats all.
+repeats only the certificates that it changes, one of `Sem.lean` repeats all. The key does not depend on the host: each
+host runs shards of its own (`--shard`) into its state directory, and `update` reads a directory with the files of all.
+A stopped run starts again at the certificates without a result.
 
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
@@ -2448,8 +2465,8 @@ more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 
 are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
 `runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
-`certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
-certificate, and that complete run, over all functions that the generator certifies, is owed.
+`update` decides the functions of the certificates that have a result. The others stay named, or unnamed, as they
+were. So the complete run, over all functions that the generator certifies, is still owed.
 
 On 2026-12-28 Lean accepted no certificate of `std-sha2` and `emit-large`: its compiler recurses once per constructor
 application, so it reached its recursion depth on the definition of a long quoted function (`source_<i>`), on which
@@ -2483,7 +2500,11 @@ on a loaded host) and 41 were not run. This is no complete run, and it says noth
 
 Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
-The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
+The proofs of a module with a recursive declaration group need Lean's metadata of that module, which the translator gets
+by compiling it (`scripts/certificate-query.py`, 40 to 90 s each). Until 2027-01-01 the check left these functions out:
+the census counted them as certified, and no certificate of them was elaborated. Now the check makes these certificates
+as well and keeps them in the state directory. A function that the census counts and that is in no collected certificate
+is an error of the run.
 
 ### Checks (CI step "AIR semantics certificates")
 
@@ -2495,8 +2516,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   `native_decide`; a certified memory function with calls has `_run`; the census of each example has
   the certificate's reasons.
 * `tests/roadmap/air-semantics/test_certificate_check.py` (no Lean): a failed proof, a missing theorem, an error
-  outside a proof and a stopped process each fail their functions; the list may only shrink. `test_lean.py`
-  runs the runner on a good certificate and on a broken one.
+  outside a proof, a stopped process and a part without a module each fail their functions; the parts are the whole
+  certificate and repeat its local commands; the list may only shrink. `test_lean.py` runs the runner on a good
+  certificate, on a broken one and on one with a `sorry`, whole and in parts.
 * `tests/roadmap/air-semantics/test_census.py` (no translator): every export has its options, an
   export without them fails, and so does each kind of rise.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'
