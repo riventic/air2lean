@@ -2347,47 +2347,38 @@ def FCtx.nullableVal (fc : FCtx) (v : Val) : Bool :=
 /-- `t` is an ordinary optional single/many pointer (`?*T`, `?[*]T`), `Option Zig.Ptr`. -/
 def FCtx.isOptScalarPtr (fc : FCtx) (t : Ty) : Bool := optScalarPtr fc.types t
 
-/-- Where the safety check of a shift's count is: before the shift, or right after it. -/
-inductive ShiftGuard where
-  | before | after
-  deriving BEq
-
 /-- Sema's shift-amount safety check of this shift's own `count` against the width `w` guards
-the shift instruction `shift`. The check is a safety check (`Inst.safetyCheck?`) of
-`count < w` with the `shiftRhsTooBig` panic handler.
+the shift instruction `shift` of the function with the instruction lists `bodies`. The check is a
+safety check (`Inst.safetyCheck?`) of `count < w` with the `shiftRhsTooBig` panic handler.
 It guards the shift in two places of the shift's own instruction list:
 
-* before it (`<<`): control reaches the instructions after the block only through its true
-  branch, so the shift runs with `count < w`;
-* right after it, with only the comparison between (`>>`): the out-of-range result is LLVM
-  poison that nothing uses before the panic.
+* before it (`<<`, `some true`): control reaches the instructions after the block only through its
+  true branch, so the shift runs with `count < w`;
+* right after it, with only the comparison between (`>>`, `some false`): the out-of-range result is
+  LLVM poison that nothing uses before the panic.
 
 A check anywhere else in the function (another scope, another branch, later with other
-instructions between) does not guard this shift
-(`docs/architecture-audit/2026-11-26-shift-count-guard.md`). The comparison is the unsigned
+instructions between) does not guard this shift (`none`,
+`docs/architecture-audit/2026-11-26-shift-count-guard.md`). The comparison is the unsigned
 one, and the shift reads the same number, only because the checker requires an unsigned count
 (`CheckCtx.checkShiftCount`). -/
-def FCtx.shiftGuard? (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Option ShiftGuard :=
+def shiftCountCheck? (opOf? : Val → Option Op) (bodies : Array (Array Inst)) (shift : InstId) (count : Val)
+    (w : Nat) : Option Bool :=
   let isCompare (op : Op) : Bool := match op with
     | .cmp .lt x (.int _ k) => x == count && k == w
     | _ => false
   let guards (i : Inst) : Bool := i.safetyCheck?.any fun check =>
-    check.member == "shiftRhsTooBig" && (fc.opOf? check.ok).any isCompare
-  fc.bodies.findSome? fun body => (body.findIdx? (·.id == shift)).bind fun k =>
-    if (body.extract 0 k).any guards then some .before
+    check.member == "shiftRhsTooBig" && (opOf? check.ok).any isCompare
+  let checks := bodies.filterMap fun body => (body.findIdx? (·.id == shift)).bind fun k =>
+    if (body.extract 0 k).any guards then some true
     -- The shift first (`>>`): nothing but the comparison is between it and the check.
-    else if ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards then some .after
+    else if ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards then some false
     else none
+  checks[0]?
 
-/-- Is the count of a shift of width `w` in range whatever it is: a constant below the width, or the `Log2Int`
-of a width that is a power of two (or `u0`)? -/
-def shiftCountBelow (w : Nat) : Val → Bool
-  | .int _ k => k < w || k == 0
-  | _ => w &&& (w - 1) == 0
-
-/-- Does the safety check of its count guard the shift (`shiftGuard?`)? It is then total (`Zig.shl`, `Zig.shr`). -/
+/-- `shiftCountCheck?` in the function of `fc`. -/
 def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
-  (fc.shiftGuard? shift count w).isSome
+  (shiftCountCheck? fc.opOf? fc.bodies shift count w).isSome
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
@@ -3524,9 +3515,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- that only a safety check (`shiftRhsTooBig`) catches (`Zig.shiftCountOk`). A shift
     -- that runs only after that check of its own count has passed (`fc.shiftCountGuarded`) is
     -- total; every other one checks its count itself (`Zig.shlChk`, `Zig.shrChk`).
-    let countChecked := match fc.valTy a with
-      | .int _ w => shiftCountBelow w b || fc.shiftCountGuarded inst.id b w
-      | _ => true
+    let countChecked := match fc.valTy a, b with
+      | .int _ w, .int _ k => k < w || k == 0
+      | .int _ w, _ => w &&& (w - 1) == 0 || fc.shiftCountGuarded inst.id b w  -- a power of two (or `u0`)
+      | _, _ => true
     let expr : Rhs := match op with
       | .shl => if countChecked then .val s!"(Zig.shl {rv a} {rv b})" else .act s!"Zig.shlChk {rv a} {rv b}"
       | .shr =>
@@ -6139,7 +6131,7 @@ structure EmitParts where
   declNames : Array (String × String)
   /-- Each named type's Lean name, by its Zig name. -/
   structNames : Array (String × String) := #[]
-  /-- The `Zig.Enc` instance of a struct or enum that the module declares without one (no function
+  /-- The `Zig.Enc` instance of a struct, enum or tagged union that the module declares without one (no function
   has it in memory), by its Zig name: the caller of a function that takes a slice of them has them in
   memory (`Zig.readSlice`), so a certificate declares it. -/
   dictionary : String → Option String := fun _ => none
@@ -6392,7 +6384,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
       futures := futures.map fun (nm, f, fields, r) => (nm, futureCtorName (leanOf nm), f, fields, r) }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
-      if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
+      if encNames.contains name || !(s.ty matches .struct .. | .enum .. | .union _ _ (some _) _) then none
       else some (emitEnc structNames s) }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The

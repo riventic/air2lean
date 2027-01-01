@@ -51,7 +51,7 @@ theorem Typed.items_ok (hc : Typed f m c enc dec) {v : Value} (h : Value.ofArr e
   simpa using congrArg enc hd.symm
 
 /-- Conversely, `n` items of the type are the encoding of their decoding. -/
-theorem Typed.items_inv (hc : Typed f m c enc dec) {v : Value}
+theorem items_inv (hc : ∀ x, valOkIn f m c x = true → x = enc (dec x)) {v : Value}
     (h : (v.hasCount n && (v.items?.getD []).all fun x => valOkIn f m c x) = true) :
     v = Value.ofArr enc (v.toArr n dec) := by
   obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
@@ -69,7 +69,7 @@ theorem Typed.items_inv (hc : Typed f m c enc dec) {v : Value}
     apply List.ext_getElem
     · simp
     · intro i h₁ h₂
-      have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
+      have := hc ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
       simp [List.getD, ← this]
 
 /-- An array type: the aggregate of its items, the sentinel counted. -/
@@ -77,7 +77,7 @@ theorem Typed.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len c
     (hn : (len + if s then 1 else 0) = n) (hc : Typed f m c enc dec) :
     Typed f (m + 1) t (Value.ofArr enc : Vector α n → Value) (Value.toArr n dec) where
   ok_of hv := by simp only [valOkIn, h, hn]; exact hc.items_ok hv
-  inv v hv := by simp only [valOkIn, h, hn] at hv; exact hc.items_inv hv
+  inv v hv := by simp only [valOkIn, h, hn] at hv; exact items_inv hc.inv hv
 
 theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofArr enc v).toArr n dec = v := by
   simp only [Value.toArr, items?_ofArr, Option.getD_some]
@@ -265,15 +265,6 @@ theorem checkSliceEnd_of {w e : Nat} {len start k : BitVec w} (h : start.toNat +
 
 theorem checkCopyLen_of {w : Nat} {a b : BitVec w} (h : a.toNat = b.toNat) : Zig.checkCopyLen a b = pure () := by
   simp only [Zig.checkCopyLen, BitVec.eq_of_toNat_eq h, ↓reduceIte]
-
-/-- A shift below Sema's check of its count, which the generated code does not check again. -/
-theorem shlChk_of {n m : Nat} {a : BitVec n} {b : BitVec m} (h : b.toNat < n) :
-    Zig.shlChk a b = pure (Zig.shl a b) := by
-  simp [Zig.shlChk, Zig.shiftCountOk, h]
-
-theorem shrChk_of {n m : Nat} {s : Bool} {a : BitVec n} {b : BitVec m} (h : b.toNat < n) :
-    Zig.shrChk s a b = pure (Zig.shr s a b) := by
-  simp [Zig.shrChk, Zig.shiftCountOk, h]
 
 @[air_sem] theorem checkCopyLen_self {w : Nat} (a : BitVec w) : Zig.checkCopyLen a a = pure () := checkCopyLen_of rfl
 

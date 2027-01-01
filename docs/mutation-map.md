@@ -169,9 +169,8 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/cast_certificates.py` (V02): changes of the generated casts of arrays, `extern` structs
   and slices: another order of the items, defined padding, another byte order, other bits of a NaN, no check of the
   alignment, an error lost in a coercion. The certificate must fail at the step theorem of the changed function.
-- `tests/roadmap/air-semantics/operand_certificates.py` (V02): changes of the generated shifts and of `==` of optionals:
-  a shift without the check of its count, the other direction, another operand or constant of `==`. The certificate must
-  fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/operand_certificates.py` (V02): changes of the generated `==` of optionals: another
+  operand, another constant. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.
