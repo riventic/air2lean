@@ -6600,7 +6600,8 @@ def spinChecks : List Whole := [
 /-- Another thread can run at a spin hint: the body stops there, before its return. -/
 def spinStops : Bool :=
   let f := withDialect x86 (fn #[] #[spinI "pause" 0, ret 1 (cU8 0)])
-  match (execFunc (M := Zig.ConcM ST) { funcs := #[] } (fun _ _ => StateT.lift Sem.stuck) f []) {} with
+  letI : SpawnTargets ST := childTargets .available
+  match execFunc (M := Zig.ConcM ST) { funcs := #[] } (fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)) f [] 1 {} with
   | .sync .yield _ _ => true
   | _ => false
 
