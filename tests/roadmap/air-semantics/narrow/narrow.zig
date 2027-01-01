@@ -81,9 +81,14 @@ pub fn store(p: *u32, s: []const u32) void {
     p.* = sum(s);
 }
 
+/// The same with a part of a slice.
+pub fn storePart(p: *u32, s: []const u32, n: usize) void {
+    p.* = sum(s[0..n]);
+}
+
 comptime {
     for (.{
         &copy,   &copyArray, &copyArrays, &copyPart, &clear, &middle, &tail, &ofArray, &item, &put, &grow,
-        &orElse, &maybe,     &sum,        &lastOr,   &store,
+        &orElse, &maybe,     &sum,        &lastOr,   &store, &storePart,
     }) |f| _ = f;
 }

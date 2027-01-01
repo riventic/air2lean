@@ -29,7 +29,7 @@ CHECKED = [
 # Slices as parameters, results and in memory, their parts, `@memset` and `@memcpy` of them, and a function that gets
 # the items: per version, as the check of the counts of a copy is Sema's.
 NARROW_FUNCTIONS = ['clear', 'copy', 'copyArray', 'copyArrays', 'copyPart', 'grow', 'item', 'lastOr', 'maybe', 'middle',
-                    'ofArray', 'orElse', 'put', 'store', 'sum', 'tail']
+                    'ofArray', 'orElse', 'put', 'store', 'storePart', 'sum', 'tail']
 NARROW_TABLES = [[('air-semantics', [f'fixtures/narrow/{v}/wasm32-freestanding'], 'narrow', NARROW_FUNCTIONS)]
                  for v in VERSIONS]
 # Of the last version: the check of the counts of a copy dropped, another count, length or value.
