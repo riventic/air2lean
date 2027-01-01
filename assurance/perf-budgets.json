@@ -2119,7 +2119,9 @@
       "translate_args": [],
       "reference_gen": "Proofs/Sync/Gen.lean",
       "proof_modules": [
+        "Proofs.Shared.Counted.Forms",
         "Proofs.Shared.Counted.Loop",
+        "Proofs.Shared.Counted.LoopInv",
         "Proofs.Shared.Counted.Site",
         "Proofs.Shared.Handoff.IoCode",
         "Proofs.Shared.Handoff.IoForms",
