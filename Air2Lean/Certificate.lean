@@ -3616,7 +3616,7 @@ def DefinedStep.finish (s : DefinedStep) (simp : String → String) : String :=
 /-- `h`, the equation of a run whose result is `r`, says that `r` is defined. Reducible: a rule of another call would
 unfold both functions. -/
 def DefinedStep.known (s : DefinedStep) : String :=
-  s!"with_reducible_and_instances replace h := {if s.run == .conc then s!"h _ ({s.rule})" else s!"{s.rule} h"}"
+  s!"(with_reducible_and_instances replace h := {if s.run == .conc then s!"h _ ({s.rule})" else s!"{s.rule} h"})"
 
 /-- The alternatives of `closeAlts` at the step `s`. `same`: also where the step is the last one of an equation
 `f <$> x = x` (`definedCert`). -/
