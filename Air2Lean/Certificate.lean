@@ -2125,8 +2125,9 @@ def conjPart (n j : Nat) : String :=
 
 /-- The definitions and lemmas of the enum type `t` of `f`, the generated type `E`: its tag, the
 value of a tag, and (in the certificates' simp set) the tags of its names, its `==` as that of the tags, and
-the agreement of its `isNamed` and `tagName` with the interpreter's (`Air2Lean/SemNames.lean`). -/
-def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String × String)) :
+the agreement of its `isNamed` and `tagName` with the interpreter's (`Air2Lean/SemNames.lean`). `passed`: a function
+has a parameter that holds one, so a call may pass a constant without a name. -/
+def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String × String)) (passed : Bool) :
     Except String (Array String) := do
   let some ty := f.types[t]? | throw "enumDecls of an unknown type"
   let .enum n tagTy exhaustive fields := ty | throw "enumDecls of a type that is no enum"
@@ -2164,8 +2165,9 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
     -- written as `BitVec.ofInt`.
     (if exhaustive then #[] else #[s!"theorem {e}.bits_ofBits (x : BitVec {w}) : {e}.bits ({e}.ofBits x) = x := rfl",
       s!"theorem {e}.bits_mk (x : BitVec {w}) : {e}.bits ⟨x⟩ = x := rfl",
-      s!"theorem {e}.mk_eq (x : BitVec {w}) : (⟨x⟩ : {e}) = {e}.ofBits x := rfl",
-      s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk {e}.mk_eq BitVec.ofInt_ofNat"]) ++
+      s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk BitVec.ofInt_ofNat"]) ++
+    (if exhaustive || !passed then #[] else #[
+      s!"theorem {e}.mk_eq (x : BitVec {w}) : (⟨x⟩ : {e}) = {e}.ofBits x := rfl", s!"attribute [local air_sem] {e}.mk_eq"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
@@ -6625,18 +6627,8 @@ def typedCert (c : StructCtx) (f : Func) (air d : String) (vs : ViewSig) : Array
       if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
       else if narrow i then s!"(p{i} : Zig.Slice) (h{i} : p{i}.len.toNat < 4294967296)"
       else s!"(p{i} : {sc.lean})") ++ s.errBinders
-  -- Every integer is a value of an open enum: a call can pass a constant, which is no `bits` of a value.
-  let openEnum? (i : Nat) : Option (Bool × Nat) := do
-    let .enum _ tag false _ ← f.types[← f.params[i]?]? | none
-    let .int s w ← f.types[tag]? | none
-    return (s, w)
-  let params := s.ps.foldl (init := params) fun params (i, sc) => match openEnum? i with
-    | some (_, w) => params.replace s!"(p{i} : {sc.lean})" s!"(p{i} : BitVec {w})"
-    | none => params
   let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}"
-    else if narrow i then s!"Value.slice p{i}" else match openEnum? i with
-    | some (signed, w) => s!"(Value.int {bool signed} {w} p{i})"
-    | none => sc.enc s!"p{i}")
+    else if narrow i then s!"Value.slice p{i}" else sc.enc s!"p{i}")
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let fits := (s.ps.toList.filter fun (i, _) => narrow i).map fun (i, _) => s!"h{i}"
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
@@ -8030,7 +8022,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} := congrArg _root_.Air2Lean.TickPolicy.loop tick_{d}",
       s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} := congrArg _root_.Air2Lean.TickPolicy.entry tick_{d}",
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} := congrArg _root_.Air2Lean.TickPolicy.frame tick_{d}\n"]
-  for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
+  for (n, f, t) in enums do
+    let passed := valued.any fun g => g.params.any (hasKind g fun | .enum m .. => m == n | _ => false)
+    lines := lines ++ (← enumDecls f t ns parts.structNames passed)
   lines := lines ++ tableFacts program frag
   let structs := { structs with errFacts }
   let mut declared : Array String := #[]
