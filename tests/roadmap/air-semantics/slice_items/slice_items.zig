@@ -167,6 +167,44 @@ pub noinline fn lanesAt(xs: []const @Vector(2, u24), i: usize) u24 {
     return xs[i][1];
 }
 
+/// Arguments that are enums: a variable, a constant, beside a slice, and in a recursion.
+pub noinline fn smallTag(x: Small) u3 {
+    return @intFromEnum(x);
+}
+pub noinline fn oddTag(x: Odd) i11 {
+    return @intFromEnum(x);
+}
+const Mode = enum(u8) { off, on };
+pub noinline fn modeTag(x: Mode, n: u8) u8 {
+    return @intFromEnum(x) ^ n;
+}
+pub fn storeTags(p: *u3, x: Small) void {
+    p.* = smallTag(x) ^ smallTag(.b);
+}
+pub fn storeOddTags(p: *i11, x: Odd) void {
+    p.* = oddTag(x) ^ oddTag(.low) ^ oddTag(@enumFromInt(3));
+}
+pub fn storeMode(p: *u8, x: Mode) void {
+    p.* = modeTag(x, 1) ^ modeTag(.on, 2);
+}
+pub noinline fn countOf(xs: []const Small, x: Small) usize {
+    var n: usize = 0;
+    for (xs) |y| n +%= @intFromBool(x == y);
+    return n;
+}
+pub fn storeCount(p: *usize, xs: []const Small) void {
+    p.* = countOf(xs, .c);
+}
+pub noinline fn cycle(x: Small, n: u8) Small {
+    if (n == 0) return x;
+    return cycle(if (x == .a) .c else .a, n - 1);
+}
+
+/// The payload of an error union behind a pointer.
+pub fn setPayload(p: *error{Lost}!u24) void {
+    if (p.*) |*x| x.* = 1 else |_| {}
+}
+
 comptime {
     _ = &both;
     _ = &often;
@@ -193,4 +231,10 @@ comptime {
     _ = &eitherAt;
     _ = &floatAt;
     _ = &lanesAt;
+    _ = &storeTags;
+    _ = &storeOddTags;
+    _ = &storeMode;
+    _ = &storeCount;
+    _ = &cycle;
+    _ = &setPayload;
 }

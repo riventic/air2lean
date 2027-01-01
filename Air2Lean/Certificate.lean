@@ -2167,7 +2167,8 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
     -- written as `BitVec.ofInt`.
     (if exhaustive then #[] else #[s!"theorem {e}.bits_ofBits (x : BitVec {w}) : {e}.bits ({e}.ofBits x) = x := rfl",
       s!"theorem {e}.bits_mk (x : BitVec {w}) : {e}.bits ⟨x⟩ = x := rfl",
-      s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk BitVec.ofInt_ofNat"]) ++
+      s!"theorem {e}.mk_eq (x : BitVec {w}) : (⟨x⟩ : {e}) = {e}.ofBits x := rfl",
+      s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk {e}.mk_eq BitVec.ofInt_ofNat"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
@@ -2237,6 +2238,12 @@ def StructCtx.maps (c : StructCtx) (f : Func) (n : String) (ty : Ty) (fields : A
     s!"(fun t : {if k == 0 then "Unit" else " × ".intercalate tys} => (\{ {", ".intercalate
       (names.zipIdx.map fun (m, i) => s!"{m} := {proj i}")} } : {x}))")
 
+/-- The law of an enum type named `n`, at the type `at_`. -/
+def enumTyped (at_ n : String) (exhaustive : Bool) : String :=
+  let e := enumName n
+  s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
+    s!"{if exhaustive then s!"(fun e => {e}.named e)" else "(fun _ => rfl)"} (fun _ h => {e}.inv h))"
+
 /-- The proof term of `Typed air (n + k) t _ _` (`n` a variable of the statement, `k ≥ 1` the levels
 left): the law of the type's kind. -/
 partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
@@ -2254,10 +2261,7 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   | some .ioGroup => s!"(Typed.ioGroup {at_} rfl)"
   | some (.ptr size _ _) =>
     if size == "slice" then s!"(Typed.slice{if narrowPtr f then "32" else ""} {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
-  | some (.enum n _ exhaustive _) =>
-    let e := enumName n
-    s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
-      s!"{if exhaustive then s!"(fun e => {e}.named e)" else "(fun _ => rfl)"} (fun _ h => {e}.inv h))"
+  | some (.enum n _ exhaustive _) => enumTyped at_ n exhaustive
   | some (.errorSet _) => s!"(Typed.err {at_} rfl)"
   | some (.optional p) => s!"(Typed.opt {at_} rfl rfl {sub p})"
   | some (.errorUnion _ p) => s!"(Typed.errUnion {at_} rfl rfl {sub p})"
@@ -6534,23 +6538,29 @@ target. -/
 def computes (f : Func) : Bool :=
   (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f)
 
-/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes`, else by the
-simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
+/-- The parameters of `f` that are enums. Decoding one does not compute: an exhaustive enum's tag has a name for each
+of its values, which no variable reduces to, and a call passes the bits of a constant. -/
+def enumParams (f : Func) : Array (Nat × TyId) :=
+  f.params.zipIdx.filterMap fun (t, i) => if isEnumTy f t then some (i, t) else none
+
+/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes` and has no
+enum, else by the simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
 before the simp set unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
-  if computes f then "rfl"
+  if computes f && (enumParams f).isEmpty then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
-/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
+/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` or of an enum is any value `w<i>`
 that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
 an aggregate of values, not `enc` of a structure. A slice of a 32-bit target is any with a length of 32 bits (`h<i>`):
 the one that a call passes is a `wideSlice` or, after a slicing, the pair of its parts. -/
 def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let s := sig f
-  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains
+  let enums := enumParams f
+  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains || enums.any (·.1 == i)
   let encodes (i : Nat) (sc : Scalar) := s!"{sc.enc (sc.decT s!"w{i}")} = w{i}"
   let narrow (i : Nat) := (f.params[i]?).any (slice32 f)
-  let params := if !f.params.any (fun t => (lawTys f).contains t || slice32 f t) then vs.params else
+  let params := if enums.isEmpty && !f.params.any (fun t => (lawTys f).contains t || slice32 f t) then vs.params else
     " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
       else if narrow i then s!"(p{i} : Zig.Slice) (h{i} : p{i}.len.toNat < 4294967296)"
@@ -6560,8 +6570,18 @@ def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let fits := (s.ps.toList.filter fun (i, _) => narrow i).map fun (i, _) => s!"h{i}"
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
+  let enumOk := enums.toList.filterMap fun (i, t) => match f.types[t]? with
+    | some (.enum n _ exhaustive _) =>
+      some (i, s!"\n  have k{i} : {argTest air t s!"w{i}"} := {enumTyped s!"(n := {f.types.size})" n exhaustive}.ok_of h{i}")
+    | _ => none
+  let haves := String.join (enumOk.map (·.2))
+  let proof := if computes f && !enums.isEmpty then
+      s!"by{haves}\n  exact show argsOk {air} {list toString f.params} [{args}] = true from " ++ s.ps.foldr (init := "rfl") fun (i, _) rest =>
+        s!"argsOk_cons_of {if enums.any (·.1 == i) then s!"k{i}" else "rfl"} ({rest})"
+    else byDecode f (hyps.map (fun (i, _) => s!"h{i}") ++ enumOk.map (fun (i, _) => s!"k{i}")) (s!"typed_{d}" :: fits)
+      (haves ++ asEqs)
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f (hyps.map fun (i, _) => s!"h{i}") (s!"typed_{d}" :: fits) asEqs}", ""]
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {proof}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func → String)
