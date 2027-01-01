@@ -3504,13 +3504,15 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
-        -- The semantics' run of a body has no step for a split-off continuation, so no
-        -- iteration lemma relates the parts to it.
-        | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
+        | some (_, sh) => do
+          let completed := program.recursive f.name || (asksOracle f && !memFuncs.contains f.name)
+          -- A step unfolds the parts; the compiler's fixpoint has each as a member of its own (`completeDecl`).
+          if completed && !sh.parts.isEmpty then
+            throw "a split body (`<fn>.part<id>` definitions) in a function with a completeness proof"
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) errSrc >>= fun cs => do
             localsReason f sh
-            if program.recursive f.name || (asksOracle f && !memFuncs.contains f.name) then completeLoopReason f sh
+            if completed then completeLoopReason f sh
             if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(startCells f).isEmpty then
               throw <| (if (selectorTys f).isEmpty then "a register local allocated in or after a loop" else "a labelled switch") ++
                 " in a function with a call that no function of the program answers"
@@ -8010,6 +8012,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} := congrArg _root_.Air2Lean.TickPolicy.loop tick_{d}",
       s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} := congrArg _root_.Air2Lean.TickPolicy.entry tick_{d}",
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} := congrArg _root_.Air2Lean.TickPolicy.frame tick_{d}\n"]
+    -- The statements that the emitter has split off: a step is over the whole body.
+    if let some (_, sh) := shapes.find? (·.1 == f.name) then
+      unless sh.parts.isEmpty do
+        lines := lines.push s!"attribute [local air_sem] {" ".intercalate (sh.parts.map (s!"{ns}.{·}")).toList}\n"
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
   lines := lines ++ tableFacts program frag
   let structs := { structs with errFacts }

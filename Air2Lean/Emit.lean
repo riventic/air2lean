@@ -6051,8 +6051,8 @@ structure CertShape where
   loops : Array (InstId × Array (InstId × String))
   /-- The labelled switches: each has a `dispatch<k>` constructor. -/
   dispatches : Array InstId
-  /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
-  split : Bool := false
+  /-- The definitions that bodies of the function are split into (`FCtx.cutPart`). -/
+  parts : Array String := #[]
   /-- Each memory access is followed by its mark for a `noalias` scope (`FCtx.noalias`). -/
   marked : Bool := false
   /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
@@ -6335,7 +6335,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let lowered := if overOwners.isEmpty then first else lowerGroups groupParts
   let shapes := groupParts.flatMap fun (members, _, parts) =>
     (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
-      { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id.isSplit)) })
+      { p.ctx.certShape with parts := (p.decls.toOption.getD #[]).filterMap fun d => if d.id.isSplit then some d.name else none })
   let (declGroups, byOwner, recursiveIds, loweringErrors) := match lowered with
     | .ok (groups, byOwner, recursiveIds) => (groups, byOwner, recursiveIds, [])
     | .error reason => (#[], Array.replicate groupParts.size #[], {}, [placeholder reason])
