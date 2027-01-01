@@ -1,7 +1,7 @@
 //! Futures whose result has an error of a declared set. The caller of `Io.async` can run the task itself and then stores
-//! its result, so the certificate has a theorem that every error of the task is one of the set (`errs_<fn>`). The tasks
-//! here give an error by a constant, a branch, a call and a cancelation point. Those of `awaitLooped`, `awaitLoaded` and
-//! `awaitSame` give one that nothing names: future_certificates.py checks that they are refused.
+//! its result, so the certificate has a theorem that every error of the task is one of the set (`<fn>_errs_ok`). The tasks
+//! here give an error by a constant, a branch, a call, a load and a cancelation point. future_certificates.py checks that
+//! `awaitLooped`, whose task has a loop, and `awaitSame`, whose task takes an error, are refused.
 const Io = @import("std").Io;
 
 const Fail = error{ Zero, Large };

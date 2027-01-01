@@ -71,6 +71,20 @@ theorem valOkIn_tuple {fields : Array TyId} (h : f.types[t]? = some (.tuple fiel
     Array.length_toList]
   rfl
 
+/-- A value of a tuple type is the encoding of its decoding when its fields are. -/
+private theorem tuple_inv {fields : Array TyId} {items : τ → List Value} (h : f.types[t]? = some (.tuple fields))
+    (he : ∀ a, enc a = .ofList (items a)) (hi : ∀ vs, fieldsOk f n fields.toList vs = true → vs = items (dec (.ofList vs)))
+    (v : Value) (hv : valOkIn f (n + 1) t v = true) : v = enc (dec v) := by
+  have hc : ∃ vs, v = .ofList vs := by
+    simp only [valOkIn, h, Value.hasCount, Bool.and_eq_true] at hv
+    cases hi : v.items? with
+    | none => simp [hi] at hv
+    | some vs => exact ⟨vs, ofList_of_items? hi⟩
+  obtain ⟨vs, rfl⟩ := hc
+  rw [valOkIn_tuple h] at hv
+  rw [he]
+  exact congrArg _ (hi vs hv)
+
 /-- A tuple: the aggregate of its fields. -/
 theorem Typed.tuple {fields : Array TyId} (h : f.types[t]? = some (.tuple fields))
     (hs : TypedTuple f n fields.toList enc dec) : Typed f (n + 1) t enc dec := by
@@ -82,16 +96,7 @@ theorem Typed.tuple {fields : Array TyId} (h : f.types[t]? = some (.tuple fields
     subst hv
     rw [valOkIn_tuple h]
     exact hf.ok_of hw
-  · intro v hv
-    have hc : ∃ vs, v = .ofList vs := by
-      simp only [valOkIn, h, Value.hasCount, Bool.and_eq_true] at hv
-      cases hi : v.items? with
-      | none => simp [hi] at hv
-      | some vs => exact ⟨vs, ofList_of_items? hi⟩
-    obtain ⟨vs, rfl⟩ := hc
-    rw [valOkIn_tuple h] at hv
-    rw [he]
-    exact congrArg _ (hf.inv vs hv)
+  · exact tuple_inv h he hf.inv
 
 /-! With an error of a declared set in it (`Air2Lean/SemErrStore.lean`). -/
 
@@ -113,12 +118,19 @@ theorem TypedOn.tuple {fields : Array TyId} (h : f.types[t]? = some (.tuple fiel
     (hs : TypedTupleOn f n fields.toList enc dec okt) : TypedOn f (n + 1) t enc dec okt := by
   obtain ⟨items, he, hf⟩ := hs
   constructor
-  intro v hv hk
-  rw [he] at hv
-  generalize hw : items (dec v) = vs at hv
-  subst hv
-  rw [valOkIn_tuple h]
-  exact hf.ok_of hw hk
+  · intro v hv hk
+    rw [he] at hv
+    generalize hw : items (dec v) = vs at hv
+    subst hv
+    rw [valOkIn_tuple h]
+    exact hf.ok_of hw hk
+  · exact tuple_inv h he hf.inv
+  · intro v hv
+    simp only [errsIn, h, Bool.and_eq_true, Value.hasCount, beq_iff_eq, Option.map_eq_some_iff] at hv
+    obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
+    rw [hi, Option.getD_some] at ha
+    obtain rfl := ofList_of_items? hi
+    exact hf.test (Bool.and_eq_true_iff.2 ⟨by simpa using hn, ha⟩)
 
 /-! ## The types whose dictionaries give every value their size -/
 

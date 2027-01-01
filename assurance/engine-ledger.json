@@ -3373,7 +3373,7 @@
    "title": "The interpreter has no arm for `Io.async` and `Io.Future`",
    "status": "closed",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), but for a result with an error of a declared set.",
+   "progress": "Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), also for a result with an error of a declared set (PR #1732) but of a task with a loop or with such an error among its parameters (row cert-declared-error-sources).",
    "request": "The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -4049,6 +4049,16 @@
    "request": "Size and disjointness laws for each kind of dictionary, and the size theorem of each function, so that the two encodings are equal. Fixture: `optionalOf`, `resultOf` and `triedOf` of tests/roadmap/undef-values (4 versions each).",
    "workaround_sites": [],
    "deletion_plan": "No workaround: the functions are refused (`Certificate.madeReason`)."
+  },
+  {
+   "id": "cert-declared-error-sources",
+   "title": "No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union",
+   "status": "open",
+   "requester": "V02 lane declared-errors (PR #1732, 2027-01-01)",
+   "progress": "Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).",
+   "request": "(1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround: the functions are refused with the source of the error as the reason."
   }
  ],
  "mechanisms": [

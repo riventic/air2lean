@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(383 rows: 97 open, 286 closed); the open rows are [below](#open-engine-rows).
+(384 rows: 98 open, 286 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -241,6 +241,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 | [certificate-literal-lane-cast](docs/engine-ledger.md#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | - |
 | [cert-made-run-time](docs/engine-ledger.md#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | - |
+| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

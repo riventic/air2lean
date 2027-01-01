@@ -6,8 +6,8 @@
 The futures of tests/roadmap/futures (both spawn policies, and one whose task reads through the OS model) and of
 tests/roadmap/opaque-pointers, at every version with `Io.async`: each function has a certificate that Lean checks, with
 the child of each task. `Io.async` stores the result of a task that the caller ran itself, so a result with an error of a
-declared set needs a theorem that the set has it (`errs_<fn>`). fixtures/futureerrors has tasks that give their error in
-each way, and those of `REFUSED`, whose errors nothing names: from a loop, from memory, from a parameter. The model has futures at 64-bit pointers only
+declared set needs a theorem that the set has it (`<fn>_errs_ok`). fixtures/futureerrors has tasks that give their error in
+each way, and those of `REFUSED`: a task with a loop, and one that takes an error. The model has futures at 64-bit pointers only
 (docs/futures.md). fixtures/futureresults has the other refusals: a result with a tagged union, and one with an error of a
 declared set inside a struct or an optional. A worker whose result type is not the future's does not translate
 (`Check.checkThreadSpawn`), so no export has it. Each mutant of a certificate or of the generated module must fail first at the theorem named with
@@ -40,10 +40,8 @@ FIXTURES = {
 STORED = r'inst \d+: a store of a type outside the fragment: an error of a declared set'
 # The functions of the fixtures without a certificate, each with why.
 REFUSED = {
-    'futureerrors.awaitLooped': STORED,
-    'futureerrors.awaitLoaded': STORED,
-    'futureerrors.awaitSame': 'a parameter that holds an error of a declared set',
-    'futureerrors.same': 'a parameter that holds an error of a declared set',
+    'futureerrors.awaitLooped': STORED + ' that the task `futureerrors.looped` gives, which has a loop',
+    'futureerrors.awaitSame': STORED + ' that the task `futureerrors.same` gives, which takes a declared error',
 }
 # The functions of futureresults, each with why it has no certificate.
 AWAIT = 'calls `{}` on a future whose result has no rule in memory'
@@ -61,8 +59,8 @@ CERT_MUTANTS = {
     'future-worker-other-type': ('| "futures.square" => some (Func.resultTy air_square)',
                                  '| "futures.square" => some (Func.resultTy air_fill)', 'worker_square'),
     # The theorem about the errors of a task, with another set.
-    'future-error-outside': ('(p0 : BitVec 32) :\n    Returns (fun r => (okExcept (fun e => List.contains ["Zero"] e)',
-                             '(p0 : BitVec 32) :\n    Returns (fun r => (okExcept (fun e => List.contains ["One"] e)', 'errs_checked'),
+    'future-error-outside': ('(p0 : BitVec 32) :\n    (fun r => ((okExcept (fun e => List.contains ["Zero"] e)',
+                             '(p0 : BitVec 32) :\n    (fun r => ((okExcept (fun e => List.contains ["One"] e)', 'checked_errs'),
     'future-record-lost': ('| .square_future g _ => some g', '| .square_future _ _ => none', 'target_square_future'),
 }
 SQUARE = 'square_future futureSlot a => do\n      let futureResult ← Zig.ConcM.liftMem (StateT.lift (square a))\n      '
