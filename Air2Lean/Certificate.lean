@@ -12,6 +12,7 @@ import Air2Lean.CertCoerce
 import Air2Lean.CertErrStore
 import Air2Lean.CertLocals
 import Air2Lean.CertMade
+import Air2Lean.CertReprCast
 import Air2Lean.CertUnread
 import Air2Lean.SemTuple
 import Air2Lean.AsmCert
