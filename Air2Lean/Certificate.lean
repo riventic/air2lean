@@ -593,7 +593,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
   | some (.struct n layout fields) => do
     if fields.any fun (_, c) => (fieldScalar? f c).isNone then none
     if layout == "packed" && (fields.isEmpty || (Sem.packable? f t).isNone || fields.any fun (_, c) =>
-        !(f.types[c]? matches some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.struct ..))) then
+        !(f.types[c]? matches some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.struct ..) | some (.vector ..))) then
       none
     let x := structName n
     some {
@@ -1045,7 +1045,7 @@ def placeReason? (f : Func) (t c : TyId) : Option String :=
   if Sem.pointee? f t != some c then some "of another type than the pointer's"
   else match Sem.place? f t with
     | none => some "that names no place"
-    | some (.bits ..) => if packedTy f c then none else some "to the bits of a type outside the fragment"
+    | some (.bits ..) => if castTy f c then none else some "to the bits of a type outside the fragment"
     | some (.cell ..) => if memTy f c then none else some s!"to a lane of a type outside the fragment{memNote f c}"
 
 /-- A pointer constant into a global that has a block. -/
@@ -2054,12 +2054,27 @@ def reprCasts (f : Func) : Array (TyId × TyId) :=
     | .bitcast _ a => ((valTy? tys a).filter (reprCastOk f · i.ty)).map (·, i.ty)
     | _ => none).toList.eraseDups.toArray
 
-/-- The types whose dictionaries `f` uses (`dictTys`): in memory, and for the parts that it decodes from a value
-carried as bytes. -/
-def storedTys (f : Func) : Array TyId :=
+/-- The types whose dictionaries `f` uses (`dictTys`) in memory, and for the parts that it decodes from a value carried
+as bytes. -/
+def memoryTys (f : Func) : Array TyId :=
   (readTys f ++ writtenTys f ++ memsetTys f).flatMap (dictTys f) ++
-    ((partReads f).filterMap fun (i, _) => if givesPart i.op && !isCarried f i.ty then some i.ty else none) ++
-    (reprCasts f).flatMap fun (s, t) => #[s, t]
+    (partReads f).filterMap fun (i, _) => if givesPart i.op && !isCarried f i.ty then some i.ty else none
+
+/-- `memoryTys`, and the types of the casts of bytes. -/
+def storedTys (f : Func) : Array TyId := memoryTys f ++ (reprCasts f).flatMap fun (s, t) => #[s, t]
+
+/-- The parts of the type `t`, at the nesting `n` of `Sem.reprEncOf`, that a cast of its bytes reads by their dictionary
+in memory (`Sem.Cert.reprSame`): the dictionary of the cast names those of its other parts itself. -/
+partial def reprParts (f : Func) (n : Nat) (t : TyId) : Array TyId :=
+  if Sem.Cert.reprSame f.noBody n t then #[t] else match f.types[t]? with
+  | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) => reprParts f (n - 1) c
+  | some (.struct _ _ fields) => fields.flatMap fun (_, c) => reprParts f (n - 1) c
+  | some (.tuple fields) => fields.flatMap (reprParts f (n - 1))
+  | _ => #[]
+
+/-- The types whose dictionaries in memory `f` uses. -/
+def instanceTys (f : Func) : Array TyId :=
+  memoryTys f ++ (reprCasts f).flatMap fun (s, t) => #[s, t].flatMap (reprParts f (f.types.size + 1))
 
 /-- Has `f` a type in memory with a rule of `SemStored`? -/
 def hasStored (f : Func) : Bool :=
@@ -3885,7 +3900,9 @@ def errNormal (f : Func) : Array String :=
   let s := sig f
   if s.errNames.isEmpty then #[] else
   let bare := (errParams f).all fun (_, t) => f.types[t]? matches some (.errorSet _)
-  #[s!"  simp only [{if bare then "List.contains_cons, List.contains_nil, Bool.or_false" else errRules}] at{s.errArgs}"]
+  -- The test of an array of structures has that form already.
+  let simp := if bare then "simp only" else "simp (config := { failIfUnchanged := false }) only"
+  #[s!"  {simp} [{if bare then "List.contains_cons, List.contains_nil, Bool.or_false" else errRules}] at{s.errArgs}"]
 
 /-- Tactic lines that turn a hypothesis `h : argsOk air f.params args` into concrete
 `args = [enc v0, …]` (`argsOk_cons`/`valOk_*`), leaving the decoded `v<i>`. -/
@@ -4119,6 +4136,14 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
+/-- The `simp` option for facts about values of the types `ts`. That decoding a value undoes its encoding (`toArr_ofArr`,
+`toOpt_ofOpt`) is a hypothesis about its items, so an optional or error union inside takes one level of `simp`'s
+discharger per level of the type. Its default depth is two. -/
+def dischargeOpt (f : Func) (ts : Array TyId) (from_ : Nat) : String :=
+  let depth := ts.foldl (init := 0) fun n t =>
+    if hasKind f (· matches .optional _ | .errorUnion ..) t then max n (typeDepth f t) else n
+  if depth < from_ then "" else s!" (maxDischargeDepth := {depth})"
+
 /-- The options of the `simp` call of a step. One step can need more than the default limit (100000): the
 values of a struct or an array repeat in every state after them, and an optional parameter's in every read. -/
 def stepOpt (opt : String := "") : String := opt ++ " (maxSteps := 2000000)"
@@ -4308,6 +4333,7 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
 of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
+  let opt := opt ++ dischargeOpt f f.params 4
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
     if enumSwitch f || hasTry f || checksBounds f || checksShift f || hasCarried f || !(calls ++ definedSteps f air).isEmpty || !tasks.isEmpty then
@@ -5059,6 +5085,9 @@ partial def packedReads (f : Func) (t : TyId) : String := match f.types[t]? with
   | some .bool => "Cert.reads_bool"
   | some (.struct _ _ fields) =>
     s!"(Cert.reads_struct {fields.toList.foldr (fun (_, p) rest => s!"(.cons {packedReads f p} {rest})") ".nil"})"
+  -- The bits of a vector are those of a packed struct of its lanes (`packedDict?`).
+  | some (.vector n c) =>
+    s!"(Cert.reads_struct {(List.replicate n (packedReads f c)).foldr (fun p rest => s!"(.cons {p} {rest})") ".nil"})"
   | _ => "(Cert.reads_enum _ _ _ _)"
 
 /-- The law of `==` on the payloads of the type `t` in optionals (`Sem.Cert.PayloadEq`). -/
@@ -5531,12 +5560,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let regs := frameCells f
   let cellScalar := loopCellScalar f tys blank
   let ctxs ← loopCertData f sh regs
-  -- That decoding an array of optionals undoes its encoding (`toArr_ofArr`, `toOpt_ofOpt`) is a hypothesis of a
-  -- hypothesis of the lemma of a loop that captures one: one more than `simp`'s default depth.
-  let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
-    | some (.array _ c _) => (f.types[c]? matches some (.optional _) | some (.errorUnion ..))
-    | _ => false
-  let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
+  -- The facts about what a loop captures are themselves hypotheses, of the lemma of the loop.
+  let simpOpt := rm.simpOpt ++ dischargeOpt f ((ctxs.flatMap fun info => info.caps.filterMap fun (k, _) => tys[k]?).filter
+    (f.types[·]? matches some (.array ..))) 3
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
   -- environment (`localsReason`).
@@ -7835,7 +7861,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++
       invertArgs f (airName f) "  " ++ generalizeArgs f "  " false ++ #[
       s!"  rw [{d}_step {if calls then "" else "genC "}{stepArgs f}]",
-      s!"  simp only [{", ".intercalate (s.hypRules ++ ["air_sem"])}]", ""]
+      s!"  simp{dischargeOpt f f.params 4} only [{", ".intercalate (s.hypRules ++ ["air_sem"])}]", ""]
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
   let inGen := calledModels program frag conc models
   let armProofs : Array String :=
@@ -7976,7 +8002,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasFuture || !parts.spawn.futures.isEmpty then "\nimport Air2Lean.CertFuture" else "") ++
       (if valued.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
-      (if frag.any fun f => (packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t then "\nimport Air2Lean.CertLogicalCast" else "") ++
+      (if frag.any fun f => (packedTys f).any (lanedTy f) then "\nimport Air2Lean.CertLogicalCast" else "") ++
       (if frag.any fun f => !(reprCasts f).isEmpty then "\nimport Air2Lean.CertReprCast" else "") ++
       (if frag.any fun f => !(coercions f).isEmpty then "\nimport Air2Lean.CertCoerce" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
@@ -8108,7 +8134,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- The dictionaries of the values in memory (a viewed slice's items) that the generated module has not. Before all
   -- declarations of `unionDecls`, whose theorem `<U>.tag` would hide the generated `<U>.tag`.
   for f in valued do
-    for n in (storedTys f).flatMap (namedIn f) do
+    for n in (instanceTys f).flatMap (namedIn f) do
       if let some text := parts.dictionary n then
         unless instances.contains n do
           instances := instances.push n
@@ -8265,7 +8291,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- `StateT.ext` states both sides as runs without a unification that may evaluate the decoded arguments.
     let fix := fix ++ #["  refine StateT.ext fun m => ?_",
       s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs f}]",
-      s!"  simp only [{", ".intercalate (s.hypRules ++ ["air_sem"])}]", ""]
+      s!"  simp{dischargeOpt f f.params 4} only [{", ".intercalate (s.hypRules ++ ["air_sem"])}]", ""]
     lines := lines ++ fix
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
   lines := lines ++ #[
