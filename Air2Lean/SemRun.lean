@@ -36,6 +36,9 @@ def afterRes [BodyMonad M Tgt] (x : Result α) (k : α → M β) : M β := BodyM
 @[congr] theorem afterRes_congr [BodyMonad M Tgt] {x y : Result α} (h : x = y) (k : α → M β) :
     afterRes x k = afterRes y k := h ▸ rfl
 
+theorem run_bind_after (x : StateT σ M α) (k : α → StateT σ M β) (s : σ) :
+    (x >>= k).run s = after (x.run s) fun a s => (k a).run s := rfl
+
 theorem after_eq (x : M (α × σ)) (k : α → σ → M β) : after x k = x >>= fun p => k p.1 p.2 := rfl
 theorem afterMem_eq [BodyMonad M Tgt] (x : MemM α) (k : α → M β) : afterMem x k = BodyMonad.mem x >>= k := rfl
 theorem afterRes_eq [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
@@ -137,7 +140,7 @@ def execAt (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) : 
     | .cell k pt path => afterRes (cellVal c.func env v) fun x => afterRes (cellWrite c.func pt (fr.cells k) x path) fun w =>
       bodyAt rest c (env.set i.id i.ty .void) (fr.setCell k w)
     | .refNew => afterRes (refStore c.func env p v) fun w =>
-      (execBody c rest ((env.hold p (some w)).set i.id i.ty .void)).run fr
+      bodyAt rest c ((env.hold p (some w)).set i.id i.ty .void) fr
     | _ => after ((onEnv c.prog.toProgramEnv c.func env ⟨i.id, i.ty, .store p v⟩
           (liftMem (evalMem c.func env ⟨i.id, i.ty, .store p v⟩))).run fr) fun _ fr =>
         bodyAt rest c (env.set i.id i.ty .void) fr
@@ -169,9 +172,6 @@ theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Fram
 theorem run_liftR (x : Result α) (fr : Frame) :
     (liftR x : StateT Frame M α).run fr = afterRes x fun a => pure (a, fr) := by
   simp only [liftR, liftMem, StateT.run_lift, afterRes]
-theorem run_bind_after (x : StateT Frame M α) (k : α → StateT Frame M β) (fr : Frame) :
-    (x >>= k).run fr = after (x.run fr) fun a fr => (k a).run fr := rfl
-
 theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
     (execInst c i rest env).run fr = execAt c i rest env fr := by
   obtain ⟨id, ty, op⟩ := i
