@@ -508,8 +508,8 @@ the whole value: of an error, and of an optional, error union, struct, tuple or 
 (`ErrFact`), and `Certificate.errPlan` makes only the theorems that some certificate uses. A store stays outside the
 fragment, with the source of the error as its reason, when the error comes
 
-* from a call of a function that has a loop, calls itself, has no certificate, or is a registry model or an open
-  interface: no `<g>_errs` is proved there;
+* from a call of a function that has a loop or a slice parameter that it only reads, calls itself, has no certificate,
+  or is a registry model or an open interface: no `<g>_errs` is proved there;
 * from outside a loop, or out of one: the lemma of a round holds for any values that the loop captures;
 * from a larger set, in the prong of a `switch` whose errors are of the smaller one (the translator rejects an
   `@errorCast` with a check);
