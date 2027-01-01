@@ -177,10 +177,19 @@ def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     afterRes (lead (match panicOf? name with | some e => throw e | none => pure ())) fun _ =>
       after (lead ((callValue c env name worker args).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
   | .call callee args => after (lead ((callPtr c env callee args).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
+  | .sliceElemVal (.inst j) idx =>
+    match c.view j with
+    | some items => afterRes (lead (sliceOperand c.func env (.inst j))) fun a =>
+      afterRes (lead (indexOperand c.func env idx)) fun n =>
+        match itemLayout c.func i.ty a.2 with
+        | some _ => afterRes (lead (Zig.index items n)) fun v => bodyTo rest c (env.set i.id i.ty v) fr k
+        | none => afterRes (lead stuck) fun e => k e fr
+    | none => afterMem (lead (evalMem c.func env ⟨i.id, i.ty, .sliceElemVal (.inst j) idx⟩)) fun v =>
+      bodyTo rest c (env.set i.id i.ty v) fr k
   | .br t v => afterRes (lead (operand c.func env v)) fun v => k (.br t v) fr
   | .«repeat» t => k (.rep t) fr
   | .ret v => afterRes (lead (operand c.func env v)) fun v => k (.ret v) fr
-  | .loop _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. | .sliceElemVal .. =>
+  | .loop _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
     after (lead ((execInst c i rest env).run fr)) k
   | _ => after (lead ((evalStep c.prog.toProgramEnv c.func env i).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
 
@@ -320,6 +329,15 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     simp only [execInst, execTo, lead, run_liftMem_bind]
     refine (after_afterMem ..).trans (congrArg (afterMem _) (funext fun x => ?_))
     cases x <;> first | exact congrArg (after · k) (run_execBody ..) | exact congrArg (after · k) (run_liftR ..)
+  case sliceElemVal v idx =>
+    cases v
+    case inst j =>
+      cases h : c.view j <;> simp only [execInst, execTo, bodyTo, lead, h]
+      · rw [run_liftMem_bind]; exact after_afterMem ..
+      · simp only [after_liftR]
+        refine congrArg (afterRes _) (funext fun a => congrArg (afterRes _) (funext fun n => ?_))
+        split <;> simp only [after_liftR, after_stuck, afterRes_stuck]
+    all_goals simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
