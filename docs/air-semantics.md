@@ -2689,6 +2689,10 @@ is an error of the run.
 * `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
   spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
+* `tests/roadmap/air-semantics/owner_certificates.py`: the certificates of the unlock of a `Thread.Mutex` and of what calls it, in
+  the exports of event-reuse/air-group and thread-rwlock. A generated unlock without the owner check, with the check of another word, or
+  with it after the swap has none. The `bound.owner` checks of `SemArms.lean` run the step: an unlock by another thread, a second one
+  and one of a mutex never locked are `.illegal`.
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
   call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
   mutants of a generated module.
