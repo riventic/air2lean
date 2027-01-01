@@ -576,9 +576,9 @@ right-nested product:
 
 **An undefined payload.** `U` also has a constructor `undef_f` for a field whose payload a retag left
 undefined (MM-13). It is no value of the AIR type: the interpreter has no undefined values. Its encoding is
-the tag alone, and `U.dec (U.enc p) = p` holds of every other `p`. A theorem about a function with a union
-parameter, or a struct parameter with a union in it, has this as the hypothesis `u<i>`, as a declared error
-set has `e<i>`. The arguments that `f_fix` and `f_sound` decode have it already. Without the hypothesis the
+the tag alone, and `U.dec (U.enc p) = p` holds of every other `p`. A theorem about a function with a
+parameter that holds a union (itself, or in a struct, tuple, array, optional or error union) has this as the
+hypothesis `u<i>`, as a declared error set has `e<i>`. The arguments that `f_fix` and `f_sound` decode have it already. Without the hypothesis the
 theorem is false: the generated accessor of `undef_f` throws `.unspecified` where the interpreter is
 stuck.
 
@@ -586,15 +586,30 @@ stuck.
 dictionary (`unionEnc`), field by field (`StoredAlts.last`, `StoredAlts.cons`): the tag's bytes, the payload at its
 offset, and nothing for a `void` payload. The generated type owes one equation per constructor, each by `rfl`.
 The dictionaries agree on the values of the type only: the generated store of `undef_f` writes the tag, and no
-AIR value has these bytes. What a load gives has a defined payload (`load_range`, `Stored.unionRange`), which the
-step after the load uses in place of a hypothesis `u<i>`.
+AIR value has these bytes. What a load gives has a defined payload, which the step after the load uses in place of a
+hypothesis `u<i>`. One law says so for every type that a load can give (`Undo`, `Air2Lean/SemUndo.lean`, by
+`Stored.readUndo`): the interpreter's dictionary gives a value whose unions have both parts and whose errors are of
+their sets (`errsIn`), and decoding undoes the encoding of every such value. It has a rule for each kind of type, so a
+struct of arrays of optional unions needs nothing of its own. A union with a declared error in a payload has the test
+`<U>.errs`, which a store needs as that of a struct (`TypedOn.union`).
+
+**In a loop.** The lemmas of a loop are over every state that its rounds can start from. They have the hypotheses
+`u<k>` and `e<k>` about the values that the loop takes from outside, and `held_<f>` about its state: that the unions in
+the registers and selectors are defined. So a round has to end in such a state, with an exit whose value is defined
+(`heldExit_<f>`). `<f>_loop<n>_keep` is that equation, in the form of `<g>_defined` and by the same proof lines, and
+`<f>_loop<n>_has` states it of the results of the loop. The rules for these loops are in `Air2Lean/SemHeld.lean`
+(`loop_comm_held`, `loop_comm_pure_held`): from a defined state, the loop is the one that first replaces every other
+state, to which the rules of `Air2Lean/SemDispatch.lean` apply. Where a loop is rewritten, its state is the decoding of
+what the frame holds, and is defined for that reason (`cell_defined`, `env_defined`).
 
 **From a call.** A called function whose result holds a union has the theorem `<g>_defined`: mapping `U.dec ∘ U.enc`
 over its results changes nothing. That is an equation between two runs, as a step is, and the same proof lines give it:
 the function's own unions come from its parameters (`u<i>`), its loads, its calls or a constructor. `<g>_ok` states it of
 one result (`map_ok`, `map_run_ok`), for a concurrent function of every result under every schedule (`Returns`,
-`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `load_range` after a load, with a case for
-each optional and error union around the union.
+`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `Stored.readUndo` after a load, with a case for
+each optional and error union around the union. A loop of `g` has `<g>_loop<n>_has`. Functions that call themselves for
+a union have `<g>_ok` by the fixpoint induction of their compiler group (`<g>_has`): every result is defined if those of
+the calls are, and that holds of the least upper bound of a chain (`has_adm_mem`).
 
 **From another value.** The payload of a defined value is defined: that of an optional or error union by `optPayload_ok`
 and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`. An item that a function reads through a
@@ -615,11 +630,10 @@ the name of an instance, `<member>__anon_<n>`. The interpreter (`Sem.panicOf?`) 
 
 Excluded, each with its reason:
 
-* a union from a called function that has a loop or a slice parameter, that calls itself for a union, or that has no
-  certificate, and one from an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
-* a parameter that is an optional or an error union of a union;
-* a load of a value that holds a union without being one (an optional, a struct or a union of unions), also as an item
-  of a slice, and a union in the state of a loop ([§Labelled switches](#labelled-switches));
+* a union from a called function that has no certificate, or that has a loop and calls itself for a union, and one from
+  an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
+* a recursive function with a slice parameter, its own or a callee's, and a union among its parameters or in a loop: the
+  completeness of such a group (`CompleteEnv.least`) has no hypotheses about its values;
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).

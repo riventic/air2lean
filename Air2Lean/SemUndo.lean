@@ -54,6 +54,10 @@ theorem toArr_ofArr_of {v : Vector α n} (h : ItemsUndo enc dec v.toList) : (Val
   have := h v[i] (by simp)
   simp [List.getD, this]
 
+/-- `toArr_ofArr_of` for an array that a step makes. -/
+theorem toArr_ofArr_mk {xs : List α} (hn : xs.toArray.size = n) (h : ItemsUndo enc dec xs) :
+    (Value.ofArr enc (Vector.mk xs.toArray hn)).toArr n dec = Vector.mk xs.toArray hn := toArr_ofArr_of h
+
 /-- The items of a defined array. -/
 theorem items_undo {v : Vector α n} (h : (Value.ofArr enc v).toArr n dec = v) : ItemsUndo enc dec v.toList := by
   refine itemsUndo_iff.2 fun x hx => ?_
@@ -173,6 +177,6 @@ theorem vindex_undo {v : Vector α n} (h : (Value.ofArr enc v).toArr n dec = v) 
   · cases hr; exact itemsUndo_iff.1 (items_undo h) _ (by simp)
   · cases hr
 
-attribute [air_sem] toArr_ofArr_of itemsUndo_nil itemsUndo_cons
+attribute [air_sem] toArr_ofArr_of toArr_ofArr_mk itemsUndo_nil itemsUndo_cons
 
 end Air2Lean.Sem

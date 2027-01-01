@@ -16,11 +16,11 @@ there is the loop whose round first replaces a state without `I` (`clamp`, `loop
 
 namespace Air2Lean.Sem
 
-open Lean.Order
+open Lean.Order Zig
 
 /-- Every result of `x` has `Q`. -/
-def Has {M : Type → Type} [Monad M] {α : Type} (Q : α → Prop) (x : M α) : Prop :=
-  ∀ {β : Type} (f g : α → β), (∀ r, Q r → f r = g r) → f <$> x = g <$> x
+structure Has {M : Type → Type} [Monad M] {α : Type} (Q : α → Prop) (x : M α) : Prop where
+  congr {β : Type} (f g : α → β) (h : ∀ r, Q r → f r = g r) : f <$> x = g <$> x
 
 theorem returns_mono {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [BodyMonad M Tgt] [LoopMonad M] {α : Type} {P Q : α → Prop} {x : M α} (h : Returns P x) (e : ∀ r, P r → Q r) :
@@ -32,25 +32,26 @@ section Results
 variable {α : Type} {Q : α → Prop} {N : α → α}
 
 theorem Has.ok {x : Result α} (h : Has Q x) {r : α} (hr : x.run = some (.ok r)) : Q r :=
-  of_eq_true (map_eq_ok (h Q (fun _ => True) fun _ => eq_true) hr)
+  of_eq_true (map_eq_ok (h.congr Q (fun _ => True) fun _ => eq_true) hr)
 
 theorem Has.mem {x : MemM α} (h : Has Q x) {m : Zig.Mem} {r : α × Zig.Mem} (hr : (x.run m).run = some (.ok r)) :
     Q r.1 := by
-  have e := congrArg (fun y : MemM Prop => y.run m) (h Q (fun _ => True) fun _ => eq_true)
+  have e := congrArg (fun y : MemM Prop => y.run m) (h.congr Q (fun _ => True) fun _ => eq_true)
   simp only [StateT.run_map] at e
-  exact of_eq_true (map_run_eq_ok (m' := r.2) e hr)
+  exact of_eq_true (map_run_eq_ok (F := Q) (G := fun _ => True) (m' := r.2) e hr)
 
 theorem Has.tree {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} (h : Has Q x) : Returns Q x :=
-  returns_mono (returns_of_maps_eq (h Q (fun _ => True) fun _ => eq_true)) fun _ => of_eq_true
+  returns_mono (returns_of_maps_eq (h.congr Q (fun _ => True) fun _ => eq_true)) fun _ => of_eq_true
 
 theorem has_returns {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
-    [BodyMonad M Tgt] [LoopMonad M] {x : M α} (h : Returns Q x) : Has Q x := fun f g e => by
-  rw [map_eq_pure_bind, map_eq_pure_bind]
-  exact LoopMonad.returns_congr h fun r hr => congrArg pure (e r hr)
+    [BodyMonad M Tgt] [LoopMonad M] {x : M α} (h : Returns Q x) : Has Q x where
+  congr f g e := by
+    rw [map_eq_pure_bind, map_eq_pure_bind]
+    exact LoopMonad.returns_congr h fun r hr => congrArg pure (e r hr)
 
 /-- From an equation of the run, as `<g>_defined`: a map `N` changes no result, and what it does not change has `Q`. -/
-theorem has_result {x : Result α} (e : N <$> x = x) (hN : ∀ r, N r = r → Q r) : Has Q x := fun _ _ h =>
-  map_congr_result fun r hr => h r (hN r (map_ok e hr))
+theorem has_result {x : Result α} (e : N <$> x = x) (hN : ∀ r, N r = r → Q r) : Has Q x where
+  congr _ _ h := map_congr_result fun r hr => h r (hN r (map_ok e hr))
 
 theorem has_mem {x : MemM α} (e : ∀ m, (fun r : α × Zig.Mem => (N r.1, r.2)) <$> x.run m = x.run m)
     (hN : ∀ r, N r = r → Q r) : Has Q x :=
@@ -59,7 +60,54 @@ theorem has_mem {x : MemM α} (e : ∀ m, (fun r : α × Zig.Mem => (N r.1, r.2)
 theorem has_tree {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} (e : N <$> x = x) (hN : ∀ r, N r = r → Q r) :
     Has Q x := has_returns (returns_mono (returns_of_map_eq e) hN)
 
+open Classical in
+theorem Has.and {M : Type → Type} [Monad M] {P : α → Prop} {x : M α} (hp : Has P x) (hq : Has Q x) :
+    Has (fun r => P r ∧ Q r) x where
+  congr f g e := (hp.congr f (fun r => if P r then f r else g r) fun _ h => (ite_eq_left h).symm).trans <|
+    hq.congr _ g fun r h => by
+      split
+      · exact e r ⟨‹_›, h⟩
+      · rfl
+
+theorem returns_and {Tgt : Type} [SpawnTargets Tgt] {P : α → Prop} {x : ConcM Tgt α} (hp : Returns P x)
+    (hq : Returns Q x) : Returns (fun r => P r ∧ Q r) x := ((has_returns hp).and (has_returns hq)).tree
+
 end Results
+
+/-! The results of a recursive function have what those of its body have, if the ones of the calls do: the property holds
+of the least upper bound of a chain of runs, and of definitions at their arguments (`adm_app`, one for each). -/
+
+theorem has_adm_result {α : Type} (Q : α → Prop) : admissible (fun x : ExceptT Zig.Error Option α => Has Q x) := by
+  apply admissible_flatOrder (b := (none : Option (Except Zig.Error α)))
+  exact ⟨fun _ _ _ => rfl⟩
+
+theorem has_adm_mem {α : Type} (Q : α → Prop) : admissible (fun x : MemM α => Has Q x) := by
+  have e : (fun x : MemM α => Has Q x) = fun x => Returns Q x := funext fun x =>
+    propext ⟨fun h => LoopMonad.returns_mem (M := MemM) fun _ _ hr => h.mem hr, has_returns⟩
+  rw [e]
+  exact LoopMonad.returns_adm Q
+
+theorem has_adm_tree {Tgt : Type} [SpawnTargets Tgt] {α : Type} (Q : α → Prop) :
+    admissible (fun x : ConcM Tgt α => Has Q x) := by
+  have e : (fun x : ConcM Tgt α => Has Q x) = fun x => Returns Q x := funext fun _ => propext ⟨Has.tree, has_returns⟩
+  rw [e]
+  exact LoopMonad.returns_adm Q
+
+theorem adm_app {α β : Type} [CCPO β] {P : β → Prop} (h : admissible P) (x : α) : admissible (fun g : α → β => P (g x)) :=
+  admissible_apply (fun _ y => P y) x h
+
+/-! Where a loop is rewritten, its state and what it captures are the decodings of values of the frame and the
+environment that are encodings: they are defined. -/
+
+theorem env_defined {α : Type} {g : α → Value} {d : Value → α} {env : Env} {k : InstId} {t : TyId}
+    (h : env k = some (t, g (d (env.val k)))) : d (g (d (env.val k))) = d (env.val k) :=
+  have e : ∀ v, env k = some (t, v) → v = env.val k := fun v h => by simp only [Env.val, h]
+  congrArg d (e _ h)
+
+theorem cell_defined {α : Type} {g : α → Value} {d : Value → α} {st : Frame} {k : InstId}
+    (h : st.cells k = some (g (d (st.cell k)))) : d (g (d (st.cell k))) = d (st.cell k) :=
+  have e : ∀ v, st.cells k = some v → v = st.cell k := fun v h => by simp only [Frame.cell, h, Option.getD_some]
+  congrArg d (e _ h)
 
 section Loops
 
@@ -70,7 +118,7 @@ open Classical in
 /-- The state `s` if it has `I`, and otherwise `s₀`. -/
 noncomputable def clamp (I : σ → Prop) (s₀ s : σ) : σ := if I s then s else s₀
 
-theorem clamp_of {s₀ s : σ} (h : I s) : clamp I s₀ s = s := if_pos h
+theorem clamp_of {s₀ s : σ} (h : I s) : clamp I s₀ s = s := ite_eq_left h
 
 theorem clamp_has {s₀ : σ} (h : I s₀) (s : σ) : I (clamp I s₀ s) := by
   unfold clamp
@@ -79,6 +127,7 @@ theorem clamp_has {s₀ : σ} (h : I s₀) (s : σ) : I (clamp I s₀ s) := by
 /-- The loop of `b`, each round from a state with `I`. -/
 noncomputable def clamped (I : σ → Prop) (s₀ : σ) (b : StateT σ M ε) : StateT σ M ε := fun s => b.run (clamp I s₀ s)
 
+omit [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] in
 theorem clamped_run {s₀ s : σ} {b : StateT σ M ε} (h : I s) : (clamped I s₀ b).run s = b.run s :=
   congrArg b.run (clamp_of h)
 
@@ -92,7 +141,7 @@ private theorem loop_le {b b' : StateT σ M ε} (a : ε → Bool) (e : ∀ s, I 
   · intro l hl s hs
     rw [Zig.loop.eq_1 b' a]
     show (b >>= fun e => if a e then l else pure e).run s ⊑ (b' >>= fun e => if a e then Zig.loop b' a else pure e).run s
-    have h := hk s hs (fun r => r) (fun r => (r.1, clamp I s r.2)) fun r hr => Prod.ext rfl (clamp_of hr.2).symm
+    have h := (hk s hs).congr (fun r => r) (fun r => (r.1, clamp I s r.2)) fun r hr => Prod.ext rfl (clamp_of hr.2).symm
     rw [id_map'] at h
     rw [StateT.run_bind, StateT.run_bind, ← e s hs, h, bind_map_left, bind_map_left]
     refine MonoBind.bind_mono_right fun r => ?_
@@ -123,9 +172,9 @@ theorem has_loop (hadm : ∀ {α β : Type} (f : α → β) (k : M β), admissib
         g <$> (b >>= fun e => if a e then Zig.loop b a else pure e).run s
       rw [StateT.run_bind, StateT.run_bind, map_bind, map_bind]
       -- The value of a result after the round, if the result has the property.
-      have h := hk s hs (fun r => r) (fun r => (r.1, clamp I s r.2)) fun r hr => Prod.ext rfl (clamp_of hr.2).symm
+      have h := (hk s hs).congr (fun r => r) (fun r => (r.1, clamp I s r.2)) fun r hr => Prod.ext rfl (clamp_of hr.2).symm
       rw [id_map'] at h
-      have last := hk s hs (fun r => if a r.1 then f <$> l.run r.2 else pure (f r))
+      have last := (hk s hs).congr (fun r => if a r.1 then f <$> l.run r.2 else pure (f r))
         (fun r => if a r.1 then f <$> l.run (clamp I s r.2) else pure (g r)) fun r hr => by
           rw [clamp_of hr.2, e r hr]
       have round (k : ε × σ → M β) : b.run s >>= k = (k <$> b.run s) >>= id := by rw [bind_map_left]; rfl
@@ -137,7 +186,7 @@ theorem has_loop (hadm : ∀ {α β : Type} (f : α → β) (k : M β), admissib
       have rhs : (b.run s >>= fun r => g <$> (if a r.1 then Zig.loop b a else pure r.1).run r.2) =
           b.run s >>= fun r => if a r.1 then g <$> (Zig.loop b a).run (clamp I s r.2) else pure (g r) := by
         rw [round fun r => if a r.1 then g <$> (Zig.loop b a).run (clamp I s r.2) else pure (g r),
-          ← hk s hs (fun r => if a r.1 then g <$> (Zig.loop b a).run r.2 else pure (g r)) _ fun r hr => by
+          ← (hk s hs).congr (fun r => if a r.1 then g <$> (Zig.loop b a).run r.2 else pure (g r)) _ fun r hr => by
             rw [clamp_of hr.2], ← round]
         refine bind_congr fun r => ?_
         split <;> simp only [StateT.run_pure, map_pure]
@@ -146,7 +195,7 @@ theorem has_loop (hadm : ∀ {α β : Type} (f : α → β) (k : M β), admissib
       split
       · exact hl _ (clamp_has hs _)
       · exact PartialOrder.rel_refl
-  exact fun s hs _ f g e => PartialOrder.rel_antisymm (le f g e s hs) (le g f (fun r hr => (e r hr).symm) s hs)
+  exact fun s hs => ⟨fun f g e => PartialOrder.rel_antisymm (le f g e s hs) (le g f (fun r hr => (e r hr).symm) s hs)⟩
 
 end Loops
 
@@ -174,8 +223,8 @@ theorem loop_comm_held {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M
     (Zig.loop b₁ a₁).run (F s) = exitRes enc F P <$> (Zig.loop b₂ a₂).run s := by
   have h := loop_comm_exit (b₂ := clamped I s b₂) (F := F ∘ clamp I s) ha hP (fun t => by
     have ht := clamp_has hs t
-    exact (hb _ ht).trans (hk _ ht _ _ (exitRes_clamp hPI s)).symm) s
-  rw [loop_clamp a₂ hk hs, has_loop LoopMonad.map_adm a₂ hk s hs _ _ (exitRes_clamp hPI s)] at h
+    exact (hb _ ht).trans ((hk _ ht).congr _ _ (exitRes_clamp hPI s)).symm) s
+  rw [loop_clamp a₂ hk hs, (has_loop LoopMonad.map_adm a₂ hk s hs).congr _ _ (exitRes_clamp hPI s)] at h
   rwa [Function.comp, clamp_of hs] at h
 
 /-- `loop_comm_pure_exit` from a state with `I`, which the rounds keep. -/
@@ -189,9 +238,9 @@ theorem loop_comm_pure_held {b₁ : Zig.MM σ₁ ε₁} {b₂ : Zig.M σ₂ ε�
     congrArg (·, m) (exitRes_clamp hPI s r h)
   have h := loop_comm_pure_exit (b₂ := clamped I s b₂) (F := F ∘ clamp I s) ha hP (fun t m => by
     have ht := clamp_has hs t
-    exact (hb _ ht m).trans (hk _ ht _ _ fun r h => congrArg (·, m) (exitRes_clamp hPI s r h)).symm) s m
+    exact (hb _ ht m).trans ((hk _ ht).congr _ _ fun r h => congrArg (·, m) (exitRes_clamp hPI s r h)).symm) s m
   rw [loop_clamp (M := ExceptT Zig.Error Option) a₂ hk hs,
-    has_loop (M := ExceptT Zig.Error Option) adm_app0 a₂ hk s hs _ _ e] at h
+    (has_loop (M := ExceptT Zig.Error Option) adm_app0 a₂ hk s hs).congr _ _ e] at h
   rwa [Function.comp, clamp_of hs] at h
 
 end Comm

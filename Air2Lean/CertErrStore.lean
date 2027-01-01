@@ -15,8 +15,8 @@ so this file follows a value to its parts (`errFacts`), and names for each what 
   for the tagged unions, `Air2Lean/SemDefined.lean`), and so has the function of a task;
 * an error that moves to a larger set is one of it (`.within`).
 
-What has none of these is refused with its source as the reason: a value that a loop
-takes from outside or gives, and the result of a call without such a theorem.
+What has none of these is refused with its source as the reason: a value but a parameter that a loop
+takes from outside, one that it gives, and the result of a call without such a theorem.
 -/
 
 namespace Air2Lean.Certificate
@@ -77,7 +77,7 @@ structure ErrSource where
 def ErrSource.why (src : ErrSource) (n : String) : String :=
   ((src.noLaw.find? (·.1 == n)).map (·.2)).getD "which nothing describes"
 
-/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes,
+/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes, and the parameters,
 `brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
 itself (register locals and read-only copies), and `stored` the values that the function writes to each and to its parts. -/
 structure ErrRegion where
@@ -227,7 +227,9 @@ def errRegions (f : Func) (locals : Array InstId) : Array (Array Inst × ErrRegi
         if localOf q != some a || v matches .undef _ then none else
           (match v with | .inst x => (all[x]?).map Inst.ty | _ => v.constTy?).map (·, v)
       | _ => none
-  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) {}, brs, localOf, stored })
+  -- The lemmas of a loop have the hypotheses about the parameters that it takes from outside (`Certificate.capHyps`).
+  let params := (regions.flatMap id).foldl (fun m i => if i.op matches .arg _ then m.insert i.id i else m) {}
+  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) params, brs, localOf, stored })
 
 /-- The functions of `funcs` whose results with a declared error have the theorem `<fn>_errs`, a callee before its
 callers, and why the others have none. `locals`: a function's locals, as `errRegions` has them. -/
