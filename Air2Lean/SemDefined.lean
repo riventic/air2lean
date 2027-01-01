@@ -189,6 +189,11 @@ theorem readSlice_range {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v, (e.dec
   obtain ⟨⟨bs, m₁⟩, -, hm⟩ := Result.bind_ok hr
   exact items _ _ hm
 
+/-- So has what a `@bitCast` through the bytes in memory gives. -/
+theorem reprCast_range {β : Type} {e₁ : Zig.Enc β} {e₂ : Zig.Enc α} {Q : α → Prop}
+    (h : ∀ bs v, (e₂.decode bs).run = some (.ok v) → Q v) {x : β} {r : α}
+    (hr : (@Zig.reprCast α β e₁ e₂ x).run = some (.ok r)) : Q r := h _ _ hr
+
 /-- `readSlice_range` for the items of a view (`readAt`). -/
 theorem readAt_range {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v, (e.decode bs).run = some (.ok v) → Q v) {al : Nat}
     {s : Zig.Slice} {m : Zig.Mem} {a : Array α} (hr : readAt m (@Zig.readSlice α e al s) = pure a) : ∀ x ∈ a, Q x :=

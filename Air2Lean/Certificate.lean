@@ -985,7 +985,7 @@ def packedCast (f : Func) (s t : TyId) : Bool :=
 /-- Is a `@bitCast` from the type `s` to the type `t` a cast of the bytes in memory (`Sem.reprCast`, up to Zig 0.16)
 that has a rule (`reprCastFacts`)? The dictionaries of an optional and of an error are others in such a cast. -/
 def reprCastOk (f : Func) (s t : TyId) : Bool :=
-  let ok (u : TyId) : Bool := storable f u && (scalar? f u).isSome && !hasUnion f u &&
+  let ok (u : TyId) : Bool := storable f u && (scalar? f u).isSome &&
     !hasKind f (· matches .optional _ | .errorSet _ | .errorUnion .. | .ptr ..) u
   Sem.hasDicts f && Sem.reprApplies f s t && !Sem.coerces f s t && ok s && ok t &&
     -- Of one Lean type the generated cast has one dictionary for both sides.
@@ -1212,8 +1212,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
       | .arg _ | .unionInit .. | .aggregateInit _ | .block _ | .load _ | .wrapOptional _ | .wrapErrPayload _ | .wrapErr _
         | .call (.func ..) _ | .optPayload _ | .errPayload _ | .«try» .. | .ptrElemVal .. | .sliceElemVal .. => true
       | .structFieldVal a _ => typed (fun t => isStruct f t || isUnion f t || isTuple f t) a
-      -- The operand itself.
-      | .bitcast _ a => typed (coerceOk f · i.ty) a
+      -- The operand itself, or a read of its bytes.
+      | .bitcast _ a => typed (fun s => coerceOk f s i.ty || reprCastOk f s i.ty) a
       | .arrayElemVal a _ => typed (isArray f) a
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
@@ -2826,17 +2826,19 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       let (known, arg) := if tested then (s!" (hk : {errTest f t} ({dec} w) = true)", " hk") else ("", "")
       out := out.push s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w){known} : {argTest air t "w"} :=\n  ({air}_{lawName f t}{t} {argFuel f t}).ok_of h{arg}"
       names := names ++ [s!"{air}_ok{t}"]
-    if read.contains t || stores then
+    let cast := hasUnion f t && (reprCasts f).any (·.2 == t)
+    if read.contains t || stores || cast then
       out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {enc} {dict} :=\n  ({storedTerm c f air d t} : _)"
     let fuel := argFuel f t
+    let undo := s!"((fun n : Nat => {undoTerm c f air d t}) {fuel})"
+    if cast || (hasUnion f t && read.contains t) then
+      out := out.push s!"theorem {air}_range{t} (bs : Array Zig.Byte) (v : {x}) (h : (({dict}).decode bs).run = some (.ok v)) : {dec} ({enc} v) = v :=\n  Stored.readUndo ({air}_stored{t} {fuel}) {undo} bs v h"
     if read.contains t then
-      let undo := s!"((fun n : Nat => {undoTerm c f air d t}) {fuel})"
       out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> {loadOp} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
       names := names ++ [s!"{air}_load{t}"]
       if loaded then
         out := out.push s!"theorem {air}_loadErrs{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {errTest f t} r.1 = true :=\n  load_range (Q := fun v : {x} => {errTest f t} v = true) (Stored.readErrs ({air}_stored{t} {fuel}) ({air}_typedOn{t} {fuel}) {undo}) h"
       if hasUnion f t then
-        out := out.push s!"theorem {air}_range{t} (bs : Array Zig.Byte) (v : {x}) (h : (({dict}).decode bs).run = some (.ok v)) : {dec} ({enc} v) = v :=\n  Stored.readUndo ({air}_stored{t} {fuel}) {undo} bs v h"
         out := out.push s!"theorem {air}_loaded{t} \{al : Nat} \{p : Zig.Ptr} \{m : Zig.Mem} \{r : {x} × Zig.Mem}\n    (h : (({loadOp} al p).run m).run = some (.ok r)) : {dec} ({enc} r.1) = r.1 :=\n  load_range (Q := fun u : {x} => {dec} ({enc} u) = u) {air}_range{t} h"
     if written.contains t then
       let (known, rule) := match tested with
@@ -4202,6 +4204,8 @@ def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
       let step : DefinedStep := { run := .pure, wraps := wrapsOf f p, rule := s!"{unionName n}.got_{k} {definedHyp}" }
       if hasUnion f p then out := (if errs.isSome then out.push { step with also := errs } else out).push step
       else if let some rule := errs then out := out.push { step with rule, errs := true }
+  for (_, t) in reprCasts f do
+    if hasUnion f t then out := out.push { run := .pure, wraps := wrapsOf f t, rule := s!"reprCast_range {air}_range{t}" }
   for i in allInsts f.body do
     unless hasUnion f i.ty do continue
     let some sc := scalar? f i.ty | continue
@@ -4439,7 +4443,7 @@ def resultCert (law : ResultLaw) (f : Func) (gen air d : String) (mem : Bool) (t
   let hyps := law.hyps f mem
   let views := itemViews f mem
   -- A function without memory gets the items `a<i>` of a slice.
-  let ps := s.ps.toList.map fun (i, sc) => match views.find? (·.idx == i) with
+  let ps := s.ps.toList.map fun (i, sc) => match views.find? (fun (v : ViewParam) => v.idx == i) with
     | some v => (s!"a{i}", s!"Array ({v.sc.lean})")
     | none => (s!"p{i}", sc.lean)
   let params (l r : String) := " ".intercalate (ps.map fun (x, ty) => s!"{l}{x} : {ty}{r}") ++
@@ -5779,18 +5783,18 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let commHead := #[
       s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
       s!"    {envHyps (s!"x{·}")}{CapHyp.binders hyps} (s : {L}){heldBinder}{if rm.mem then "" else " (m : Zig.Mem)"} :"]
-    let known := if held.isSome then items cvs else #[]
+    let heldItems := if held.isSome then items cvs else #[]
     if rm.mem then
       out := out ++ commHead ++ #[
         s!"    {info.run ctx}.run {F "st" "s"} =",
-        s!"      {info.resMap d enc (stateMap "st")} <$> (Zig.loop ({app xs}) {again}).run s := by"] ++ known ++ #[
+        s!"      {info.resMap d enc (stateMap "st")} <$> (Zig.loop ({app xs}) {again}).run s := by"] ++ heldItems ++ #[
         s!"  {info.unfold}"] ++
         rule "loop_comm" (if rm.conc.isSome then s!"{d}_loop{n}_body {bodyArgs} s{heldArg}"
           else s!"StateT.ext fun m => {d}_loop{n}_body {bodyArgs} s{heldArg} m") "s" "s" ++ #[""]
     else
       out := out ++ commHead ++ #[
         s!"    ({info.run ctx}.run {F "st" "s"}).run m =",
-        s!"      (fun r => ({info.resMap d enc (stateMap "st")} r, m)) <$> (Zig.loop ({app xs}) {again}).run s := by"] ++ known ++ #[
+        s!"      (fun r => ({info.resMap d enc (stateMap "st")} r, m)) <$> (Zig.loop ({app xs}) {again}).run s := by"] ++ heldItems ++ #[
         s!"  {info.unfold}"] ++
         rule "loop_comm_pure" s!"{d}_loop{n}_body {bodyArgs} s{heldArg} m" "s m" "s m" ++ #[""]
     let canon := (caps.toList.map fun (k, _) => (k, capVal (s!"x{·}") k)) ++
@@ -8240,7 +8244,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if valued.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if valued.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
       (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUndo\nimport Air2Lean.SemDefined" else "") ++
-      (if frag.any fun f => (shapes.find? (·.1 == f.name)).any (assumesInLoop f ·.2) then "\nimport Air2Lean.SemHeld" else "") ++
+      (if frag.any fun f => selfUnion frag f || (shapes.find? (·.1 == f.name)).any (assumesInLoop f ·.2) then "\nimport Air2Lean.SemHeld" else "") ++
       (if valued.any (fun f => hasArrays f || checksBounds f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if valued.any fun f => narrowPtr f && hasAggregates f then "\nimport Air2Lean.SemSlice32" else "") ++
@@ -8251,7 +8255,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasStoredTuples then "\nimport Air2Lean.SemTupleStored" else "") ++
       (if frag.any fun f => (writtenTys f ++ f.params).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if errFacts.any (!·.2.isEmpty) then "\nimport Air2Lean.SemErrLoad\nimport Air2Lean.SemDefined"
-        else if valued.any fun f => !(loadedUnions f).isEmpty then "\nimport Air2Lean.SemErrLoad" else "") ++
+        else if valued.any fun f => !(loadedUnions f).isEmpty || (reprCasts f).any (hasUnion f ·.2) then "\nimport Air2Lean.SemErrLoad" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
@@ -8409,7 +8413,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       if (clique.back?.map (·.name)) != some f.name then return #[]
       return ← cliqueResultCert clique ns stem airName isMem tgt calls parts.declGroups compiled
     let (own, loops) ← match held? f sh ns (stem f) with
-      | none => pure (#[], fun _ _ => #[])
+      | none => pure ((#[], fun _ _ => #[]) : Array String × (String → String → Array String))
       | some held => do
         let infos ← loopCertData f sh (frameCells f)
         let views ← if isView f memFuncs then viewParams f else pure #[]

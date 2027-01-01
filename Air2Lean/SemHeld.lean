@@ -127,7 +127,7 @@ theorem clamp_has {s₀ : σ} (h : I s₀) (s : σ) : I (clamp I s₀ s) := by
 /-- The loop of `b`, each round from a state with `I`. -/
 noncomputable def clamped (I : σ → Prop) (s₀ : σ) (b : StateT σ M ε) : StateT σ M ε := fun s => b.run (clamp I s₀ s)
 
-omit [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] in
+omit [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] in
 theorem clamped_run {s₀ s : σ} {b : StateT σ M ε} (h : I s) : (clamped I s₀ b).run s = b.run s :=
   congrArg b.run (clamp_of h)
 
