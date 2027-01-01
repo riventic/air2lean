@@ -2,6 +2,7 @@
 //! certificates.
 
 const E = error{ Bad, Other };
+const Code = @TypeOf(@intFromError(error.Bad));
 const Wide = error{ Bad, Other, More };
 
 pub fn errors(a: anyerror, b: anyerror) bool {
@@ -24,6 +25,12 @@ pub fn stored(p: *const Wide) u8 {
     return if (p.* != error.More) 1 else 2;
 }
 
+/// The code of an error in memory, and back.
+pub fn coded(p: *Code, e: E) bool {
+    p.* = @intFromError(e);
+    return @errorFromInt(p.*) == e;
+}
+
 pub fn bools(a: bool, b: bool) bool {
     return a == b;
 }
@@ -43,6 +50,7 @@ comptime {
     _ = &notBad;
     _ = &caught;
     _ = &stored;
+    _ = &coded;
     _ = &bools;
     _ = &xor;
     _ = &literal;

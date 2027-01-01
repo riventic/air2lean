@@ -1735,11 +1735,19 @@ def hasTuples (f : Func) : Bool :=
   (factTys f ++ f.params ++ #[f.ret] ++ insts.map (·.ty) ++ consts).any (hasKind f (· matches .tuple _))
 
 /-- Has `f` a vector with rules in `SemVecLane`: one of floats, one whose lane is read by an index of the run, or one
-given lane by lane (made of its lanes, or `@shuffle`)? -/
+given lane by lane (made of its lanes or of an array, or `@shuffle`)? -/
 def hasVecLanes (f : Func) : Bool :=
   let vecs := vecTys f
   vecs.any (hasKind f (· matches .float _)) || !vecs.isEmpty && (allInsts f.body).any fun i =>
-    i.op matches .arrayElemVal .. | .shuffle .. | .arrayToVector _ || (i.op matches .aggregateInit _ && (Sem.vecTy? f i.ty).isSome)
+    i.op matches .arrayElemVal .. | .shuffle .. ||
+      (i.op matches .aggregateInit _ | .arrayToVector _ | .bitcast .. && (Sem.vecTy? f i.ty).isSome)
+
+/-- The hypotheses that the value `w` is the aggregate of `n` lanes of the kind `sc`, and the lanes as a `Vector`
+(`Cert.item_items`). -/
+def laneItems (sc : Scalar) (n : Nat) : String × String :=
+  let xs := s!"((w.items?.getD []).map {sc.decF}).toArray"
+  (s!"(w : Value) (hc : w.hasCount {n} = true) (h : Cert.EncodesItems {sc.encF} {sc.decF} w) (hn : {xs}.size = {n})",
+    s!"(⟨{xs}, hn⟩ : Vector ({sc.lean}) {n})")
 
 /-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. -/
 def partReads (f : Func) : Array (Inst × TyId) :=
@@ -3598,11 +3606,11 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     ((globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
       s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl") ++
     -- The program's name blocks, in the simp set of the functions that read them only: the table is long.
-    if (allInsts f.body).any (·.op matches .tagName _ | .errorName _) then
+    (if (allInsts f.body).any (·.op matches .tagName _ | .errorName _) then
       let table (bs : Array (String × Nat)) := arr (fun (n, b) => s!"({str n}, {b})") bs
       #[s!"theorem {air}_nameBlocks : {air}.nameBlocks = \{ tags := {table f.nameBlocks.tags}, errors := {table f.nameBlocks.errors} } := rfl",
         s!"attribute [local air_sem] {air}_nameBlocks"]
-    else #[] ++
+    else #[]) ++
     -- The numbering of the errors, where the function reads a code.
     match f.errorTable.filter fun _ => readsErrCodes f with
     | some table => #[s!"theorem {air}_errorBits : {air}.errorSetBits = {f.errorSetBits} := rfl",
@@ -3708,7 +3716,8 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     | _ => none
   for t in read.toList.eraseDups do
     let some (n, c) := Sem.vecTy? f t | continue
-    out := out.push s!"theorem {air}_items{t} := Cert.item_items (n := {n}) (enc := {(lane c).encF}) (dec := {(lane c).decF})"
+    let (hyps, v) := laneItems (lane c) n
+    out := out.push s!"theorem {air}_items{t} (k : BitVec 64) {hyps} :\n    w.item k = {(lane c).encF} <$> Zig.vindex {v} k := Cert.item_items k hc h hn"
     post := post ++ [s!"{air}_items{t}"]
   for i in allInsts f.body do
     let some (vs, op) := Sem.laneOf? i.op | continue
@@ -3863,10 +3872,11 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
     out := out.push s!"theorem {air}_laneCastTys{s}_{t} : Sem.laneCastTys {air} {s} {t} = true := rfl"
     names := names ++ [s!"{air}_laneCast{s}_{t}", s!"{air}_laneCastTys{s}_{t}"]
     -- A vector given lane by lane is the aggregate of its lanes (`Cert.ofVec_lit`).
-    if let some (n, c) := Sem.vecTy? f s then
+    if let (true, some (n, c)) := (hasVecLanes f, Sem.vecTy? f s) then
       if let some sc := scalar? f c then
-        out := out.push <| s!"theorem {air}_laneItems{s}_{t} := Cert.laneCast_items (f := {air}) (s := {s}) (t := {t}) (n := {n}) " ++
-          s!"(enc := {sc.encF}) (dec := {sc.decF}) rfl rfl rfl\nattribute [local air_sem] {air}_laneItems{s}_{t}"
+        let (hyps, v) := laneItems sc n
+        out := out.push <| s!"theorem {air}_laneItems{s}_{t} {hyps} :\n    Sem.laneCast {air} {s} {t} w = pure (Value.ofArr {sc.encF} {v}) :=\n" ++
+          s!"  Cert.laneCast_items rfl rfl rfl hc h hn\nattribute [local air_sem] {air}_laneItems{s}_{t}"
     -- `simp` opens `Sem.coerces` before a fact about it applies, so the fact is about what is left of it.
     if f.types[s]? matches some (.array ..) then
       out := out ++ #[s!"theorem {air}_coercesIn{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = false :=",
