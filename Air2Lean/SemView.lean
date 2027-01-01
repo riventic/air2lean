@@ -3730,12 +3730,21 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
 
 /-! ## Functions -/
 
+/-- A sequential body has no owner check that passes: it has no atomic operation either. -/
+theorem ownerCheck_memM (name : String) (args : List Value) :
+    (ownerCheck name args : MemM Unit) = pure () ∨ (ownerCheck name args : MemM Unit) = StateT.lift stuck := by
+  unfold ownerCheck
+  split
+  · split <;> exact .inr rfl
+  · exact .inl rfl
+
 /-- `execFunc` with the view `view` (`Ctx.view`) of a function without stack blocks (`slotsOf_ro`). Not the meaning of AIR: a certificate normalizes
 it against the generated definition, and `execFunc_view` relates it to `execFunc`. -/
 def execFuncV (prog : Prog) (call : Oracle) (view : InstId → Option (Array Value))
     (f : Func) (args : List Value) :
     MemM Value :=
   if argsOk f f.params.toList args then do
+    ownerCheck f.name args
     if prog.entryTicked f.name then Zig.tick
     if prog.framed f.name then Zig.enterFrame
     let (e, _) ← (execBody ⟨prog, f, args, call, view, []⟩ f.body.toList (fun _ => none)).run {}
@@ -3771,7 +3780,9 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
   simp only [slotsOf_ro hro, allocSlots, List.reverse_nil, Program.entryTicked, hpure, Program.framed_of_ticked hpure, Bool.and_false,
     Bool.false_eq_true, ite_false, pure_bind]
   split
-  · simp only [StateT.run_bind]
+  · obtain hown | hown := ownerCheck_memM f.name args <;> rw [hown]
+    case inr => exact .inr relR_stuck
+    simp only [pure_bind, StateT.run_bind]
     have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall hdev f.body.toList
       (fun _ => none) hro ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h)⟩ {} m
       (fun _ _ h => (by cases h)) hm

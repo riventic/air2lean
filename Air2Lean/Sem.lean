@@ -21,6 +21,7 @@ import Air2Lean.SemAttr
 import Air2Lean.SemFast
 import Air2Lean.SemPlace
 import Air2Lean.Program
+import Air2Lean.StdModels
 import Air2Lean.SemIndirect
 
 /-!
@@ -7638,6 +7639,16 @@ def argsOk (f : Func) : List TyId → List Value → Bool
   | t :: ts, v :: vs => valOkIn f (f.types.size + 1) t v && argsOk f ts vs
   | _, _ => false
 
+/-- The ghost step before a function that unlocks a mutex with an owner (`ownerCheckedUnlocks`, the names before
+whose bodies the generated code has the same step): `.illegal` unless the running thread made the last acquire of the
+mutex word, at the first argument (`Zig.mutexOwnerCheck`, which reads no byte and writes nothing). It is a step of
+`Zig.ConcM`: such a function has atomic operations, which a sequential body does not. -/
+def ownerCheck [Monad M] [BodyMonad M Tgt] (name : String) (args : List Value) : M Unit :=
+  if ownerCheckedUnlocks.contains name then match args with
+    | .ptr p :: _ => BodyMonad.conc (Zig.mutexOwnerCheck p)
+    | _ => BodyMonad.mem (StateT.lift stuck)
+  else pure ()
+
 /-- Run a function on its argument values: an empty SSA environment (each `arg` instruction
 binds its parameter) and no local cells. A call whose arguments do not match the parameter
 types, and a function that ends other than by `ret`, are stuck. The stack blocks of its addressable
@@ -7646,10 +7657,12 @@ instrumentation even when a generic preservation theorem changes debug IDs in `f
 `run` and `runOn` bind `f` to that program's actual lookup. A recursive memory function
 (`Program.framed`) charges its frame to the thread's stack budget after its entry tick
 (`Zig.enterFrame`, a `.stackOverflow` past the budget) and releases it after its stack blocks
-(`Zig.leaveFrame`), as the emitted definition does (MM-5, STK-01); a panic leaves it charged. -/
+(`Zig.leaveFrame`), as the emitted definition does (MM-5, STK-01); a panic leaves it charged.
+An unlock of a mutex starts with the check of its owner (`ownerCheck`). -/
 def execFunc [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
     (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) : M Value :=
   if argsOk f f.params.toList args then do
+    ownerCheck f.name args
     if prog.entryTicked f.name then BodyMonad.mem Zig.tick
     if prog.framed f.name then BodyMonad.mem Zig.enterFrame
     let slots ← allocSlots (slotsOf f)
@@ -9082,7 +9095,7 @@ run_cmd
     elabCommand (← `(attribute [air_sem] $(mkIdent eqn)))
 attribute [air_sem] valOk_undef
 
-attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
+attribute [air_sem] execFunc ownerCheck ownerCheckedUnlocks execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none Zig.intSizeAt Zig.intAlignAt Zig.capAlign_none capAlign_some signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended

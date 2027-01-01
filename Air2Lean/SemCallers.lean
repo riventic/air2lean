@@ -924,6 +924,11 @@ theorem ReadCongr.allocSlots : ∀ ss, ReadCongr (Sem.allocSlots ss : MemM _)
   | [] => .pure _
   | _ :: ss => (ReadCongr.alloc ..).bind fun _ => (allocSlots ss).bind fun _ => .pure _
 
+theorem ReadCongr.ownerCheck (name : String) (args : List Value) : ReadCongr (Sem.ownerCheck name args : MemM _) := by
+  obtain h | h := ownerCheck_memM name args <;> rw [h]
+  · exact .pure _
+  · exact .stuck
+
 /-- **One function under two oracles** (`execBody_agrees`). -/
 theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
     (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
@@ -932,6 +937,7 @@ theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
   repeat' first
     | exact (ReadCongr.pure _).agrees
     | exact ReadCongr.stuck.agrees
+    | exact (ReadCongr.ownerCheck _ _).agrees
     | exact ReadCongr.tick.agrees
     | exact ReadCongr.enterFrame.agrees
     | exact ReadCongr.leaveFrame.agrees

@@ -584,6 +584,7 @@ theorem execFunc_of_body [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M �
       match p.1 with
       | .ret v => pure v
       | _ => BodyMonad.mem (StateT.lift stuck) : M Value)
+    refine RlM.bind_right fun _ => ?_
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
       simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
       first

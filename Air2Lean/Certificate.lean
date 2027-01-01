@@ -3134,8 +3134,6 @@ def awaitable (f : Func) (c : TyId) : Bool :=
 /-- Why the concurrent function `f` (`Zig.ConcM`) is outside the certificate fragment, before the
 reasons that every function has (`localReason`). -/
 def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
-  if ownerCheckedUnlocks.contains f.name then
-    throw "starts with the owner check of a mutex unlock, which no AIR operation does"
   let tys := instTys f
   for i in allInsts f.body do
     let .call (.func n _ worker) args := i.op | continue
