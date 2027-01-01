@@ -180,8 +180,9 @@ pub fn calledShape(p: *E!Shape, n: u32) void {
     p.* = shape(n);
 }
 noinline fn shape(n: u32) E!Shape {
-    const side = try source(n);
-    return if (side > 100) .{ .filled = true } else .{ .side = side };
+    const side = Shape{ .side = n };
+    if (n == 0) return error.Bad;
+    return side;
 }
 
 /// A recursive function, whose certificate also says that it has every run of the semantics.

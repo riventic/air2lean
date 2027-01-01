@@ -6083,7 +6083,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
             bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)"
               (if callee.unread.isEmpty then "refine" else "refine'") ++
             s!"         rintro {value} _\n         {split})"
-  for s in definedSteps decl.source air ++ e.steps.other decl.source do
+  -- A call of another function than the `available` ones runs its generated definition on both sides.
+  for s in definedSteps decl.source air ++ e.steps.all decl.source do
     out := out.push <| s!"      | (refine bind_le_ok _ _ (fun _ h => h) ?_; " ++
       s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; {s.known}; {s.finish known})"
   pure <| out ++ #[
