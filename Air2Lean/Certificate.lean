@@ -3587,7 +3587,7 @@ def readsErrCodes (f : Func) : Bool :=
   let tys := instTys f
   (allInsts f.body).any fun i => match i.op with
     | .errorsLenLe _ => true
-    | .bitcast _ a => (a.constTy? <|> valTy? tys a).any fun t => Sem.errCast? f t i.ty matches some (.toInt ..) | some (.ofInt ..)
+    | .bitcast _ a => (valTy? tys a).any fun t => (Sem.errCast? f t i.ty matches some (.toInt ..) | some (.ofInt ..))
     | _ => false
 
 /-- The theorems `fieldLemmas` of `f`'s AIR `air`: its fields but for the globals, of which a step reads the
@@ -3712,7 +3712,7 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
     pre := pre ++ [s!"{air}_ok{t}"]
   let read := (allInsts f.body).filterMap fun i => match i.op with
-    | .arrayElemVal a _ => (a.constTy? <|> valTy? (instTys f) a).filter fun t => (Sem.vecTy? f t).isSome
+    | .arrayElemVal a _ => (valTy? (instTys f) a).filter fun t => (Sem.vecTy? f t).isSome
     | _ => none
   for t in read.toList.eraseDups do
     let some (n, c) := Sem.vecTy? f t | continue
