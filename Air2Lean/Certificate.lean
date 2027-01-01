@@ -1210,10 +1210,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   if hasUnion f i.ty then
     let known := match i.op with
       | .arg _ | .unionInit .. | .aggregateInit _ | .block _ | .load _ | .wrapOptional _ | .wrapErrPayload _ | .wrapErr _
-        | .call (.func ..) _ | .optPayload _ | .errPayload _ | .«try» .. | .ptrElemVal .. | .sliceElemVal .. => true
+        | .call (.func ..) _ | .optPayload _ | .errPayload _ | .«try» .. | .ptrElemVal .. | .sliceElemVal ..
+        -- A cast has a reason of its own below: one with a rule gives the operand itself, or a read of its bytes.
+        | .bitcast .. => true
       | .structFieldVal a _ => typed (fun t => isStruct f t || isUnion f t || isTuple f t) a
-      -- The operand itself, or a read of its bytes.
-      | .bitcast _ a => typed (fun s => coerceOk f s i.ty || reprCastOk f s i.ty) a
       | .arrayElemVal a _ => typed (isArray f) a
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
@@ -2583,7 +2583,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"    (ptr : Zig.Ptr → motive) (other : Value → motive) :",
     s!"    storeAs.match_1 (motive := fun _ => motive) ({x}.enc u) int bool ptr other = other ({x}.enc u) := by",
     "  cases u <;> rfl"]
-  names := names ++ [s!"{x}.tag", s!"{x}.count", s!"{x}.noCell", s!"{x}.storeAs"]
+  names := names ++ [s!"{x}.tag", s!"{x}.noCell", s!"{x}.storeAs"]
   for ((m, tv, _, _, sc), i) in alts.zipIdx do
     names := names ++ [s!"{x}.field_{i}"]
     out := out ++ #[
@@ -2621,7 +2621,8 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
       s!"theorem {x}.get_{i}{binder} : {get} {ctor m unit "v"} = pure {if unit then "()" else "v"} := rfl",
       s!"theorem {x}.other_{i} (u : {x}) (h : {tagOf} u ≠ {tagCtor}) : {get} u = throw .illegal := by",
       "  cases u <;> first | rfl | exact absurd rfl h"]
-  return out ++ #[s!"attribute [local air_sem] {" ".intercalate names}", ""]
+  -- `↓`: before the simp set unfolds `hasCount`.
+  return out ++ #[s!"attribute [local air_sem] {" ".intercalate names}", s!"attribute [local air_sem ↓] {x}.count", ""]
 
 /-- The structs, enums and tagged unions among the type `t` and its fields, payloads or items, by Zig name: a type
 after those of its parts. -/
@@ -4189,8 +4190,13 @@ def discardAlts (f : Func) (conc : Bool) : Array String :=
 /-- The proof that an argument passes the test of its errors, from the hypotheses before it. -/
 def errHyp : String := s!"(by first | assumption | simp only [*, {errRules}, and_self])"
 
-/-- The proof that a value is defined, from the hypotheses before it. -/
-def definedHyp : String := "(by first | assumption | simp only [*, air_sem])"
+/-- The tactics that prove that a value is defined, from the hypotheses before it. `set`: the simp set of the step, whose
+hypotheses go before the rules that unfold an encoding (`↓`). -/
+def definedTacs (set : String := "") : String :=
+  s!"first | assumption{if set.isEmpty then "" else s!" | simp only [{set}]"} | simp only [*, air_sem]"
+
+/-- The proof that a value is defined (`definedTacs`). -/
+def definedHyp (set : String := "") : String := s!"(by {definedTacs set})"
 
 /-- The steps of `f` that load a tagged union or take one out of a defined value, and those that take an error of a
 declared set out of a tagged union. `air`: the name of its AIR. -/
@@ -4354,9 +4360,9 @@ def Held.decls (h : Held) : Array String :=
       let cells := conjunction <| h.cells.map fun (x, _) => s!"congrArg (fun r : {h.exit} × {h.locals} => r.2.{x}) h"
       s!"  | (.{c}{arg value "_"}, _), h => ⟨{exit}, {cells}⟩") ++ #[""]
 
-/-- The proof of `held_<d>` of a state, from what is known of its values. -/
-def Held.proof (h : Held) : String := if h.cells.isEmpty then "True.intro" else
-  s!"(by first | assumption | (dsimp only [held_{h.d}]; (repeat' apply And.intro) <;> first | assumption | rfl | simp only [*, air_sem]))"
+/-- The proof of `held_<d>` of a state, from what is known of its values. `set` as in `definedTacs`. -/
+def Held.proof (h : Held) (set : String) : String := if h.cells.isEmpty then "True.intro" else
+  s!"(by first | assumption | (dsimp only [held_{h.d}]; (repeat' apply And.intro) <;> first | rfl | {(definedTacs set).dropPrefix "first | "}))"
 
 /-- The hypotheses of a loop's lemmas about the values `x<k>` that it captures, as `Sig` has them of parameters: a tagged
 union is defined (`u<k>`), and a parameter passes the test of its errors (`e<k>`). -/
@@ -4396,7 +4402,7 @@ loop has, with what is known of the values of the exit and the state (`held`). `
 def loopAlt (info : LoopCertData) (d : String) (views : Array ViewParam) (held : Option Held) (mem conc : Bool)
     (exits : Option String) (hyps : List String) (set opt : String) : String :=
   let pat := if mem && !conc then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
-  let has := held.map fun h => s!"({d}_loop{info.inst.id}_has{heldArgs views info (fun _ => "_") hyps} _ {h.proof})"
+  let has := held.map fun h => s!"({d}_loop{info.inst.id}_has{heldArgs views info (fun _ => "_") hyps} _ {h.proof set})"
   let (left, right) := if conc then (exits, has.map (· ++ ".tree")) else
     (exits.map (s!"{·} r hr"), has.map (· ++ s!".{if mem then "mem" else "ok"} hr"))
   let both := match left, right with
@@ -4483,13 +4489,14 @@ def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func �
   { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret, errs := law == .errs, callee := g.name
     rule := law.rule (stem g) ++ String.join ((law.hyps g (isMem g || isConc g)).map fun h => " " ++ if h.startsWith "e" then errHyp else definedHyp) }
 
-/-- The proofs of the hypotheses `hs` from what a step knows. -/
-def CapHyp.proofs (hs : Array CapHyp) : List String := hs.toList.map fun h => if h.union then definedHyp else errHyp
+/-- The proofs of the hypotheses `hs` from what a step knows. `set` as in `definedTacs`. -/
+def CapHyp.proofs (hs : Array CapHyp) (set : String) : List String :=
+  hs.toList.map fun h => if h.union then definedHyp set else errHyp
 
 /-- The alternatives of `closeAlts` after the loops `infos` of `f`, in an equation of its generated definition alone. -/
 def heldAlts (f : Func) (d : String) (views : Array ViewParam) (held : Held) (mem conc : Bool) (infos : Array LoopCertData)
     (set opt : String) : Array String := infos.map fun info =>
-  loopAlt info d views (some held) mem conc none (CapHyp.proofs (capHyps f views info)) set opt
+  loopAlt info d views (some held) mem conc none (CapHyp.proofs (capHyps f views info) set) set opt
 
 /-- That the loops of `f` keep the property `Held` (`Air2Lean/SemHeld.lean`), innermost first: `<d>_loop<n>_keep` is the
 equation of a round, in the form of `resultCert`, `<d>_loop<n>_round` and `<d>_loop<n>_has` say it of the results of a
@@ -5710,9 +5717,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
     let text := ", ".intercalate (set ++ ["Exit.again", "exitOk"])
     let inner := loops.toArray.filterMap fun (n, nfree, va) => (ctxs.find? (·.inst.id == n)).map fun info =>
-      let hyps := CapHyp.proofs (capHyps f rm.views info)
+      let hyps := CapHyp.proofs (capHyps f rm.views info) text
       let args := String.join ((List.replicate nfree "_" ++ hyps).map (" " ++ ·)) ++ " _" ++
-        String.join (held.toList.map (" " ++ ·.proof))
+        String.join (held.toList.map fun h => " " ++ h.proof text)
       loopAlt info d rm.views held rm.mem rm.conc.isSome
         (some s!"{d}_loop{n}_exits {va}{args}{if rm.mem && rm.conc.isNone then " _" else ""}") hyps text simpOpt
     -- As in `flatStep`: `split` takes the left side's `match` first. The exits of a loop are of the left side.

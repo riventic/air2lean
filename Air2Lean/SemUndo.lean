@@ -165,9 +165,10 @@ theorem Undo.union {σ τ : Type} {name layout : String} {tag : TyId} {fields : 
 
 /-! An array that a step makes, item by item. -/
 
-theorem itemsUndo_nil : ItemsUndo enc dec [] = True := rfl
+-- `(rfl)` keeps the two out of `dsimp`, whose steps would leave no proof for the premise of `toArr_ofArr_of`.
+theorem itemsUndo_nil : ItemsUndo enc dec [] = True := (rfl)
 theorem itemsUndo_cons (x : α) (xs : List α) :
-    ItemsUndo enc dec (x :: xs) = (dec (enc x) = x ∧ ItemsUndo enc dec xs) := rfl
+    ItemsUndo enc dec (x :: xs) = (dec (enc x) = x ∧ ItemsUndo enc dec xs) := (rfl)
 
 /-- An item of a defined array. -/
 theorem vindex_undo {v : Vector α n} (h : (Value.ofArr enc v).toArr n dec = v) {i : BitVec 64} {r : α}

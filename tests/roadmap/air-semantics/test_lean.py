@@ -843,17 +843,15 @@ def check_struct_values(binary, tmp):
 
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
-UNION_EXCLUDED = {
-    'orHigh': 'a parameter', 'orSide': 'in an optional',
-    'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
-}
+UNION_EXCLUDED = {'turned': 'place differently'}
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
     ['coarse', 'lefts', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
-    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orHigh', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
+    ['orSide', 'toggled'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
 # field, another constant of a union, the test of another tag, and a load of a union that claims less alignment.
@@ -1284,8 +1282,6 @@ ERR_STORE_EXCLUDED = {'errstores': {
         'inLoop': 'that a loop takes from outside, or gives',
         'narrowed': 'of a larger set',
         'calledLoop': 'from the call of `errstores.search`, which has a loop',
-        'unionConstant': 'in a tagged union, which has no test of its errors',
-        'unionUndefined': 'in a tagged union, which has no test of its errors',
     }.items()}}
 # Mutants as in `CAST_MUTANTS`: another error, another place, a store that is left out, a called function with an error
 # outside its set, another argument of a call, and a copy from another place.

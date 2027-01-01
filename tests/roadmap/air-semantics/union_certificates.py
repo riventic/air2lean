@@ -36,6 +36,12 @@ FIXTURES = {
         'union-result-concurrent': ('useShared', 'callRC (Side.get_left i1)', 'callRC (Side.get_right i1)'),
     }),
     'union_places': ('UnionPlaces', {'storePair': PLACED, 'turned': PLACED}, {
+        # The state of a loop is no defined value, so the next round may not use that it is one.
+        'union-loop-state-undefined': ('found', '{ s with r := i15 }', '{ s with r := Side.undef_right (1 : BitVec 32) [] }'),
+        'union-loop-other-item': ('summedRow', '(Zig.vindex i5 i8)', '(Zig.vindex i5 (0 : BitVec 64))'),
+        'union-array-other-item': ('putNested', '(i13.elem 8 (0 : BitVec 64))', '(i13.elem 8 (1 : BitVec 64))'),
+        'union-nested-other-field': ('putNested', '(Nested.get_result p1)', '(pure Result.none)'),
+        'union-other-declared-error': ('failing', '(.error "Other" : Except Zig.ErrName (BitVec 32))', '(.error "Bad" : Except Zig.ErrName (BitVec 32))'),
     }),
 }
 
