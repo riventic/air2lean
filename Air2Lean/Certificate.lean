@@ -2138,9 +2138,9 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
   let fm := memberLookup ty (structNames.map (·.2))
   let fieldsL := list (fun (a, b) => s!"({str a}, {int b})") fields
   let fact (exh open_ : String) := if exhaustive then exh else open_
-  -- A negative tag also as `Sem.litBV` has it.
-  let ofTags := fields.toList.flatMap fun (c, k) =>
-    (s!"{(Sem.litBV w k).toNat}#{w}" :: if k < 0 then [s!"(-{(-k).toNat}#{w})"] else []).map (s!"{e}.ofBits {·} = {E}.{fm c}")
+  -- `Sem.litBV` has a negative tag as a negation.
+  let negative := fields.toList.filterMap fun (_, k) =>
+    if k < 0 then some s!"(-{(-k).toNat}#{w} : BitVec {w}) = {(Sem.litBV w k).toNat}#{w}" else none
   let mut out := #[
     s!"/-- The enum `{n}`: its tag, and the value with a tag. -/",
     s!"abbrev {e} : Type := {E}",
@@ -2167,8 +2167,12 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       s!"theorem {e}.mk_eq (x : BitVec {w}) : (⟨x⟩ : {e}) = {e}.ofBits x := rfl",
       s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk {e}.mk_eq BitVec.ofInt_ofNat"]) ++
     (if fields.isEmpty then #[] else #[
-      s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate ofTags ++ " := " ++ conjIntro (ofTags.map fun _ => "rfl"),
+      s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
+        s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
       s!"attribute [local air_sem] {e}.ofTags"]) ++
+    (if negative.isEmpty then #[] else #[
+      s!"theorem {e}.negTags :\n    " ++ " ∧\n    ".intercalate negative ++ " := " ++ conjIntro (negative.map fun _ => "rfl"),
+      s!"attribute [local air_sem] {e}.negTags"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.tags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.bits {E}.{fm c} = {(Sem.litBV w k).toNat}#{w}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
@@ -2310,10 +2314,10 @@ def StructCtx.dict (c : StructCtx) (f : Func) (t : TyId) (X : String) : String :
   s!"({(namedDict? c.structNames f t).getD "inferInstance"} : Zig.Enc {X})"
 
 /-- Why a read of the items of the slice parameter `v` of `f` has no error but a read's (`DecodesUb`), as a term
-(`Air2Lean/SemReadErrs.lean`); `none` for a dictionary whose registered instance says so. -/
+(`Air2Lean/SemReadErrs.lean`); `none` for a registered instance that says so, as no big-endian one does. -/
 def ViewParam.readErrs? (v : ViewParam) (f : Func) (air : String) : Option String :=
   if memDict f v.item then some s!"Stored.decodesUb ({air}_stored{v.item} {argFuel f v.item})"
-  else if v.dict.isNone then none
+  else if v.dict.isNone && !(f.dialect.bigEndian && isIntTy f v.item) then none
   else match f.types[v.item]? with
     | some (.int s _) => some s!"intEnc_decodesUb (f := {air}) (s := {bool s}) rfl"
     | _ => some s!"boolEnc_decodesUb {air}"
@@ -2490,11 +2494,12 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
 /-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
-values by quantifiers, which it must not split into the two values of a `bool`. -/
+values by quantifiers, which it must not split into the two values of a `bool` or the parts of a tuple. -/
 def noPtrSet (f : Func) : String :=
   let items := f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   noPtrSetOf f (structTys f) (f.params ++ items) ++
-    if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool, -Bool.forall_bool" else ""
+    (if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool, -Bool.forall_bool" else "") ++
+    if items.any (f.types[·]? matches some (.tuple _)) then ", -Prod.exists, -Prod.forall" else ""
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
