@@ -19,7 +19,6 @@ The runner is test_lean.py's.
 """
 import argparse
 from pathlib import Path
-import re
 import shutil
 import sys
 import tempfile
@@ -47,10 +46,6 @@ MUTANTS = {
 
 CONVERSIONS = test_lean.ROOT / 'tests/roadmap/extern-abi/air-fnptr'
 CONVERSION_FLAG = '--assume-weak-exports'
-# Version -> its functions without a certificate, and why. 0.14.1 reads the table of `ops_case` at a constant address.
-CONVERSION_EXCLUDED = {
-    '0.14.1': {'fnptr.ops_case': 'an access through a pointer outside the fragment: another constant'},
-}
 # Arguments with an alignment (`lib_at`) and a sentinel (`lib_text`), and a result that is not null
 # (`lib_pick`, and `lib_drop`, which does not read it).
 CONVERSION_PART = ['fnptr.address', 'fnptr.aligned', 'fnptr.at_case', 'fnptr.length', 'fnptr.pick',
@@ -99,17 +94,12 @@ test_lean.SELF = 'tests/roadmap/air-semantics/indirect_certificates.py'
 
 
 def check_conversions(binary, tmp):
-    """Every function of the conversions but `CONVERSION_EXCLUDED` certifies; a part of the last version's checks."""
+    """Every function of the conversions certifies; a part of the last version's checks."""
     for air in sorted(p for p in CONVERSIONS.glob('*/*') if p.is_dir()):
         here = tmp / f'conversions-{air.parent.name}-{air.name}'
         here.mkdir()
-        _, cert, certified = test_lean.certify(binary, air, here, 'Conversions', '', CONVERSION_FLAG)
-        text = cert.read_text()
-        names = {p.stem for p in air.glob('*.json')}
-        excluded = CONVERSION_EXCLUDED.get(air.parent.name, {})
-        assert set(certified) == names - set(excluded), (air, certified)
-        for name, reason in excluded.items():
-            assert re.search(rf'^\* `{re.escape(name)}`: .*{re.escape(reason)}', text, re.M), (air, name, reason)
+        _, _, certified = test_lean.certify(binary, air, here, 'Conversions', '', CONVERSION_FLAG)
+        assert set(certified) == {p.stem for p in air.glob('*.json')}, (air, certified)
         print(f'conversions {air.parent.name} {air.name}: {len(certified)} functions have a certificate')
     part, here = tmp / 'conversions-air', tmp / 'conversions'
     part.mkdir()

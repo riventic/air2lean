@@ -303,6 +303,23 @@ theorem sub_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.sub false a 
       Nat.mod_eq_of_lt (by omega)]
     omega
 
+theorem mul_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.mul false a b safe).run = some (.ok r)) :
+    r.toNat = a.toNat * b.toNat := by
+  simp only [Zig.mul, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · next ho =>
+    cases h
+    simp only [BitVec.umulOverflow, ge_iff_le, decide_eq_true_eq, Nat.not_le] at ho
+    rw [BitVec.toNat_mul, Nat.mod_eq_of_lt ho]
+
+theorem div_ok {w : Nat} {a b r : BitVec w} (h : (Zig.divTrunc false a b).run = some (.ok r)) :
+    r.toNat = a.toNat / b.toNat := by
+  simp only [Zig.divTrunc, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · cases h; rfl
+
 /-- Sema's bounds check as an inequality of numbers. -/
 theorem le_toNat {w : Nat} {a b : BitVec w} : Zig.le false a b = true ↔ a.toNat ≤ b.toNat := by
   simp [Zig.le, BitVec.ule]
