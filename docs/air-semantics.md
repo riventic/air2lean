@@ -872,7 +872,10 @@ on plain floats), another operation on an expression, and a local of an expressi
 expression has no bytes, so memory cannot hold one.
 
 Of the generated code, a flagged function reads the oracle, and `mem0` takes its words
-([generated-code.md](generated-code.md), *The oracle*). No certificate covers these functions yet.
+([generated-code.md](generated-code.md), *The oracle*). Its certificate is about the lowered program: each
+operation has one rule on scalars and one for all lanes (`Air2Lean/CertFast.lean`), which is the call of the same
+`Zig.Float.fast…` function on both sides, mapped through the encoding of the expressions, so an operation that picks a
+float reads the same words of the oracle.
 
 ### Vectors
 
@@ -883,7 +886,11 @@ length and lane type (`laneStep_map`, `laneStep_map2`, `laneStep_map3`): the lan
 vectors is the generated one whose function on a lane is the scalar arm. `Certificate.vecFacts` states the
 instance for each lane-wise instruction, and `simp` evaluates the scalar arm under the lane's binder, so an
 operation that certifies on scalars certifies on vectors. `@select` and `@reduce` have a lemma each, and
-`@shuffle` and `@splat` normalize lane by lane. `Typed.vec` puts vectors beside the other kinds of value
+`@shuffle` and `@splat` normalize lane by lane. A constant vector operand is the encoding of a constant `Zig.Vec`
+(the facts of constant arrays), and `@reduce` of floats folds the lanes from the first (`reduce_floatAdd` and its
+siblings). A store to a lane at a runtime index (`vector_store_elem`, up to Zig 0.15.2) is the store of the lane's place
+behind the check of the index, for packed lanes of either byte order and for lanes of whole bytes
+(`Air2Lean/CertLaneStore.lean`). `Typed.vec` puts vectors beside the other kinds of value
 ([§Structs](#structs)).
 
 ### Pure-function slices
@@ -1243,8 +1250,8 @@ nesting (`Air2Lean/CertPacked.lean`). `Cert.PackedLaw` is `PackedVia` with the i
 kind of field, and `PackedLaw.struct` for the struct, from the laws of its fields (`PackedFields.last` and `.cons`, one
 per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
 NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
-integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
-a vector, and one without fields.
+integer (`PackedLaw.const`) it follows from that one law. A field may be a vector (up to Zig 0.15), whose law is the one of
+its lanes (`Cert.PackedLaw.vec`). Outside: a packed struct with a packed union, and one without fields.
 
 A `@bitCast` from or to such a packed struct is one rule, `Cert.packedBitCast_via` (`Air2Lean/CertPackedCast.lean`):
 from the laws of the two types, the interpreter's cast through its two dictionaries is the generated one, whatever
@@ -1259,9 +1266,12 @@ rule: the interpreter's dictionary is the one of `n` equal fields, and `Cert.Pac
 (`Air2Lean/CertLogicalCast.lean`) give its law from the item's, for every count and at any nesting. Up to Zig 0.16 a
 `@bitCast` with an array, a vector or an `extern` struct on a side reads the value's bytes in memory:
 `Cert.reprCast_via` (`Air2Lean/CertReprCast.lean`) gives the interpreter's cast as `Zig.reprCast` from the memory rules
-(`Stored`) of the two types, a sentinel included, at every byte order. Outside: a part that is an optional or an error,
-whose dictionaries in such a cast are others, a union, a type without a rule in memory, and from Zig 0.17 on an array
-with a sentinel.
+(`Stored`) of the two types, a sentinel included, at every byte order. An optional and an error have other dictionaries in
+such a cast than in memory (a flag byte that is neither 0 nor 1 is `.unspecified`, an error is its code in the
+numbering of the compilation), so the memory rules of arrays, tuples and structs are stated over any dictionaries of
+the parts (`Sem.StoredBy`, `FieldsBy`, `TupleBy`), and `ReprStored` adds one rule each for an optional, an error, an
+optional error and an error union. Outside: a tagged or untagged union in such a cast, a type without a rule in
+memory, and from Zig 0.17 on an array with a sentinel.
 
 `==`, `!=` and a `switch` on such a packed struct compare its bits in the semantics (`Air2Lean/CertPackedEq.lean`).
 With a float in it the generated code does the same (`Cert.packedEq_via`, `Zig.Packed.eq?`: a NaN makes the comparison
@@ -2343,7 +2353,8 @@ A `bitcast` is, in this order (`evalPure`):
   to have the same number of bits;
 * otherwise one of the casts of the table above.
 
-`SemArms`' `reprChecks` state each kind with literals. A certificate covers neither of the first two.
+`SemArms`' `reprChecks` state each kind with literals. Certificates cover all three ([§Concurrent functions](#concurrent-functions)
+has the rules of the last two).
 
 ### Census
 
@@ -2658,7 +2669,8 @@ is an error of the run.
 * `tests/roadmap/air-semantics/const_certificates.py`: the certificates of `undefined` pointers in operands, of the
   stores of constants by their bytes (§Constant operands) and of the constants carried as bytes at every exported version, with mutants of the generated code.
 * `tests/roadmap/air-semantics/cast_certificates.py`: the certificates of `@bitCast`s of arrays, vectors and `extern`
-  structs at every version, 64-bit little- and big-endian, of a slice's cast to a stricter alignment and of a
+  structs at every version, 64-bit little- and big-endian, also with items that are optionals, errors, tuples and structs of
+  them, of a slice's cast to a stricter alignment and of a
   coercion of an error union into a larger error set; each mutant of a generated cast fails the step theorem of its
   function.
 * `tests/roadmap/air-semantics/operand_certificates.py`: the certificates of casts of constants, of slicings whose
