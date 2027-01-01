@@ -1322,7 +1322,8 @@ their numbers are not used again.
   too, through a bit-pointer, except where the target accesses the field's host as a longer integer) or of a tuple, between plain
   or nullable pointer types, whose alignment is at most the base pointer's and divides the field's offset, and whose own uses are
   again only these, or a cast to a const plain pointer to the same pointee, of at most the same alignment, or the pointer to the
-  length of a slice, whose own uses only read: `load`s, debug information and more such pointers;
+  length of a slice, whose own uses only read: `load`s, debug information and more such pointers; a pointer to a field of a
+  `packed` struct, such a cast and a pointer to a length only if no `undefined` is stored to the `alloc`;
   `Sem.regAlloc`, decided on the AIR alone)
   is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a
   pointer names the cell or a part of it. An `alloc` that is a

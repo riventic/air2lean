@@ -510,7 +510,7 @@ end Reg
 a register local or a part of one (`Sem.regAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
   otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧ regUse a o = regUse a o' ∧
-  fieldOf a o = fieldOf a o' ∧ slicePartOf a o = slicePartOf a o'
+  fieldOf a o = fieldOf a o' ∧ slicePartOf a o = slicePartOf a o' ∧ valueUse a o = valueUse a o'
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -525,7 +525,7 @@ theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g 
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
         ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList)
-    exact ⟨rfl, rfl, h, h, h, rfl, rfl⟩
+    exact ⟨rfl, rfl, h, h, h, rfl, rfl, h⟩
 
 section Count
 variable (g : List Inst → List Inst) (P : Inst → Bool) (hP : UseTest P)
@@ -578,7 +578,7 @@ theorem useTest_notUse {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u
     (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
   fun i j hid hty hu => by
     simp only [notUse, partStep, readStep, cellStep, copyStep, sliceStep, hv hu a, (hu a).2.1, (hu a).2.2.2.2.2.1,
-      (hu a).2.2.2.2.2.2, hid, hty]
+      (hu a).2.2.2.2.2.2.1, hid, hty]
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
 theorem onlyUses_func {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
@@ -615,7 +615,7 @@ theorem regAlloc_func (g : List Inst → List Inst) (f : Func)
     (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) (a : InstId) (t : TyId) :
     regAlloc (func g f) a t = regAlloc f a t := by
   simp only [regAlloc, copyAlloc_func g f hg, onlyUses_func (u := regUses) (fun hu a => (hu a).2.2.2.2.1) g f hg,
-    onlyUses_func (u := valueUses) (fun hu a => (hu a).2.2.2.2.1) g f hg]
+    onlyUses_func (u := valueUses) (fun hu a => (hu a).2.2.2.2.2.2.2) g f hg]
   rfl
 
 /-! ## The stack blocks -/

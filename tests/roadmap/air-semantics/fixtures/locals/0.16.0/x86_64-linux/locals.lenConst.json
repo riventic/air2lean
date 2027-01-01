@@ -48,7 +48,7 @@
  "src": {
   "file": "locals.zig",
   "module": "locals",
-  "decl_line": 91
+  "decl_line": 92
  },
  "params": [
   0,
@@ -203,34 +203,6 @@
   },
   {
    "id": 17,
-   "tag": "alloc",
-   "ty": 7
-  },
-  {
-   "id": 18,
-   "tag": "store_safe",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 17
-    },
-    {
-     "inst": 16
-    }
-   ]
-  },
-  {
-   "id": 19,
-   "tag": "bitcast",
-   "ty": 8,
-   "args": [
-    {
-     "inst": 17
-    }
-   ]
-  },
-  {
-   "id": 20,
    "tag": "dbg_var_val",
    "ty": 3,
    "args": [
@@ -241,16 +213,26 @@
    "name": "p"
   },
   {
-   "id": 21,
+   "id": 18,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
-   "column": 13
+   "column": 15
   },
   {
-   "id": 22,
+   "id": 19,
+   "tag": "ptr_slice_len_ptr",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 20,
    "tag": "load",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
      "inst": 19
@@ -258,39 +240,19 @@
    ]
   },
   {
-   "id": 23,
-   "tag": "ptr_slice_len_ptr",
-   "ty": 9,
-   "args": [
-    {
-     "inst": 22
-    }
-   ]
-  },
-  {
-   "id": 24,
-   "tag": "load",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 23
-    }
-   ]
-  },
-  {
-   "id": 25,
+   "id": 21,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
    "column": 5
   },
   {
-   "id": 26,
+   "id": 22,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
     {
-     "inst": 24
+     "inst": 20
     }
    ]
   }
@@ -300,7 +262,7 @@
    "k": "ptr",
    "size": "slice",
    "const": true,
-   "child": 10,
+   "child": 8,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -349,34 +311,6 @@
    "size": "one",
    "const": true,
    "child": 0,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 6,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 6,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,

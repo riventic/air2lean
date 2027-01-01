@@ -2007,23 +2007,24 @@ def hasStoredTuples (f : Func) : Bool := (storedTys f).any (hasKind f (· matche
 /-- Has `f` a value that is carried as bytes: a parameter, its result or an instruction? -/
 def hasCarried (f : Func) : Bool := (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).any (isCarried f)
 
+/-- The pointers to a field of a `packed` struct that `f` makes, if it has a local: the type of the base, the field and
+the pointer's own type. Whether a register local may have one (`Sem.packedCellField`) is for the kernel to evaluate. -/
+def packedFields (f : Func) : Array (TyId × Nat × TyId) :=
+  let insts := allInsts f.body
+  if !insts.any (·.op matches .alloc) then #[] else
+  let tys := instTys f
+  insts.filterMap fun i => match i.op with
+    | .fieldPtr b idx => ((valTy? tys b).filter (Sem.toPacked f)).map (·, idx, i.ty)
+    | _ => none
+
 /-- What `f`'s tag writes, pointers to fields of a union or a packed struct, parent pointers and pointers to
 `threadlocal` globals read from its types and globals: per fact its name, its left side and its value. -/
 def pointerFacts (f : Func) : Array (String × String × String) :=
   let tys := instTys f
-  let mem := inMemory f
   (tagUnions f).flatMap (fun u => match Sem.unionOffsets? f u with
     | some (t, p) => #[(s!"tagOffset{u}", s!"Sem.unionOffsets? · {u}", s!"some ({t}, {p})"),
         (s!"tagged{u}", s!"Sem.unionTy · {u}", "true")]
     | none => #[]) ++
-  -- The fields of a `packed` struct in a register local.
-  ((allInsts f.body).flatMap fun i => match i.op with
-    | .fieldPtr b idx => match (valTy? tys b).filter fun t => !mem b && Sem.toPacked f t with
-      | some t => match Sem.cellField? f t idx i.ty with
-        | some c => #[(s!"cellField{t}_{idx}_{i.ty}", s!"Sem.cellField? · {t} {idx} {i.ty}", s!"some {c}")]
-        | none => #[]
-      | none => #[]
-    | _ => #[]) ++
   (allInsts f.body).flatMap fun i => match i.op with
     -- Also as `fieldPtrOffset?` opens: `simp` can open it before it knows the base's type. A pointer to bits has its
     -- facts in `placeFacts`.
@@ -4622,6 +4623,10 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   for (name, lhs, rhs) in (pointerFacts f).toList.eraseDups do
     out := out.push s!"theorem {air}_{name} : {lhs.replace "·" air} = {rhs} := rfl"
     names := names ++ [s!"{air}_{name}"]
+  for (t, idx, rt) in (packedFields f).toList.eraseDups do
+    let name := s!"{air}_packedCell{t}_{idx}_{rt}"
+    out := out.push s!"theorem {name} : Sem.packedCellField {air} {t} {idx} {rt} = {Sem.packedCellField f t idx rt} := by decide +kernel"
+    names := names ++ [name]
   -- A `bitcast` tries the cast through logical bits first.
   if !(laneCasts f).isEmpty && !Sem.logicalCast f then
     out := out.push s!"theorem {air}_logicalCast : Sem.logicalCast {air} = false := rfl"

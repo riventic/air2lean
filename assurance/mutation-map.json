@@ -7534,6 +7534,8 @@
         {"name": "cell-len-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "reg-packed-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "reg-packed-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "reg-value-undef", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "reg-packed-in-place", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "reg-packed-padded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "copy-path-reads-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-field-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},

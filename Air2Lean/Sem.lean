@@ -5454,7 +5454,8 @@ def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
 pointers to the fields of its place (`cellStep`) and, with `copy`, those of a read-only copy: to a field of a
 union or a padded `packed` struct too (`copyStep`), and to the length or the item pointer of a slice (`sliceStep`).
-With `read`, an address may also be made into one that only reads (`readStep`), whose uses are then `reads`. -/
+With `read`, a pointer to a field of a `packed` struct is one of a place too, and an address may be made into one that
+only reads (`readStep`), whose uses are then `reads`. -/
 structure Uses where
   use : InstId → Op → Bool
   copy : Bool
@@ -5475,12 +5476,19 @@ def Uses.reads (u : Uses) : Uses := { u with use := readUse }
 cell (`Value.part`), nor is a field of a union. -/
 def regUses : Uses := ⟨regUse, false, false⟩
 
-/-- As `regUses`, and the address may be read through a const pointer or a pointer to a slice's length. -/
-def valueUses : Uses := ⟨regUse, false, true⟩
+/-- `op` uses `a` as `regUse` says, and stores no `undefined` there: the undefined bytes of a place that is a part of
+others' bytes (a field of a `packed` struct), or that is read through another pointer, are the memory's. -/
+def valueUse (a : InstId) : Op → Bool
+  | .store p (.undef _) => clearOf a p
+  | op => regUse a op
+
+/-- As `regUses`, for a local that no `undefined` is stored to (`valueUse`): it may be a `packed` struct that is used
+field by field, and its address may be read through a const pointer or a pointer to a slice's length. -/
+def valueUses : Uses := ⟨valueUse, false, true⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
 def partStep (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  cellStep f a t i || (u.copy && (copyStep f a t i || sliceStep f a t i))
+  (cellStep f a t i && (u.read || !toPacked f t)) || (u.copy && (copyStep f a t i || sliceStep f a t i))
 
 /-- `op` casts the address `a`. -/
 def copyCast (a : InstId) : Op → Bool
@@ -9159,7 +9167,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? castAlignOf ptrAlign? fnAlign? undefCast Env.hold_none
-  onlyUses regUses valueUses Uses.reads readUses partStep readStep cellStep fieldOf cellField? toPacked packedCellField lenVal copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  onlyUses regUses valueUse valueUses Uses.reads readUses partStep readStep cellStep fieldOf cellField? toPacked lenVal copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo

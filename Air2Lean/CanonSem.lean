@@ -192,6 +192,11 @@ theorem regUse_erase (a : InstId) (i : Inst) : regUse a (eraseInst i).op = regUs
       simpa only [List.toList_toArray] using eraseCases_all cs.toList (fun items ranges =>
         items.toList.all (clearOf a ·) && ranges.toList.all (fun x => clearOf a x.1 && clearOf a x.2)))
 
+theorem valueUse_erase (a : InstId) (i : Inst) : valueUse a (eraseInst i).op = valueUse a i.op := by
+  have h := regUse_erase a i
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
+
 theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = readUse a i.op := by
   have h := regUse_erase a i
   obtain ⟨id, ty, op⟩ := i
@@ -254,7 +259,7 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
 /-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
 theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t := by
   simp only [regAlloc, copyAlloc_erase, onlyUses_erase (u := regUses) regUse_erase,
-    onlyUses_erase (u := valueUses) regUse_erase]
+    onlyUses_erase (u := valueUses) valueUse_erase]
   rfl
 
 mutual

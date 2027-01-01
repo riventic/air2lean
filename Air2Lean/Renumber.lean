@@ -609,6 +609,13 @@ theorem fieldOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   cases op <;> simp only [renInst, renFlat, fieldOf]
   case fieldPtr p idx => cases p <;> simp only [renVal, fieldOf, beq_ren hρ]
 
+theorem valueUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
+    valueUse (ρ a) (renInst ρ i).op = valueUse a i.op := by
+  have hr := regUse_ren hρ a i
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [renInst, renFlat] at hr ⊢ <;> try exact hr
+  case store p v => cases v <;> simp only [renVal] at hr ⊢ <;> first | exact hr | exact clearOf_ren hρ a p
+
 theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     readUse (ρ a) (renInst ρ i).op = readUse a i.op := by
   have hr := regUse_ren hρ a i
@@ -685,7 +692,7 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
 theorem regAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : InstId) (t : TyId) :
     regAlloc (renFunc ρ f) (ρ a) t = regAlloc f a t := by
   simp only [regAlloc, copyAlloc_ren hρ, onlyUses_ren (u := regUses) hρ (regUse_ren hρ),
-    onlyUses_ren (u := valueUses) hρ (regUse_ren hρ)]
+    onlyUses_ren (u := valueUses) hρ (valueUse_ren hρ)]
   rfl
 
 mutual
@@ -2187,6 +2194,12 @@ def RefAt (f : Func) (j : InstId) : Prop :=
 /-- The uses that an address in a register local may have: those of the local, or of an address that only reads. -/
 def RegUses (u : Uses) : Prop := u = regUses ∨ u = valueUses ∨ u = valueUses.reads
 
+theorem regUse_of_valueUse {a : InstId} {op : Op} (h : valueUse a op = true) : regUse a op = true := by
+  unfold valueUse at h
+  split at h
+  · rfl
+  · exact h
+
 theorem RegUses.reads {u : Uses} (h : RegUses u) (hr : u.read = true) : RegUses u.reads := by
   rcases h with rfl | rfl | rfl
   · cases hr
@@ -2197,7 +2210,7 @@ theorem RegUses.use {u : Uses} (h : RegUses u) {a : InstId} {op : Op} (hu : u.us
     regUse a op = true ∨ readUse a op = true := by
   rcases h with rfl | rfl | rfl
   · exact .inl hu
-  · exact .inl hu
+  · exact .inl (regUse_of_valueUse hu)
   · exact .inr hu
 
 /-- The slot `j` of `f` may hold the address of a register local, or of a part of one: every use of `j`
@@ -2321,7 +2334,7 @@ theorem isPart_of_fieldOf {a : InstId} {op : Op} {P : Nat → Bool} (h : (fieldO
 theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst} (h : partStep u f a t i = true) :
     IsPart a i.op := by
   simp only [partStep, cellStep, copyStep, sliceStep, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with h | ⟨_, h | h⟩
+  rcases h with ⟨h, _⟩ | ⟨_, h | h⟩
   · exact isPart_of_fieldOf h
   · exact isPart_of_fieldOf h
   · cases hs : slicePartOf a i.op with

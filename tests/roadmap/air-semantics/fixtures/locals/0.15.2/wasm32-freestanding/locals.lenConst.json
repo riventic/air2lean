@@ -41,7 +41,7 @@
  "src": {
   "file": "locals.zig",
   "module": "locals",
-  "decl_line": 91
+  "decl_line": 92
  },
  "params": [
   0,
@@ -210,7 +210,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
-   "column": 13
+   "column": 5
   },
   {
    "id": 19,
@@ -224,6 +224,13 @@
   },
   {
    "id": 20,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 5,
+   "column": 15
+  },
+  {
+   "id": 21,
    "tag": "slice_len",
    "ty": 2,
    "args": [
@@ -233,19 +240,19 @@
    ]
   },
   {
-   "id": 21,
+   "id": 22,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
    "column": 5
   },
   {
-   "id": 22,
+   "id": 23,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
     {
-     "inst": 20
+     "inst": 21
     }
    ]
   }

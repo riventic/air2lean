@@ -40,7 +40,7 @@
  "src": {
   "file": "locals.zig",
   "module": "locals",
-  "decl_line": 146
+  "decl_line": 147
  },
  "params": [
   0,

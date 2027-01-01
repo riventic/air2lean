@@ -33,7 +33,7 @@
  "src": {
   "file": "locals.zig",
   "module": "locals",
-  "decl_line": 103
+  "decl_line": 104
  },
  "params": [
   0

@@ -701,6 +701,10 @@ SEM = {
                             '  | some (.tuple fields) => some fields\n', 'reg.packed reg.class.packed'),
     'reg-packed-offset-unchecked': one('(packedFieldOffset? f t idx rt).any (alignedAt f t rt) && (extHostSize?', '(extHostSize?',
                                        'reg.class.packed.offset'),
+    # A local that `undefined` is stored to has its bytes (`valueUse`); the fields of a `packed` one only as a value.
+    'reg-value-undef': one('  | .store p (.undef _) => clearOf a p\n', '', 'reg.class.packed.undef reg.class.packed.undef.field'),
+    'reg-packed-in-place': one('(cellStep f a t i && (u.read || !toPacked f t))', '(cellStep f a t i)',
+        'reg.class.packed.undef reg.class.packed.undef.field'),
     'reg-packed-padded': one(' && (extHostSize? f.dialect f.layouts rt).isNone\n', '\n', 'reg.class.packed.padded'),
     'copy-len-item-pointer': one('if b == a then some len else none', 'if b == a then some true else none',
                                  'copy.class.len.items.length'),

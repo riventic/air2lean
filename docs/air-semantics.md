@@ -310,11 +310,15 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   pointers; an operation that names the address in any other operand takes it). A pointer to a field of a `packed`
   struct may be a bit-pointer (`Sem.packedCellField`): the cell holds the fields, and a block its bits, which agree except
   where a big-endian target accesses the field's host as a longer integer
-  ([counterexample](../tests/roadmap/air-semantics/PackedLocalCounterexample.lean)), and there the local stays a block. Unless the
-  local is a read-only copy, its address may also be made into one that only reads (`Sem.readStep`): by a cast to a const plain
+  ([counterexample](../tests/roadmap/air-semantics/PackedLocalCounterexample.lean)), and there the local stays a block. Only a
+  local that no `undefined` is stored to has these (`Sem.valueUse`; the generated code keeps the others in a block too), and
+  the following. Unless the local is a read-only copy, its address may also be made into one that only reads (`Sem.readStep`): by a cast to a const plain
   pointer to the same pointee, of at most the same alignment, or by a `ptr_slice_len_ptr` to the length of a slice
   (`Sem.lenPart?`, as for a copy). Such an address is the pointer of `load`s, of more field pointers and of more such casts, and
-  nothing else: no store through it, no `ret_load`, no assembly output. An operand names the
+  nothing else: no store through it, no `ret_load`, no assembly output. From Zig 0.16 a const pointer `p` whose fields are
+  read as `p.a` is itself stored in a read-only copy, which takes the address: the local is a block until
+  `forwardReadOnlyCopies` drops that copy, so the rewrite has no theorem there and the census would list it in
+  `trusted-canon` (`p.*.a` stores no address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`

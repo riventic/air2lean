@@ -1973,10 +1973,13 @@ def packedLocalChecks : List Check :=
   blocksOf "reg.packed.block" (packedLocal (#[⟨10, tU64, .bitcast false (.inst 1)⟩] ++ rest)) 1,
   inRegs "packed" (packedLocal rest) true,
   -- A bit-pointer that is passed on, one to other bits, and one whose host the target accesses as a longer integer.
+  -- `undefined` stored to a field or to the whole struct: the memory has its bytes.
+  inRegs "packed.undef.field" (packedLocal (#[store 10 5 (.undef pkU4)] ++ rest)) false,
+  inRegs "packed.undef" (packedLocal (#[store 10 1 (.undef pkQ)] ++ rest)) false,
   inRegs "packed.passed" (packedLocal #[⟨6, tVoid, .call (.func "arms.pair" false none) #[.inst 5]⟩]) false,
   inRegs "packed.offset" (packedLocal #[⟨6, pkBpBad, .fieldPtr (.inst 1) 2⟩]) false,
   inRegs "packed.type" (packedLocal #[⟨6, pkBpU3, .fieldPtr (.inst 1) 2⟩]) false,
-  inRegs "packed.host" (host3 {}) true, inRegs "packed.padded" (host3 big) false]
+  inRegs "packed.host" (host3 (llvm .v0_17_1)) true, inRegs "packed.padded" (host3 big) false]
 
 def packedChecks : List Check := packedLocalChecks ++ [
   -- `@bitCast` through the bits, field 0 lowest: 165 = 0b1010_0101.

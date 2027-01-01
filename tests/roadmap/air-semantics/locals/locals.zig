@@ -11,7 +11,8 @@ const Body = packed struct(u64) { tag: u5, head: Head, rest: u27 };
 /// Three bytes, which a big-endian target of Zig 0.17 accesses as four (`extHostSize?`).
 const Odd = packed struct(u24) { low: u4, mid: u9, high: u11 };
 
-// (a) A written local, read through a const pointer.
+// (a) A written local, read through a const pointer. `p.*.a`, not `p.a`: from Zig 0.16 `p.a` reads `p` itself from a
+// read-only copy, and storing the local's address there makes the local a block (docs/air-semantics.md §Locals).
 pub fn constWhole(x: u32, y: u32) u32 {
     var v = x;
     v +%= y;
@@ -22,14 +23,14 @@ pub fn constField(x: u32, y: u16) u32 {
     var v: Pair = .{ .a = x, .half = .{ .hi = y, .lo = 1 } };
     v.half.lo = y;
     const p: *const Pair = &v;
-    return p.a +% p.half.lo;
+    return p.*.a +% p.*.half.lo;
 }
 /// The const pointer is one to a field.
 pub fn constPart(x: u16, y: u16) u16 {
     var v: Pair = .{ .a = 1, .half = .{ .hi = x, .lo = y } };
     v.a = x;
     const p: *const Half = &v.half;
-    return p.hi +% p.lo;
+    return p.*.hi +% p.*.lo;
 }
 pub fn constOptional(x: u32, set: bool) u32 {
     var v: ?u32 = null;
@@ -92,7 +93,7 @@ pub fn lenConst(a: []const u32, b: []const u32, second: bool) usize {
     var s = a;
     if (second) s = b;
     const p: *const []const u32 = &s;
-    return p.len;
+    return p.*.len;
 }
 pub fn lenCase(n: u8, second: bool) usize {
     const bytes: []const u8 = "abcdefgh";
