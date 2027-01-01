@@ -18,12 +18,15 @@ from mutations import one  # noqa: E402
 
 # name -> the edit of Air2Lean/SemRun.lean, and the RunSteps checks that must fail.
 RUNS = {
-    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'straight branches'),
+    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'blocks'),
     'run-result-no-congr': one('@[congr] theorem afterRes_congr', 'theorem afterRes_congr', 'straight branches'),
     'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'cases'),
     # A congruence rule whose hypothesis changes nothing does not apply.
-    'run-bind-unmarked': one('after (lead (x.run s)) fun a s', 'after (x.run s) fun a s', 'straight branches'),
-    'run-match-not-reduced': one('dsimproc ↓ [air_sem] reduceRun', 'dsimproc_decl reduceRun', 'branches'),
+    'run-lead-unmarked': one('def lead {α : Type} (x : α) : α := x', '@[reducible] def lead {α : Type} (x : α) : α := x', 'straight'),
+    # The body of a block, and then again with what follows the block.
+    'run-body-not-first': one('attribute [air_sem ↓] allocSlots_bind execBody_bind', 'attribute [air_sem ↓] allocSlots_bind', 'straight'),
+    # The body with the addresses of the stack blocks unknown, and then again with them.
+    'run-slots-not-first': one('attribute [air_sem ↓] allocSlots_bind execBody_bind', 'attribute [air_sem ↓] execBody_bind', 'blocks'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 
