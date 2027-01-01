@@ -57,7 +57,7 @@ CHECKED = [
 REFUSED = {
     'highIsFirst': 'an integer to an array (an error)',
     'highNull': 'an integer to an array (an optional (an error))',
-    'unionHigh': 'an array (an error) to an integer',
+    'unionHigh': 'an array (an error union (an integer)) to an integer',
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/cast_certificates.py'
