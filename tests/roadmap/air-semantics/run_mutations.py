@@ -18,15 +18,11 @@ from mutations import one  # noqa: E402
 
 # name -> the edit of Air2Lean/SemRun.lean, and the RunSteps checks that must fail.
 RUNS = {
-    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'blocks'),
+    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'values'),
     'run-result-no-congr': one('@[congr] theorem afterRes_congr', 'theorem afterRes_congr', 'straight branches'),
     'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'cases'),
-    # A congruence rule whose hypothesis changes nothing does not apply.
-    'run-lead-unmarked': one('def lead {α : Type} (x : α) : α := x', '@[reducible] def lead {α : Type} (x : α) : α := x', 'straight'),
-    # The body of a block, and then again with what follows the block.
-    'run-body-not-first': one('attribute [air_sem ↓] allocSlots_bind execBody_bind', 'attribute [air_sem ↓] allocSlots_bind', 'straight'),
-    # The body with the addresses of the stack blocks unknown, and then again with them.
-    'run-slots-not-first': one('attribute [air_sem ↓] allocSlots_bind execBody_bind', 'attribute [air_sem ↓] execBody_bind', 'blocks'),
+    # The round's body without the frame, and then again on it.
+    'run-round-not-first': one('run_iteration run_execIteration', 'run_iteration', 'round'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 
