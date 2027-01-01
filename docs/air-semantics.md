@@ -953,8 +953,8 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group`, `Io.checkCancel`, `Io.async`, and `await` and `cancel` of an `Io.Future`.
   An `Io.Future` is ZigLean's `Zig.Future` of a result value (`Sem.futureVal`): the runtime record of its task, and its
   result once the task has been consumed or ran in the caller. In memory it has ZigLean's dictionary
-  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureAsync` (`Air2Lean/SemConc.lean`) states that
-  `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
+  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureTask` and `futureTask_via` (`Air2Lean/CertFuture.lean`)
+  state that `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
   load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
   `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).
@@ -1061,10 +1061,21 @@ its last step, the store of the result in the record.
 
 Outside, with the reason in the certificate: an `Io.async` whose result has an error of a declared set (a task that
 the caller runs itself has its result stored in the future, and `Sem` does not say that an error that a call
-returns is one of the declared set), a futex wait on a word that is no 32-bit
-integer or enum (a packed struct), a spawn in a program with `threadlocal`
-globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
-encoding of the struct, over which the equation of its target is).
+returns is one of the declared set) or a tagged union, a futex wait on a word that is no 32-bit
+integer or enum (a packed struct), and a worker outside the fragment.
+
+A spawn may capture a value with parts: a struct at any nesting, with pointers and slices, an optional, an error
+union, an array or a tagged union. The program can pass it as a whole or make it at the spawn, so `target_<fn>` is over any
+value `w` that is the encoding of its decoding (`Encodes`), and the generated target has the decoding of `w`: one rule
+for every type and every way to make the value (`Sem.captured_cons`, `Air2Lean/CertSpawn.lean`). The generated type of
+a tagged union also has values whose payload is undefined, which no value of the semantics encodes. A target with such a
+capture has no task (`Sem.definedTask`): no spawn of the semantics makes it, and its child is stuck. So
+`dispatch_<fn>` is `⊑` for a worker with a captured tagged union, as for a task of `Io.async`; `whole_sound` is the same.
+
+In a program with `threadlocal` globals the two children make the same instances first: `tls_init` states that the
+interpreter's initial bytes (`tlsOf program`) are the generated `tlsInit`, and `dispatch_<fn>` is about the children
+inside `Sem.threadStorage`. In a program with open interfaces the generated dispatcher takes the environment, and so does each
+theorem about it: they hold for every environment.
 
 The certified spawners are `threads.race` and `threads.disjoint`, and those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
 once, a worker with a sync op, one that spawns itself, a detached thread), at each Zig version and both
@@ -2485,10 +2496,13 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   threads); a signature without a type is refused. Mutants of the certificate and of the generated calls fail.
 * `tests/roadmap/air-semantics/future_certificates.py`: the certificates of `Io.async` and `Io.Future` (the futures of
   `tests/roadmap/futures` at both spawn policies and of `tests/roadmap/opaque-pointers`, 0.16.0 and 0.17.1), and the
-  refusal of a result with an error of a declared set. Mutants of the certificate, of the generated calls and of the
+  refusal of a result with an error of a declared set or a tagged union (`futureresults/`). Mutants of the certificate, of the generated calls and of the
   generated dispatcher fail.
 * `tests/roadmap/air-semantics/discard_certificates.py`: the certificates of loads that nothing reads, of every kind of
   value, at each Zig version and target of the fixture, with mutants of a generated module.
+* `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
+  (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
+  spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

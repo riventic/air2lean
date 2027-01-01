@@ -1138,7 +1138,7 @@ the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riv
 block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
 functions with a block were covered then, not the two device blocks (covered since PR1704) and a spin hint. Certificates
 over assembly are open (V02).
-`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
+`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureTask`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
 A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
 signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
@@ -1195,7 +1195,8 @@ family, `Cert.osRun_pure`: the call is the row's definition at the operands' val
 assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
 names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). `Io.async` and the `await` and `cancel` of an `Io.Future` are
 covered, with the tasks, unless the result has an error of a declared set
-([PR1708](https://github.com/riventic/air2lean/pull/1708)). Open: assembly outputs into a local kept in `Locals`, vector
+([PR1708](https://github.com/riventic/air2lean/pull/1708)). A spawn may capture any value of the fragment (structs, optionals,
+error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
 operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a call, a load or a loop gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
