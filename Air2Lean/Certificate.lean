@@ -2926,9 +2926,8 @@ def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
   ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter regs.contains |>.toArray
     |>.qsort (· < ·)
 
-/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
-is concurrent. -/
-def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit := do
+/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape. -/
+def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
@@ -2973,37 +2972,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
   openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
-  -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
-  -- of the steps after its first store through a pointer (ledger `cert-late-register`).
-  let early : Array InstId := (top.extract 0 (firstLoop.getD top.size)).map fun (i : Inst) => i.id
-  let parts := insts.foldl (init := regs) fun ps i => match i.op with
-    | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
-    | _ => ps
-  let steps := (loopCtx [] [] f.body).any fun (_, body, _, _) =>
-    -- An inner loop is one step: its lemma.
-    let inner := (allInsts body).flatMap fun i => if isLoop i.op then ((allInsts #[i]).map (·.id)).filter (· != i.id) else #[]
-    let stores := (allInsts body).filterMap fun i => match i.op with
-      | .store p _ => if inner.contains i.id then none else some p
-      | _ => none
-    let later := stores.toList.dropWhile fun p => match p with | .inst b => parts.contains b | _ => false
-    later.length > 2
-  -- A cost, not a missing meaning (ledger `cert-nested-locals-cost`): each block with a local adds its steps to the one
-  -- `simp` call of the function. Single functions with eight of them check, but the 22 of a translation
-  -- (tests/roadmap/c-ptr-arith, `signed`) not within certificate_check.py's limit.
-  let nested := regs.filter fun a => !top.any (·.id == a)
-  if let some a := if nested.size > 4 then nested[4]? else none then
-    throw s!"inst {a}: a fifth register local in nested bodies: the semantics covers it, but checking the certificate costs too much time (ledger cert-nested-locals-cost)"
-  for a in regs do
-    let late := s!"inst {a}: a register local set late in a function with a loop"
-    if hasLoop && !conc && steps && !early.contains a then throw late
-    if let some j := top.findIdx? (·.id == a) then
-      let between := (top.extract (j + 1) top.size).takeWhile fun i => !(allInsts #[i]).any fun k => match k.op with
-        | .store _ (.undef _) => false
-        | .fieldPtr .. | .dbg .. => false
-        | op => (instIdsOf (opVals op)).contains a
-      if hasLoop && !conc && !between.all (·.op matches .line _ | .dbg ..) then
-        if let some i := top[j + 1 + between.size]? then
-          if i.op matches .store (.inst _) _ then throw late
   for (k, t) in sh.blockTys do
     if sh.brT.contains k && !(f.types[t]? matches some .void) && (blockScalar? f t).isNone then
       throw s!"inst {k}: a block value outside the fragment"
@@ -3011,6 +2979,10 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- the semantics' frame does not name.
   if !sh.escaping.isEmpty && (loopCtx [] [] f.body).any (fun (_, _, _, ls) => !ls.isEmpty) then
     throw "a nested loop in a function with escaping locals"
+  -- The same after a loop: the next one starts from the state that the lemma of the first gives.
+  if !sh.escaping.isEmpty then for body in bodyLists f.body do
+    if let some i := (body.filter fun i => (allInsts #[i]).any (isLoop ·.op))[1]? then
+      throw s!"inst {i.id}: a loop after a loop in a function with escaping locals"
   for (l, caps) in sh.loops do
     let some li := insts.find? (·.id == l) | throw s!"inst {l}: a loop the translator does not name"
     let body := match li.op with | .loop b => b | _ => dispatchCaptureBody li
@@ -3489,7 +3461,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
         | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) errSrc >>= fun cs => do
-            localsReason f sh (concFuncs.contains f.name)
+            localsReason f sh
             if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(startCells f).isEmpty then
               throw <| (if (selectorTys f).isEmpty then "a register local allocated in or after a loop" else "a labelled switch") ++
                 " in a function with a call that no function of the program answers"
@@ -5430,12 +5402,19 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     -- As in `flatStep`: `split` takes the left side's `match` first. The exits of a loop are of the left side.
     (if enumSwitch f && loops.isEmpty then #["  all_goals refine Eq.symm ?_"] else #[]) ++
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++
-      (loops.toArray.map fun (n, nfree, va) =>
-        (let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
-         if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
-         else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
-        s!"       rintro {pat} ⟨ha, hk⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
+      (if loops.isEmpty then #[] else
+        let tac := fun ((n, nfree, va) : InstId × Nat × String) =>
+          let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
+          if rm.conc.isSome then s!"refine bind_congr_returns ({exits}) ?_"
+          else s!"refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_"
+        let each (mode : String) := String.join (loops.map fun l => s!" | {mode}{tac l}")
+        -- With several loops, the lemma of this one: without `with_reducible`, `refine` unfolds two loops to compare them.
+        let bind := if let [l] := loops then tac l else
+          let here := if rm.mem && rm.conc.isNone then "of_loop_mem" else "of_loop"
+          s!"(first{each "with_reducible "} | (fail_if_success (fail_if_success with_reducible refine {here} ?_)); (first{each ""}))"
+        #[s!"    | ({bind}\n" ++
+          s!"       rintro {pat} ⟨ha, hk⟩\n" ++
+          "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)"]) ++
       -- After a loop the sides stay as they are: an enum's `match` is of the right side, and `split` must take it before
       -- the left side's comparisons of tags.
       (if enumSwitch f && !loops.isEmpty then
@@ -7806,7 +7785,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees\nimport Air2Lean.CertAnswers" ++
+      "\nimport Air2Lean.SemRun\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees\nimport Air2Lean.CertAnswers" ++
       (if frag.any (fun f => !(startCells f).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.CertOpen" else "") ++
