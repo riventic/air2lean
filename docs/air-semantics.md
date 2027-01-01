@@ -886,7 +886,8 @@ length and lane type (`laneStep_map`, `laneStep_map2`, `laneStep_map3`): the lan
 vectors is the generated one whose function on a lane is the scalar arm. `Certificate.vecFacts` states the
 instance for each lane-wise instruction, and `simp` evaluates the scalar arm under the lane's binder, so an
 operation that certifies on scalars certifies on vectors. `@select` and `@reduce` have a lemma each, and
-`@shuffle` and `@splat` normalize lane by lane. A constant vector operand is the encoding of a constant `Zig.Vec`
+`@shuffle` and `@splat` normalize lane by lane, also with constant lanes in the mask; an undefined lane has no value
+and is outside. A constant vector operand is the encoding of a constant `Zig.Vec`
 (the facts of constant arrays), and `@reduce` of floats folds the lanes from the first (`reduce_floatAdd` and its
 siblings). A store to a lane at a runtime index (`vector_store_elem`, up to Zig 0.15.2) is the store of the lane's place
 behind the check of the index, for packed lanes of either byte order and for lanes of whole bytes
