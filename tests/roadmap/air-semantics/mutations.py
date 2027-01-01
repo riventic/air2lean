@@ -21,7 +21,8 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   agrees with the interpreter. Where the view theorem itself is false for the mutant, `view` names
   the declarations of `SemView.lean` that must fail (`reject`); every certificate imports that
   module, so none is left to run. `local` names those of `SemLocals.lean` in the same way: the
-  certificates take a step through a pointer from its equations, not from `Sem.lean`.
+  certificates take a step through a pointer from its equations, not from `Sem.lean`; and `run`
+  those of `SemRun.lean`, whose equations run a body and a round of a loop.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
@@ -66,6 +67,7 @@ SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
 # The equations of a step through a pointer, for the certificates.
 LOCALS = 'Air2Lean/SemLocals.lean'
+RUN = 'Air2Lean/SemRun.lean'
 # The program semantics of the concurrent functions: its simp set holds the equations of the atomic arms.
 CONC = 'Air2Lean/SemConc.lean'
 SCHED = 'Air2Lean/SemSched.lean'
@@ -87,10 +89,10 @@ COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW,
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None, proof=(), view_proof=(), view=(), local=()):
-    assert not (cert and (view or local)), 'a certificate needs the theorem that the mutant breaks'
+def one(old, new, kills, cert=None, proof=(), view_proof=(), view=(), local=(), run=()):
+    assert not (cert and (view or local or run)), 'a certificate needs the theorem that the mutant breaks'
     return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof,
-                view=list(view), local=list(local))
+                view=list(view), local=list(local), run=list(run))
 
 
 def both(edits, kills, cert=None):
@@ -739,7 +741,7 @@ SEM = {
     'switch-range-unsigned': one('    pure (Zig.le s l x && Zig.le s x h)',
                                  '    pure (Zig.le false l x && Zig.le false x h)', 'flow.switch.range.signed'),
     'loop-tick-dropped': one('  if c.prog.ticked c.func.name then liftMem Zig.tick\n', '  if false then liftMem Zig.tick\n',
-                             'flow.loop.ticks', ('Pointers', ['sumTo_loop6_body'])),
+                             'flow.loop.ticks', run=['run_iteration']),
     'loop-tick-always': one('  if c.prog.ticked c.func.name then liftMem Zig.tick\n', '  if true then liftMem Zig.tick\n',
                             'flow.loop.ticks.pure'),
     # The selectors of a `switch` that are no integer, and labeled switches.
@@ -2079,7 +2081,7 @@ def kill(tree, work, name):
             if rc == 0 or missing:
                 raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
             killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
-        for key, module in (('view', VIEW), ('local', LOCALS)):
+        for key, module in (('view', VIEW), ('local', LOCALS), ('run', RUN)):
             if mutant.get(key):
                 rc, out = lean(tree, module)
                 lean_mutant.reject(name, rc, out, tree / module, mutant[key])
