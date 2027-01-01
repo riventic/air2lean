@@ -537,6 +537,10 @@ A `?*T` as the operand of a cast or a comparison is its value whatever it is (`S
 an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
 
 A cast of a slice to a stricter alignment (`Sem.sliceCast`) checks the address on both sides.
+A coercion of an error union into one with a larger error set, also inside an optional, an array or a tuple, keeps the
+value (`Sem.coerces`): `Cert.decided_at` (`Air2Lean/CertCoerce.lean`) proves by a walk over lists that both types have a
+decided representation, which the semantics asks first. It is certified where both types have one Lean type and one
+encoding (`coerceOk`).
 
 Excluded, with its reason: a payload whose type has no rule in memory.
 
@@ -2416,8 +2420,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
 * `tests/roadmap/air-semantics/cast_certificates.py`: the certificates of `@bitCast`s of arrays, vectors and `extern`
-  structs at every version, 64-bit little- and big-endian, and of a slice's cast to a stricter alignment; each mutant of
-  a generated cast fails the step theorem of its function.
+  structs at every version, 64-bit little- and big-endian, of a slice's cast to a stricter alignment and of a
+  coercion of an error union into a larger error set; each mutant of a generated cast fails the step theorem of its
+  function.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.

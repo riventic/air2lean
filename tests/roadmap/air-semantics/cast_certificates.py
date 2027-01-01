@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Certificates of `@bitCast`s of arrays, vectors and `extern` structs, and of casts of a slice to a stricter alignment
-(docs/air-semantics.md, V02).
+"""Certificates of `@bitCast`s of arrays, vectors and `extern` structs, of casts of a slice to a stricter alignment
+and of coercions of an error union into a larger error set (docs/air-semantics.md, V02).
 
     python3 -B tests/roadmap/air-semantics/cast_certificates.py BINARY
 
@@ -47,6 +47,10 @@ CHECKED = [
       for versions in (MEMORY, ['0.17.1'])),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {
         'slice-align-unchecked': ('sliceAlign', 'Zig.checkAlign 8', 'Zig.checkAlign 1')}),
+    # `widen` returns its callee's error union with a larger error set.
+    (('tuple-memory', [f'air/{v}/tuple_fields' for v in VERSIONS], 'tuple_fields', ['check', 'widen']), {
+        'coercion-drops-error': (
+            'widen', 'let i2 ← pure (i1)', 'let i2 ← pure (match i1 with | .error _ => .ok 0 | v => v)')}),
 ]
 
 # Casts without a rule, and the types of the reason: the dictionary of an error or an optional is another one in a cast.
@@ -80,4 +84,4 @@ if __name__ == '__main__':
     for row, mutants in CHECKED:
         with tempfile.TemporaryDirectory() as directory:
             test_lean.check_functions(Path(sys.argv[1]).resolve(), Path(directory), [row], 'casts', mutants)
-    print('certificates of casts of arrays, vectors and slices: passed')
+    print('certificates of casts of arrays, vectors, slices and error unions: passed')
