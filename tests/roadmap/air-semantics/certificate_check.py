@@ -411,8 +411,10 @@ def elaborate_parts(directory, text, limit_mib, part_size, result):
         first, last = todo.pop()
         name = f"{PARTS}{len(result['parts'])}"
         path = directory / f'{name}.lean'
+        module = path.with_suffix('.olean')
+        module.unlink(missing_ok=True)  # of an earlier pass over the unit (`elaborate_all`)
         # JSON's escapes are Lean's.
-        end = WRITE.format(path=json.dumps(str(path.with_suffix('.olean')))) if todo else AUDIT
+        end = WRITE.format(path=json.dumps(str(module))) if todo else AUDIT
         source, lines = part_text(parts, first, last, previous, end)
         path.write_text(source)
         status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
