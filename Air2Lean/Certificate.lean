@@ -5365,11 +5365,11 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++
       (if loops.isEmpty then #[] else
         -- Each lemma by its loop first: without `with_reducible`, `refine` compares the bodies of two loops.
-        let at (n, nfree, va) :=
+        let tac := fun ((n, nfree, va) : InstId × Nat × String) =>
           let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
           if rm.conc.isSome then s!"refine bind_congr_returns ({exits}) ?_"
           else s!"refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_"
-        let each (sep mode : String) := String.join (loops.map fun l => s!"{sep}{mode}{at l}")
+        let each (sep mode : String) := String.join (loops.map fun l => s!"{sep}{mode}{tac l}")
         let bind := if loops.length == 1 then each "" "" else s!"(first{each " | " "with_reducible "}{each " | " ""})"
         #[s!"    | ({bind}\n" ++
           s!"       rintro {pat} ⟨ha, hk⟩\n" ++
