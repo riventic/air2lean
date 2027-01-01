@@ -34,6 +34,38 @@ def altsOk (f : Func) (n : Nat) : List (Value × TyId) → Value → Bool
   | (g, c) :: as, v =>
     if g = v.first then v.hasCount 2 && valOkIn f n c v.rest.first else altsOk f n as v
 
+/-- `v` is the pair of the tag of one of the fields `alts` and a payload that passes the test `p` of its type. -/
+def altsAny (p : TyId → Value → Bool) (alts : List (Value × TyId)) (v : Value) : Bool :=
+  v.hasCount 2 && alts.any fun a => a.1 == v.first && p a.2 v.rest.first
+
+theorem altsAny_of_ok {f : Func} {n : Nat} {p : TyId → Value → Bool} (h : ∀ c x, valOkIn f n c x = true → p c x = true)
+    {v : Value} : ∀ {alts}, altsOk f n alts v = true → altsAny p alts v = true
+  | [], ha => by cases ha
+  | (g, c) :: alts, ha => by
+    simp only [altsOk] at ha
+    split at ha
+    · next hg =>
+      obtain ⟨hn, hx⟩ := Bool.and_eq_true_iff.1 ha
+      simp [altsAny, hn, hg, h _ _ hx]
+    · have := altsAny_of_ok h ha
+      simp only [altsAny, Bool.and_eq_true, List.any_cons, Bool.or_eq_true] at this ⊢
+      exact ⟨this.1, .inr this.2⟩
+
+/-- The payload of a pair whose tag is `g`, of a union whose first field alone has it. -/
+theorem altsAny_head {p : TyId → Value → Bool} {g : Value} {c : TyId} {alts : List (Value × TyId)} {v : Value}
+    (hg : (alts.all fun a => decide (g ≠ a.1)) = true) (he : g = v.first) (h : altsAny p ((g, c) :: alts) v = true) :
+    p c v.rest.first = true := by
+  simp only [altsAny, List.any_cons, Bool.and_eq_true, Bool.or_eq_true, List.any_eq_true, beq_iff_eq] at h
+  obtain ⟨-, ⟨-, h⟩ | ⟨a, ha, hf, -⟩⟩ := h
+  · exact h
+  · exact absurd (he.trans hf.symm) (of_decide_eq_true (List.all_eq_true.1 hg a ha))
+
+/-- The rest of the fields, for a pair with another tag than the first. -/
+theorem altsAny_tail {p : TyId → Value → Bool} {g : Value} {c : TyId} {alts : List (Value × TyId)} {v : Value}
+    (he : g ≠ v.first) (h : altsAny p ((g, c) :: alts) v = true) : altsAny p alts v = true := by
+  simp only [altsAny, List.any_cons, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h ⊢
+  exact ⟨h.1, h.2.resolve_left fun h => he h.1⟩
+
 /-! The encoding and the decoding of a sum of payloads, by the tag `g` of its first field. The last field
 needs no test. -/
 

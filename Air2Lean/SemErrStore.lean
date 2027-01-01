@@ -1,4 +1,5 @@
 import Air2Lean.SemArray
+import Air2Lean.SemUnion
 
 /-!
 # Stores of errors of a declared set
@@ -21,8 +22,7 @@ namespace Air2Lean.Sem
 open Zig
 
 /-- Has every error in the value `v` of the type `t` a name of its declared set? The part of `valOkIn` that the Lean
-type of an encoding does not say. Nothing of the errors in a tagged union, which have no test
-(`Certificate.hasErrTest`). -/
+type of an encoding does not say, as is that a tagged union has a payload (`Air2Lean/SemUndo.lean`). -/
 def errsIn (f : Func) : Nat → TyId → Value → Bool
   | 0, _, _ => true
   | n + 1, t, v =>
@@ -44,6 +44,7 @@ def errsIn (f : Func) : Nat → TyId → Value → Bool
         (fields.toList.zip (v.items?.getD [])).all fun (ft, x) => errsIn f n ft.2 x)
     | some (.tuple fields) =>
       v.hasCount fields.size && (fields.toList.zip (v.items?.getD [])).all fun (ft, x) => errsIn f n ft x
+    | some (.union _ _ (some _) _) => (unionAlts? f t).all fun alts => altsAny (fun c x => errsIn f n c x) alts v
     | some (.future c) => match v with
       | .aggCons _ (.aggCons (.optSome w) _) => errsIn f n c w
       | _ => true
@@ -72,6 +73,16 @@ theorem errsIn_of_valOk (f : Func) : ∀ n t v, valOkIn f n t v = true → errsI
     · simp only [valOkIn, ht] at h
       obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
       rw [hn, all (fun a : TyId => a) _ hl, Bool.and_self]
+    · cases ha : unionAlts? f t with
+      | none => rfl
+      | some alts =>
+        cases n with
+        | zero =>
+          simp only [valOkIn, ht, Bool.and_eq_true] at h
+          obtain ⟨-, hc, hl⟩ := h
+          rw [pair_of_hasCount hc] at hl
+          simp [Value.items?_ofList, valOkIn] at hl
+        | succ n => exact altsAny_of_ok ih (valOkIn_union ht ha v ▸ h)
     · simp only [valOkIn, ht, Bool.and_eq_true] at h
       obtain ⟨-, h⟩ := h
       split
@@ -276,6 +287,82 @@ theorem TypedOn.struct {σ τ : Type} {name layout : String} {fields : Array (St
     refine hs.test ?_
     simp only [fieldsErrsIn, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
     exact ⟨by simpa using hn, ha⟩
+
+/-- `TypedOn` for the fields `alts` of a union, as `TypedAlts`. -/
+structure TypedAltsOn {τ : Type} (f : Func) (n : Nat) (alts : List (Value × TyId)) (enc : τ → Value) (dec : Value → τ)
+    (ok : τ → Bool) : Prop where
+  ok_of : ∀ {v}, enc (dec v) = v → ok (dec v) = true → altsOk f n alts v = true
+  inv : ∀ v, altsOk f n alts v = true → v = enc (dec v)
+  test : ∀ {v}, altsAny (fun c x => errsIn f n c x) alts v = true → ok (dec v) = true
+
+/-- The test of a sum of payloads, by that of the first one. -/
+def okCons {α β : Type} (ok : α → Bool) (oks : β → Bool) : α ⊕ β → Bool
+  | .inl a => ok a
+  | .inr b => oks b
+
+/-- The pair of `g` and an encoded payload that passes its test. -/
+private theorem pairOn_ok (h : TypedOn f n t enc dec ok) {g v : Value} (hv : Value.ofList [g, enc (dec v.rest.first)] = v)
+    (hk : ok (dec v.rest.first) = true) : g = v.first ∧ (v.hasCount 2 && valOkIn f n t v.rest.first) = true := by
+  have hg : g = v.first := congrArg Value.first hv
+  have hx : enc (dec v.rest.first) = v.rest.first := congrArg (·.rest.first) hv
+  refine ⟨hg, ?_⟩
+  rw [h.ok_of hx hk, ← hv]; rfl
+
+theorem TypedAltsOn.last {g : Value} (h : TypedOn f n t enc dec ok) :
+    TypedAltsOn f n [(g, t)] (encLast g enc) (decLast dec) ok where
+  ok_of hv hk := by
+    obtain ⟨hg, hk⟩ := pairOn_ok h hv hk
+    simp only [altsOk, ite_eq_left hg, hk]
+  inv v hv := by
+    simp only [altsOk] at hv
+    split at hv
+    · next hg =>
+      obtain ⟨hn, hk⟩ := Bool.and_eq_true_iff.1 hv
+      simp only [encLast, decLast]
+      rw [← h.inv _ hk, hg]
+      exact pair_of_hasCount hn
+    · cases hv
+  test {v} hv := by
+    simp only [altsAny, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true] at hv
+    exact h.test hv.2.2
+
+theorem TypedAltsOn.cons {g : Value} {alts : List (Value × TyId)} {encs : β → Value} {decs : Value → β} {oks : β → Bool}
+    (h : TypedOn f n t enc dec ok) (hs : TypedAltsOn f n alts encs decs oks)
+    (hg : (alts.all fun a => decide (g ≠ a.1)) = true) :
+    TypedAltsOn f n ((g, t) :: alts) (encCons g enc encs) (decCons g dec decs) (okCons ok oks) where
+  ok_of {v} hv hk := by
+    simp only [altsOk, decCons] at hv hk ⊢
+    split at hv
+    · next he => rw [ite_eq_left he] at hk ⊢; exact (pairOn_ok h hv hk).2
+    · next he => rw [ite_eq_right he] at hk ⊢; exact hs.ok_of hv hk
+  inv v hv := by
+    simp only [altsOk, decCons] at hv ⊢
+    split at hv
+    · next he =>
+      obtain ⟨hn, hk⟩ := Bool.and_eq_true_iff.1 hv
+      simp only [ite_eq_left he, encCons]
+      rw [← h.inv _ hk, he]
+      exact pair_of_hasCount hn
+    · next he => simp only [ite_eq_right he, encCons]; exact hs.inv v hv
+  test {v} hv := by
+    simp only [decCons]
+    by_cases he : g = v.first
+    · rw [ite_eq_left he]; exact h.test (altsAny_head hg he hv)
+    · rw [ite_eq_right he]; exact hs.test (altsAny_tail he hv)
+
+/-- A tagged union (`Typed.union`): the errors in its payload. -/
+theorem TypedOn.union {σ τ : Type} {name layout : String} {tag : TyId} {fields : Array (String × TyId)}
+    {alts : List (Value × TyId)} {enc : σ → Value} {encs : τ → Value} {decs : Value → τ} {ofSum : τ → σ}
+    {ok : σ → Bool} {oks : τ → Bool}
+    (h : f.types[t]? = some (.union name layout (some tag) fields)) (ha : unionAlts? f t = some alts)
+    (henc : ∀ x, enc (ofSum x) = encs x) (hs : TypedAltsOn f (n + 1) alts encs decs oks)
+    (hok : ∀ x, ok (ofSum x) = oks x) : TypedOn f (n + 2) t enc (fun v => ofSum (decs v)) ok where
+  ok_of hv hk := by rw [valOkIn_union h ha]; exact hs.ok_of (by rw [← henc]; exact hv) (by rw [← hok]; exact hk)
+  inv v hv := by rw [henc]; exact hs.inv v (by rw [← valOkIn_union h ha]; exact hv)
+  test {v} hv := by
+    simp only [errsIn, h, ha, Option.all_some] at hv
+    rw [hok]
+    exact hs.test hv
 
 /-- **A store of a value with an error of its declared sets** is the generated one. -/
 theorem Stored.storeEncOn {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e)
