@@ -2927,8 +2927,7 @@ def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
   ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter regs.contains |>.toArray
     |>.qsort (· < ·)
 
-/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
-is concurrent. -/
+/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape. -/
 def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
@@ -2981,6 +2980,10 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   -- the semantics' frame does not name.
   if !sh.escaping.isEmpty && (loopCtx [] [] f.body).any (fun (_, _, _, ls) => !ls.isEmpty) then
     throw "a nested loop in a function with escaping locals"
+  -- The same after a loop: the next one starts from the state that the lemma of the first gives.
+  if !sh.escaping.isEmpty then for body in bodyLists f.body do
+    if let some i := (body.filter fun i => (allInsts #[i]).any (isLoop ·.op))[1]? then
+      throw s!"inst {i.id}: a loop after a loop in a function with escaping locals"
   for (l, caps) in sh.loops do
     let some li := insts.find? (·.id == l) | throw s!"inst {l}: a loop the translator does not name"
     let body := match li.op with | .loop b => b | _ => dispatchCaptureBody li

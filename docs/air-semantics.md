@@ -403,7 +403,9 @@ the generated code. Without a loop the certificate runs both, and each `load` re
 a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
 field. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
-must also be allocated before every loop.
+must also be allocated before every loop. A loop's lemma does not say that the field with a block's address is as before,
+and the next loop starts from that field: a loop after a loop excludes a function with an escaping local (ledger
+[`cert-loop-after-loop`](engine-ledger.md#row-cert-loop-after-loop)).
 
 **Allocation point.** Native code reserves a frame in one step, before the first use of a local, so the
 function's entry is where its blocks begin ([PR1416](https://github.com/riventic/air2lean/pull/1416),
@@ -2732,7 +2734,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    a union (`pointers.bumpOpt`, `variants.scale`).
 2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
-   allocated inside or after a loop, nested loops in a function with escaping locals.
+   allocated inside or after a loop, nested loops and a loop after a loop in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
    functions with values with undefined parts, functions whose step policy the rewrites change, and the theorems over
    all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).
