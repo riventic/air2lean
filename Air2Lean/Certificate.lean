@@ -997,16 +997,10 @@ partial def castTy (f : Func) (t : TyId) : Bool :=
     | some (.array _ c false) | some (.vector _ c) => (scalar? f t).isSome && castTy f c
     | _ => false
 
-/-- Is the cast from the type `s` to the type `t` one of a packed union to its backing integer? The generated code reads
-the integer from the bytes (`Zig.PackedU.get`), the semantics the bits (`Sem.packedBits?`). The two differ on a byte
-with a partial width past its eight bits (`Zig.Byte.part`), which a parameter can hold (ledger row
-`cert-union-to-int`). -/
-def unionToInt (f : Func) (s t : TyId) : Bool := isRawUnion f s && isIntTy f t
-
 /-- Is a `@bitCast` from the type `s` to the type `t` a cast between bits that have a rule (`packedCastFacts`)? One of
 them is a packed struct or union, or from Zig 0.17 on an array or a vector. -/
 def packedCast (f : Func) (s t : TyId) : Bool :=
-  s != t && !unionToInt f s t && castTy f s && castTy f t && !Sem.reprApplies f s t && !Sem.coerces f s t && (Sem.packedCast? f s t).isSome
+  s != t && castTy f s && castTy f t && !Sem.reprApplies f s t && !Sem.coerces f s t && (Sem.packedCast? f s t).isSome
 
 /-- Is a `@bitCast` from the type `s` to the type `t` a cast of the bytes in memory (`Sem.reprCast`, up to Zig 0.16)
 that has a rule (`reprCastFacts`)? The dictionaries of an optional and of an error are others in such a cast. -/
@@ -1507,8 +1501,6 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     let source := a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none)
     if let some s := source then
       if packedCast f s i.ty || reprCastOk f s i.ty || coerceOk f s i.ty then return ← vals [a]
-      if unionToInt f s i.ty && (Sem.packedCast? f s i.ty).isSome then
-        throw s!"inst {i.id}: a `@bitCast` of a packed union to its backing integer, read from the bytes"
       if packedStructTy f s || packedStructTy f i.ty then
         throw s!"inst {i.id}: a `@bitCast` between a packed struct and a type whose bits have no rule"
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).

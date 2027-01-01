@@ -208,7 +208,6 @@ pub noinline fn boxOfInt(v: u64) Box {
 pub noinline fn intOfBox(b: Box) u64 {
     return @bitCast(b);
 }
-/// Refused: the generated code reads the integer from the bytes.
 pub noinline fn intOfBits(b: Bits) u32 {
     return @bitCast(b);
 }
