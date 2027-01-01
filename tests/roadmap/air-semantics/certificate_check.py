@@ -18,7 +18,7 @@ A large certificate is elaborated in parts (`Command`, `cuts`), one Lean process
 the one before it, which Lean has written with its failed theorems, and repeats the commands whose effect ends
 with a file (`repeated`). The cuts are made by the weight of the text (`PART_WEIGHT`), where the theorems of
 another function begin if there is such a place near the middle. A part above the limits of one process
-(`TIMEOUT_S`, `MEMORY_MIB`) is cut again before and after the command that it had reached. A theorem that alone is
+(`TIMEOUT_S`, `MEMORY_MIB`) is cut again: the command that it had reached is alone, what is before it is halved. A theorem that alone is
 above them is left out: it has no axiom report, so its function fails, and a theorem that uses it does not
 elaborate. A definition that is fails the whole certificate. The last part audits the theorems of all parts.
 
@@ -351,8 +351,8 @@ def halves(items, first, last, owners):
 
 
 def cuts(cert, limit):
-    """`(commands, the first parts)` of a certificate: ranges of its commands after the imports, each of at most the
-    weight `limit` or one command."""
+    """`(commands, the function of each, the first parts)` of a certificate: ranges of its commands after the imports,
+    each of at most the weight `limit` or one command."""
     items, functions = commands(cert), dict(stems(cert))
     owners = [owner(functions, command.name) for command in items]
 
@@ -361,7 +361,7 @@ def cuts(cert, limit):
             return [(first, last)]
         middle = halves(items, first, last, owners)
         return cut(first, middle) + cut(middle, last)
-    return items, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
+    return items, owners, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
 
 
 def mark(reached, index):
@@ -463,7 +463,7 @@ def elaborate_parts(directory, text, limit_mib, part_weight, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
     in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
     each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
-    items, ranges = cuts(text, part_weight)
+    items, owners, ranges = cuts(text, part_weight)
     reached, left = directory / 'reached', directory / LEFT
     todo, previous, worst = ranges[::-1], '', 0
     if left.is_file():
@@ -487,7 +487,9 @@ def elaborate_parts(directory, text, limit_mib, part_weight, result):
             todo += [(last, last), (first, last)]
             continue
         if stopped and last - first > 1:
-            todo += [part for part in ((at + 1, last), (at, at + 1), (first, at)) if part[0] < part[1]]
+            # What is before it was just below the limit: in one process it would be stopped again, one command earlier.
+            middle = halves(items, first, at, owners) if at - first > 1 else first
+            todo += [part for part in ((at + 1, last), (at, at + 1), (middle, at), (first, middle)) if part[0] < part[1]]
             continue
         if stopped:
             if limit_mib < MEMORY_MIB and 'MiB' in stopped:
@@ -552,7 +554,7 @@ def key_of(unit, work, places, toolchain, memo):
     """The name of the unit's result: its texts, its first parts, the library and model sources below them, the
     toolchain."""
     deps = census.load('lean-deps')
-    ranges = cuts(unit.cert, PART_WEIGHT)[1]
+    ranges = cuts(unit.cert, PART_WEIGHT)[2]
     digest = hashlib.sha256(f'{AUDIT}{REACHED}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {ranges}'.encode())
     unit.write(work)
     files = files_of(work)

@@ -141,11 +141,11 @@ class Parts(unittest.TestCase):
 
     def test_the_cuts_are_the_whole_and_small(self):
         for weight in (1, 300, 1000, 10 ** 6):
-            _, cuts = check.cuts(PARTED, weight)
+            _, _, cuts = check.cuts(PARTED, weight)
             self.assertEqual([2, *(last for _, last in cuts)], [*(first for first, _ in cuts), len(self.parts)])
             for first, last in cuts:
                 self.assertTrue(last - first == 1 or sum(c.weight for c in self.parts[first:last]) <= weight)
-        self.assertEqual(len(check.cuts(PARTED, 10 ** 6)[1]), 1)
+        self.assertEqual(len(check.cuts(PARTED, 10 ** 6)[2]), 1)
 
     def test_a_cut_at_a_function(self):
         def parts(*names):
@@ -230,9 +230,9 @@ class Parts(unittest.TestCase):
 
     def test_a_stopped_part_is_cut_where_it_was(self):
         record, _ = self.run_parts(('theorem f_g_step ',), weight=10 ** 6)
-        (whole, before, alone, rest) = ((count, bool(stopped)) for _, count, _, stopped in record['parts'])
-        self.assertEqual((alone, before[1], rest[1]), ((1, True), False, False))
-        self.assertEqual(whole, (before[0] + 1 + rest[0], True))
+        (whole, *before, alone, rest) = ((count, bool(stopped)) for _, count, _, stopped in record['parts'])
+        self.assertEqual((alone, [stop for _, stop in before], rest[1]), ((1, True), [False] * 2, False))
+        self.assertEqual(whole, (sum(count for count, _ in before) + 1 + rest[0], True))
         self.assertEqual(check.verdict(CERT, record), {'m.f': [], 'm.f_g': ['f_g_step (more than 12000 MiB)']})
 
     def test_a_definition_alone_above_the_limit(self):

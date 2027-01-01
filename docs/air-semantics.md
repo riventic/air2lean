@@ -2427,8 +2427,8 @@ error, so each part writes its own, without the theorems whose statement failed 
 proof failed. The last part imports all others and reads the axioms of their theorems and its own from that one
 environment; a part that did not run or did not write its module has no report there, and then every function fails.
 
-A part above 12000 MiB or 1800 s is stopped and cut at the command that it had reached: what is before it, the command
-alone, and the rest. A theorem that alone is above the limits is left out: its function fails with that reason, and so
+A part above 12000 MiB or 1800 s is stopped and cut at the command that it had reached: what is before it, in two
+halves, the command alone, and the rest. A theorem that alone is above the limits is left out: its function fails with that reason, and so
 does each function with a theorem that uses it. A definition that is above them fails the whole certificate. The first
 pass over the certificates gives each process less, so that more run at once; what needs more goes on from its finished
 parts in a pass with twice that, and then with 12000 MiB.
