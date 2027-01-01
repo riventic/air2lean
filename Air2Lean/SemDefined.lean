@@ -52,6 +52,7 @@ theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f 
 section Conc
 variable {Tgt : Type} [SpawnTargets Tgt]
 
+omit [SpawnTargets Tgt] in
 theorem allLeaves_forall {ι : Sort _} {H : ι → Prop} {P : ι → α → Prop} {n : Nat} {y : Zig.CoN Tgt α n}
     (h : ∀ i, H i → AllLeaves (P i) y) : AllLeaves (fun a => ∀ i, H i → P i a) y := by
   induction y with
