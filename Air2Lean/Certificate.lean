@@ -5480,7 +5480,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         -- Without memory, the generated side maps the loop's result to one with the memory: never the loop alone.
         let rules := String.join (loops.flatMap fun l =>
           (["loop_bind", "loop_map"] ++ if rm.mem then ["loop_self"] else []).map (rule l))
-        #[s!"    | ((first{rules})\n" ++
+        let alone := if rm.conc.isSome then "loop_alone" else "loop_alone_mem"
+        #[s!"    | ((try with_reducible refine Cert.{alone} ?_); (first{rules})\n" ++
           s!"       focus (first | exact True.intro | ({simpAt (set ++ ["and_self"])}; done))\n" ++
           s!"       rintro {pat} ⟨ha, hk⟩\n" ++
           s!"       cases e <;> {simpAt set " at ha hk ⊢"})"]) ++
@@ -5599,7 +5600,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
           s!"(fun t m => {d}_loop{n}_body {bodyArgs roundAt} m)" "s m").map ("  " ++ ·)).toArray ++ #[""]
     let envTerm := bound.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
-    let byEnv := " ".intercalate (List.replicate bound.length "(by simp [env, Env.set])" ++ List.replicate blocks.length "(by simp)")
+    let byEnv := " ".intercalate (List.replicate bound.length "(by simp [env, Env.set])" ++ List.replicate blocks.length "rfl")
     let slotsTerm := list (fun (e : InstId) => s!"({e}, s.{loopField sh e})") info.locals.blocks
     let commArgs := s!"{stuckArg}{va}[] {slotsTerm} env " ++ "{} " ++ s!"{" ".intercalate ownXs.toList} s {byEnv}"
     let hrTy := if rm.mem then s!"(r : ({E} × {L}) × Zig.Mem)\n    (hr : (((Zig.loop ({app xs}) {again}).run s).run m).run = some (.ok r))"

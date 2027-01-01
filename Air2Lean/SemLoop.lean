@@ -180,6 +180,14 @@ theorem loopTo_then (x : StateT Frame M Exit) (fr : Frame) (k : Exit → Frame �
 theorem map_loopTo (x : StateT Frame M Exit) (fr : Frame) (k : Exit → Frame → M β) (f : β → γ) :
     f <$> loopTo x fr k = loopTo x fr fun e fr => f <$> k e fr := map_bind ..
 
+/-- A loop that nothing follows: the end of a round of an outer loop. -/
+theorem loop_alone {x : StateT Frame M Exit} {fr : Frame} {y : M (Exit × Frame)}
+    (h : loopTo x fr (fun e fr => pure (e, fr)) = y) : x.run fr = y := (bind_pure _).symm.trans h
+
+theorem loop_alone_mem {x : StateT Frame MemM Exit} {fr : Frame} {m : Zig.Mem} {y : Result ((Exit × Frame) × Zig.Mem)}
+    (h : (loopTo x fr (fun e fr => pure (e, fr))).run m = y) : (x.run fr).run m = y :=
+  (congrArg (StateT.run · m) (bind_pure (x.run fr)).symm).trans h
+
 end Step
 
 section Tree
