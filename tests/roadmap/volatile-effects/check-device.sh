@@ -77,7 +77,8 @@ for root, source in (("air", "device_effects.zig"), ("air-asm", "device_asm.zig"
     files = {p.name: h(p) for p in sorted((d / root / "0.16.0").glob("*.json"))}
     assert files == record["air_sha256"], f"committed {root} AIR differs from its provenance.json"
 PY
-if grep -nE '\b(sorry|admit|native_decide|axiom)\b' "$dir/DeviceEffects/Proofs.lean" "$dir/DeviceAsm/Proofs.lean"; then
+if grep -nE '\b(sorry|admit|native_decide|axiom)\b' "$dir/DeviceEffects/Spec.lean" "$dir/DeviceEffects/Proofs.lean" \
+    "$dir/DeviceAsm/Proofs.lean"; then
   echo 'device proofs contain an untrusted declaration' >&2; exit 1
 fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-device.XXXXXX")
@@ -133,6 +134,13 @@ lake build ZigLean ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Cost
 lean_path="$(lake env printenv LEAN_PATH)"
 for module in DeviceEffects DeviceAsm; do
   lake env lean -R "$work/base" -o "$work/base/$module/Gen.olean" "$work/base/$module/Gen.lean"
+  if [ "$module" = DeviceEffects ]; then
+    # The rule of a status read, and the invariant of `putc`'s loop that air2lean-invgen generates from it (P09).
+    AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir/DeviceEffects/Inv.lean"
+    for part in Spec Inv; do
+      LEAN_PATH="$work/base:$lean_path" lake env lean -R "$dir" -o "$work/base/DeviceEffects/$part.olean" "$dir/DeviceEffects/$part.lean"
+    done
+  fi
   LEAN_PATH="$work/base:$lean_path" lake env lean -R "$dir" "$dir/$module/Proofs.lean"
 done
 
@@ -144,6 +152,7 @@ python3 -B "$dir/device-mutants.py" generate "$work/mutants" > "$work/names"
 while IFS=: read -r name module; do
   m="$work/mutants/$name"
   lake env lean -R "$m" -o "$m/$module/Gen.olean" "$m/$module/Gen.lean"
+  if [ "$module" = DeviceEffects ]; then cp "$work"/base/DeviceEffects/{Spec,Inv}.olean "$m/DeviceEffects/"; fi
   status=0
   LEAN_PATH="$m:$lean_path" lake env lean -R "$dir" "$dir/$module/Proofs.lean" > "$m/proofs.log" 2>&1 || status=$?
   python3 -B "$dir/device-mutants.py" classify "$name" "$status" "$m/proofs.log" "$dir/$module/Proofs.lean"

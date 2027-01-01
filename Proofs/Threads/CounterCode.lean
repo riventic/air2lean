@@ -288,12 +288,6 @@ theorem joined_final {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w : Nat} (h
   · obtain ⟨-, -, -, -, hu', hj⟩ := hJ u (hall u (Nat.pos_of_ne_zero h) (by omega))
     exact hj
 
-/-- The invariant of `main`'s first loop: slots `0 … local6 - 1` are filled. -/
-def CounterCode.inv9 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  G = G0 ∧ (K.l6 s).toNat ≤ 4 ∧ K.hOf s = ⟨some 2, 0⟩ ∧ PreA m ∧ PreB m ∧
-  (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0) ∧
-  ∀ blk, m.blocks[1]? = some blk → ∀ k < (K.l6 s).toNat, SlotOk n blk.bytes k
-
 /-- The end of `main`'s first loop: all 4 slots are filled. -/
 def CounterCode.post9 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop9 ∧ G = G0 ∧ K.hOf r.2 = ⟨some 2, 0⟩ ∧ PreA m ∧ PreB m ∧
@@ -301,20 +295,19 @@ def CounterCode.post9 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat
   ∀ blk, m.blocks[1]? = some blk → ∀ k < 4, SlotOk n blk.bytes k
 
 theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.inv9 n s G m d) :
+    (h : CounterCode.l9.inv K n ⟨some 2, 0⟩ s G m d) :
     (K.P n).WP 0 ((K.l9 n counterPtr ⟨some 1, 0⟩).run s) (fun r G' m' d' =>
-      if K.again9 r.1 then K.inv9 n r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun (x : K.σ) => 4 - (K.l6 x).toNat) r.2 <
-          (fun (x : K.σ) => 4 - (K.l6 x).toNat) s)
+      if K.again9 r.1 then CounterCode.l9.inv K n ⟨some 2, 0⟩ r.2 G' m' d' ∧
+        (d' < d ∨ d' = d ∧ CounterCode.l9.meas K r.2 < CounterCode.l9.meas K s)
       else K.post9 n r G' m' d') G m d := by
   rw [K.l9_eq, loop9Of]
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   refine WP.bind (WP.callMC_tick ?_)
   dsimp only
-  replace h : K.inv9 n s G { m with ticks := m.ticks + 1 } d := by
-    obtain ⟨h1, h2, h3, hpa, h5⟩ := h; exact ⟨h1, h2, h3, hpa.ticked, h5⟩
+  replace h : CounterCode.l9.inv K n ⟨some 2, 0⟩ s G { m with ticks := m.ticks + 1 } d := by
+    obtain ⟨h1, h2, hpa, h4⟩ := h; exact ⟨h1, h2, hpa.ticked, h4⟩
   generalize { m with ticks := m.ticks + 1 } = m at h ⊢
-  obtain ⟨rfl, hle, hhd, hpa, hpb, hcnt, hsl⟩ := h
+  obtain ⟨hhd, rfl, hpa, hpb, hcnt, _, rfl, hle, hsl⟩ := h
   split
   · rename_i hlt
     have hlt' : (K.l6 s).toNat < 4 := by simpa [lt, BitVec.ult] using hlt
@@ -394,11 +387,11 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
     simp only [K.again9_rep, ↓reduceIte]
-    refine ⟨⟨rfl, by rw [K.l6_set6]; omega, by rw [K.h_set6]; exact hhd,
+    refine ⟨⟨by rw [K.h_set6]; exact hhd, rfl,
       preA_write (preA_recordAt (preA_write (preA_recordAt hpa))),
       preB_store (o := 16 * (K.l6 s).toNat + 8) (bs := Enc.encode n) hpb1 hblk2
         (by simp only [e4]; rw [writeBytes_size _ _ _ (by rw [e8, hsz64]; omega), hsz64]; omega)
-        (.inl rfl), ?_, ?_⟩,
+        (.inl rfl), ?_, _, rfl, by rw [K.l6_set6]; omega, ?_⟩,
       .inr ⟨trivial, by show 4 - (K.l6 (K.set6 k' s)).toNat < 4 - (K.l6 s).toNat
                         rw [K.l6_set6]; omega⟩⟩
     · rw [curBytes_write (by omega), curBytes_recordAt, curBytes_write (by omega),
@@ -681,9 +674,10 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   refine ⟨by rw [hm₅]; rfl, ?_⟩
   simp only [StateT.run_modify, pure_bind]
   -- The first loop fills the 4 contexts.
-  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _ (K.inv9 n)
-    (fun x => 4 - (K.l6 x).toNat) (K.post9 n) (fun s G m d h => K.loop9_body n s G m d h) _ _ _ _
-    ⟨rfl, by simp [K.l6_set6], by rw [K.h_set6, K.h_init], hpa5, hpb5, hc5,
+  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _
+    (CounterCode.l9.inv K n ⟨some 2, 0⟩) (CounterCode.l9.meas K) (K.post9 n)
+    (fun s G m d h => K.loop9_body n s G m d h) _ _ _ _
+    ⟨by rw [K.h_set6, K.h_init], rfl, hpa5, hpb5, hc5, _, rfl, by simp [K.l6_set6],
       fun blk _ k hk => by simp [K.l6_set6] at hk⟩))
   obtain ⟨hr, rfl, hhd, hpa6, hpb6, hc6, hsl6⟩ := hp
   obtain ⟨e, s₁⟩ := r
@@ -708,15 +702,14 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     have := preB_store (o := 0) (bs := Array.replicate (Enc.size (Vector ThreadId 4)) Byte.undef)
       hpb6 hblk7 (by rw [e32]; simp at hsz7 ⊢; omega) (.inr (.inr rfl))
     simpa using this
-  have hi₇ : Inv n G0 m₇ := by
-    refine inv_start n hpa7 ?_ ?_
+  obtain ⟨hi₇, he₇⟩ : Inv n G0 m₇ ∧ Ex G0 m₇ := by
+    refine start_ok n K.bumpOf hpa7 hpb7 ?_ ?_
     · rw [hm₇, curBytes_write (by omega), curBytes_recordAt]; exact hc6
     · intro blk hb k hk
       rw [hm₇] at hb
       simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds,
         Array.getElem?_setIfInBounds_ne (show (2 : Nat) ≠ 1 by omega)] at hb
       exact hsl6 blk hb k hk
-  have he₇ : Ex G0 m₇ := ex_start hpa7 hpb7
   refine ⟨by rw [hm₇]; rfl, ?_⟩
   simp only [StateT.run_modify, pure_bind]
   -- The spawn loop.
