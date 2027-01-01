@@ -701,6 +701,9 @@ theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true :
 theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
 
+theorem noPtr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
+    (Value.ofExcept g e).noPtr = e.toOption.all fun a => (g a).noPtr := by cases e <;> rfl
+
 /-- `valOk` of an optional's value, for any type, which `simp` may not know yet (`tyOf f t`). -/
 theorem valOk_ofOpt {α : Type} (ty : Ty) (g : α → Value) (o : Option α) :
     valOk ty (Value.ofOpt g o) = ((ty matches .optional _) && o.all fun a => (g a).noCell) := by

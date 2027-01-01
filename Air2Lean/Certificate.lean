@@ -2476,19 +2476,27 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
       some s!"(fun v : {structName n} => {proof.getD "rfl"})"
   | _ => none
 
-/-- What `simp` proves `Value.noPtr` of an encoded value of `f` with, whose structs and tagged unions are among `tys`. -/
-def noPtrSetOf (f : Func) (tys : Array TyId) : String :=
+/-- What `simp` proves `Value.noPtr` of an encoded value of one of the types `vals` of `f` with, whose structs and tagged
+unions are `tys`. -/
+def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
   let encs := tys.toList.filterMap fun (t : TyId) =>
     match f.types[t]? with
     | some (.struct n ..) => some s!"{structName n}.enc"
     | some (.union n ..) => if noPtrTy f t then some s!"{unionName n}.enc_noPtr" else none
     | _ => none
-  ", ".intercalate <| "Value.noPtr" :: (if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs) ++
-    (if tys.any fun t => f.types[t]? matches some (.union ..) then ["noPtr_ofExcept"] else []) ++
+  let has (p : Ty → Bool) := vals.any (hasKind f p)
+  ", ".intercalate <| "Value.noPtr" ::
+    (if encs.isEmpty && !has (· matches .optional _) then [] else ["noPtr_ofOpt"]) ++ encs ++
+    (if has (· matches .union ..) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
     (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
-def noPtrSet (f : Func) : String := noPtrSetOf f (structTys f)
+/-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
+values by `∃`, and would try both values of a `bool`. -/
+def noPtrSet (f : Func) : String :=
+  let items := f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
+  noPtrSetOf f (structTys f) (f.params ++ items) ++
+    if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool" else ""
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
@@ -2547,7 +2555,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
   if noPtrTy f t then
     let inner := structsIn f (fields.map (·.2))
     out := out ++ #[s!"theorem {x}.enc_noPtr (u : {x}) : ({x}.enc u).noPtr = true := by",
-      s!"  cases u <;> simp [{x}.enc, Value.ofList, {noPtrSetOf f inner}]"]
+      s!"  cases u <;> simp [{x}.enc, Value.ofList, {noPtrSetOf f inner (fields.map (·.2))}]"]
   let mut names := []
   for ((m, tv, unit, _, sc), k) in alts.zipIdx do
     names := names ++ [s!"{x}.enc_{k}", s!"{x}.dec_{k}"]
@@ -7794,7 +7802,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees\nimport Air2Lean.CertAnswers" ++
       (if frag.any (fun f => !(startCells f).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
-      (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
+      (if frag.any fun f => callsIndirect f || castsFnPtr f then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.CertOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
       (if frag.any AsmCert.hasBlocks then "\nimport Air2Lean.CertAsm" else "") ++

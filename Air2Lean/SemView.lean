@@ -4186,8 +4186,9 @@ theorem raceCheck_sub {m₀ m : Mem} (hm : UpToReads m₀ m) (hwf : m₀.ClockWf
 /-- The items that `Zig.readSlice` reads from `m₀` (a call's materialization of a `[]const T`
 argument) are a view of the slice: every later item read of a memory up to reads of `m₀` gives
 the same item (`Holds`). The read's memory is up to reads of `m₀` too. `hload` and `hlay`
-connect the AIR item type with the `Enc` instance; a certificate proves them by evaluation. -/
-theorem holds_of_readSlice {α : Type} [Enc α] {m₀ m₁ : Mem} {f : Func} {t : TyId} {s : Zig.Slice}
+connect the AIR item type with the dictionary of the read (`hread`: not always the registered one); a certificate
+proves them by evaluation. -/
+theorem holds_of_readSlice {α : Type} {_ : Enc α} {m₀ m₁ : Mem} {f : Func} {t : TyId} {s : Zig.Slice}
     {a A : Nat} {arr : Array α} (enc : α → Value)
     (hread : ((Zig.readSlice α A s).run m₀).run = some (.ok (arr, m₁)))
     (hwf : m₀.ClockWf)
