@@ -28,7 +28,7 @@ def fill : List Inst := [⟨2, 8, .store (.inst 1) (.inst 0)⟩, ⟨3, 3, .bitca
 /-- The reason for `f(%0: []u8)` with the body `body`. `escaping`: the locals that the generated code has as stack blocks. -/
 def reasonOf (body : List Inst) (escaping : Array InstId := #[]) : Option String :=
   let f : Func := { dialect := .ofVersion .v0_17_1, name := "f", params := #[1], ret := 1, types, layouts, globals := #[],
-                    body := #[⟨0, 1, .arg 0⟩] ++ body.toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
+                    body := (⟨0, 1, .arg 0⟩ :: body).toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping, byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], dispatches := #[],
                              loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, #[]) else none }

@@ -3799,6 +3799,16 @@
    "deletion_plan": "None: nothing works around it. The refusal is removed when the row closes."
   },
   {
+   "id": "cert-loop-open-register",
+   "title": "No certificate for a loop that is left before a register local of its body is set",
+   "status": "open",
+   "requester": "V02, claude/v02-loop-registers (2027-01-01)",
+   "progress": "Not started. `CertLocals.openReason` (Air2Lean/CertLocals.lean) refuses these functions.",
+   "request": "Reproducer: `sort.siftDown__func_785` (tests/roadmap/extern-abi/air-order/0.17.1), whose loop is left by one exit before `child` is set and by the same exit after it. The cell of the register then has no value on one path and a value on the other, and the field of the generated state has a value on both. The lemma of a loop (`loop_comm`, and `<fn>_loop<id>`) says that the frame after the loop is a function of the generated state, which is false here. Needed: the lemma up to the cells that nothing reads after the loop (an `alloc` clears them at the next round), and the congruence of `execBody` for frames that differ only there.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
    "id": "cert-vector-operands",
    "title": "No certificate rule for vector constants as operands and for overflow pairs on vectors",
    "status": "open",
