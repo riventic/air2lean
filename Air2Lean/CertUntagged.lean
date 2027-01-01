@@ -26,7 +26,7 @@ variable {n : Nat}
 
 theorem ofArray_toArray (b : Vector Zig.Byte n) : Zig.Raw.ofArray n b.toArray = b := by
   ext i hi
-  simp [Zig.Raw.ofArray, Array.getD, hi]
+  simp [Zig.Raw.ofArray, Array.getD]
 
 theorem toArray_ofArray {bs : Array Zig.Byte} (h : bs.size = n) : (Zig.Raw.ofArray n bs).toArray = bs := by
   subst h
@@ -41,7 +41,7 @@ theorem ofArray_padTo (k : Nat) (bs : Array Zig.Byte) :
   · rfl
   · next h =>
     rw [Array.getElem?_eq_none (Nat.le_of_not_lt h)]
-    by_cases hk : i - bs.size < k - bs.size <;> simp [Array.getElem?_replicate, hk]
+    by_cases hk : i - bs.size < k - bs.size <;> simp [hk]
 
 /-- The bytes of the backing integer, in the order of the target. -/
 theorem ofArray_intBytesOf {w : Nat} (k : Nat) (b : BitVec w) :
@@ -51,7 +51,7 @@ theorem ofArray_intBytesOf {w : Nat} (k : Nat) (b : BitVec w) :
     have hs := Zig.intBytes_size b
     have hr : (Zig.intBytesOf .big b).size = (w + 7) / 8 := by
       simp [Zig.intBytesOf, Zig.ByteOrder.arrange, hs]
-    simp only [Zig.PackedU.leBytes, Zig.padTo, hr, hs, Zig.intBytesOf, Zig.ByteOrder.arrange]
+    simp only [Zig.PackedU.leBytes, Zig.padTo, hs, Zig.intBytesOf, Zig.ByteOrder.arrange]
     congr 1
     · rw [← hs]; simp
     · rw [← hs]; simp
