@@ -6076,24 +6076,27 @@ private structure CompleteEnv where
 
 /-- The arguments of the calls of `callee` in `f` that pass a constant aggregate or enum, itself or as the value of a
 block, `_` for every other argument: unification finds a parameter from its encoding (`p.1` in `.int s w p.1`) if the
-argument is a variable. -/
+argument is a variable. Of a call with more than 64 combinations, those of its own constants only. -/
 private def CompleteEnv.constArgs (e : CompleteEnv) (f : Func) (callee : CompleteDecl) : List String :=
-  let insts := allInsts f.body
-  let terms (v : Val) : List String := match v with
-    | .agg .. | .enumTag .. => (e.constant f v).toList
-    | _ => []
+  let insts := (allInsts f.body).toList
+  let term (v : Val) : Option String := match v with
+    | .agg .. | .enumTag .. => e.constant f v
+    | _ => none
+  let own (v : Val) : List String := [(term v).getD "_"]
   let choices (v : Val) : List String := match v with
-    | .inst a => ((insts.toList.flatMap fun i => match i.op with
-        | .br b w => if b == a then terms w else []
-        | _ => []) ++ ["_"]).eraseDups
-    | v => if (terms v).isEmpty then ["_"] else terms v
-  (insts.toList.flatMap fun i => match i.op with
+    | .inst a => (insts.filterMap fun i => match i.op with
+        | .br b w => if b == a then term w else none
+        | _ => none).eraseDups ++ ["_"]
+    | v => own v
+  (insts.flatMap fun i => match i.op with
     | .call (.func n ..) args =>
       if n != callee.source.name then [] else
-        (callee.emitted.params.toList.map fun (name, _) =>
-          ((name.drop 1).toNat?.bind (args[·]?)).elim ["_"] choices).foldr (init := [""]) fun cs rest =>
-            cs.flatMap fun c => rest.map fun r => if r.isEmpty then c else s!"{c} {r}"
-    | _ => []).eraseDups.filter (·.any fun ch => ch != '_' && ch != ' ')
+        let passed := callee.emitted.params.toList.map fun (name, _) => (name.drop 1).toNat?.bind (args[·]?)
+        let of (g : Val → List String) := passed.map (·.elim ["_"] g)
+        let all := of choices
+        let combinations := all.foldl (fun n cs => n * cs.length) 1
+        (if combinations ≤ 64 then all else of own).foldr (init := [[]]) fun cs rest => cs.flatMap fun c => rest.map (c :: ·)
+    | _ => []).eraseDups.filter (·.any (· != "_")) |>.map (" ".intercalate ·)
 
 /-- A declaration without a clique. -/
 private def ordinaryMember (ns : String) (emitted : EmittedDecl) : CompiledMember :=
