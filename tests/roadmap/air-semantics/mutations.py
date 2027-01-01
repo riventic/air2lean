@@ -676,7 +676,9 @@ SEM = {
                             '.slice x y | .memcpy _ x y | .fastBin _ x y =>\n    clearOf a x && clearOf a y\n  | .memset .. => true\n',
                             'reg.class.use.memset'),
     # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
-    'copy-len-block': one('(copyStep f a t i || sliceStep f a t i)', '(copyStep f a t i)', 'copy.len copy.len.32 copy.items'),
+    'copy-len-block': one('(copyStep f a t i || sliceStep f a t i)', '(copyStep f a t i)',
+                          # Read whole or by its length, the local is then a register with the same value.
+                          'copy.class.len.value copy.class.len.value.32 copy.items'),
     'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false, false⟩', 'def regUses : Uses := ⟨regUse, true, false⟩', 'reg.class.items'),
     # A register local read through a const pointer or the pointer to its length (`readStep`), and a `packed` one.
     'reg-const-block': one('    (!copyAlloc f a t && onlyUses valueUses f (f.types.size + 1) a t)\n', '    false\n',
@@ -724,8 +726,8 @@ SEM = {
     'copy-items-null': one('    | .slice s => pure (.ptr s.ptr)\n', '    | .slice _ => pure (.ptr ⟨none, 0⟩)\n', 'copy.items copy.items.32'),
     # The pointer to a field of a copied union or `packed` struct (`copyField?`): which ones, then the value.
     'copy-field-block': one('(copyStep f a t i || sliceStep f a t i)', '(sliceStep f a t i)',
-                            'copy.field.union copy.field.extern copy.field.packed.byte copy.field.packed.bits'),
-    'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
+                            'copy.field.union copy.field.extern copy.field.packed.union'),
+    'reg-field-in-class': one('!toPacked f t)) || (u.copy &&', '!toPacked f t)) || copyStep f a t i || (u.copy &&',
                               'reg.class.field.union'),
     'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
     'copy-field-offset-unchecked': one('(fieldPtrOffset? f t idx rt).any (alignedAt f t rt)', '(fieldPtrOffset? f t idx rt).isSome',
