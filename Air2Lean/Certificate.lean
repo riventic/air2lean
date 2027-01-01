@@ -4173,9 +4173,10 @@ def DefinedStep.alts (s : DefinedStep) (set opt : String) (conc same : Bool) : A
   let alt (start : String) := s!"    | ({start}; {intro}; {s.known}; {s.finish simp})"
   let bind := #[alt s!"refine bind_congr_{kind} ?_"]
   -- `flatStep` swaps the sides of an `enumSwitch`.
-  let last := if same then #[alt s!"(first | refine map_self_{kind} ?_ | refine Eq.symm (map_self_{kind} ?_) | refine map_congr_{kind} ?_)"] else #[]
-  -- In `Zig.ConcM` the first rule also applies to `f <$> x = g <$> x`, a map unfolded to a bind, which `simp` does not close.
-  if conc then last.map (·.replace "(first" "(with_reducible_and_instances first") ++ bind ++ last else bind ++ last
+  let last (by_ : String) := if same then
+    #[alt s!"({by_}first | refine map_self_{kind} ?_ | refine Eq.symm (map_self_{kind} ?_) | refine map_congr_{kind} ?_)"] else #[]
+  -- In `Zig.ConcM` the rule of a bind also applies to `f <$> x = g <$> x`, a map unfolded to a bind, which `simp` does not close.
+  (if conc then last "with_reducible_and_instances " else #[]) ++ bind ++ last ""
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
