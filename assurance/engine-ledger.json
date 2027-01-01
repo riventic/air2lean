@@ -3240,28 +3240,22 @@
   {
    "id": "invgen-protocol-loop",
    "title": "No generator family covers a loop over the shared state of a protocol",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "claude/p09-protocol-loop: generated for the loops of code structures whose iterations end at the place where they started (`Air2Lean/InvGenProtocol.lean`): the invariant is the post of the protocol's last step on the paths that repeat the loop, and `WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) needs no exit post and no step theorem. The waits of the hand-off (2), of `late` and of the gate use it. A place that a local counts (claude/p09-counted-protocol, 2026-12-30): generated from the steps' posts and premises and the locals of the iteration, with `WP.loop_count` for the walk; fixture tests/roadmap/loop-tactics/places. `Shared/MutexCounter`, `Iogroup/Counter` and 3 loops of `Threads/CounterCode` use it (claude/p09-counted-protocol-clients). An operation that is a parameter of the code (claude/p09-protocol-loops, 2026-12-31): its step is a theorem for every operation that meets an obligation (`Zig.Handoff.wp_wait`); the receivers of `Shared/Handoff/CancelCode` use it, and `cond-timed` (2 loops) is an instance of that code. A place that the value last read gives (claude/p09-protocol-rest, 2026-12-31): the outcomes of a step in continuation form are ways of their own, and the generator follows the place through them (`Air2Lean/InvGenFollow.lean`, fixture tests/roadmap/loop-tactics/outcomes); `WP.loop_within` bounds the stops left. `Threadsync/EventCode`, `Threadsync/CondCode` and `Atomics/StackCode` use it. Open, 3 hand-written loops: a client's fact that is a theorem's parameter (`Shared/Counted`), an array that `main` fills before the protocol starts (`Threads/CounterCode`), and rounds of the function's own specification (event-reuse). docs/invariant-synthesis.md has the table.",
+   "progress": "claude/p09-protocol-loop: generated for the loops of code structures whose iterations end at the place where they started (`Air2Lean/InvGenProtocol.lean`): the invariant is the post of the protocol's last step on the paths that repeat the loop, and `WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) needs no exit post and no step theorem. The waits of the hand-off (2), of `late` and of the gate use it. A place that a local counts (claude/p09-counted-protocol, 2026-12-30): generated from the steps' posts and premises and the locals of the iteration, with `WP.loop_count` for the walk; fixture tests/roadmap/loop-tactics/places. `Shared/MutexCounter`, `Iogroup/Counter` and 3 loops of `Threads/CounterCode` use it (claude/p09-counted-protocol-clients). An operation that is a parameter of the code (claude/p09-protocol-loops, 2026-12-31): its step is a theorem for every operation that meets an obligation (`Zig.Handoff.wp_wait`); the receivers of `Shared/Handoff/CancelCode` use it, and `cond-timed` (2 loops) is an instance of that code. A place that the value last read gives (claude/p09-protocol-rest, 2026-12-31): the outcomes of a step in continuation form are ways of their own, and the generator follows the place through them (`Air2Lean/InvGenFollow.lean`, fixture tests/roadmap/loop-tactics/outcomes); `WP.loop_within` bounds the stops left. `Threadsync/EventCode`, `Threadsync/CondCode` and `Atomics/StackCode` use it. The last 3 loops (#1721, 2027-01-01): the specification at the count, from a statement of the function that runs the loop (`Shared/Counted`, event-reuse) or from a theorem that starts the protocol (`Threads/CounterCode`); fixture tests/roadmap/loop-tactics/promises.",
    "request": "18 loops speak of a lock, a futex word or ghost tokens (`WP.loop`). The source of the invariant may have to be the statement of the protocol.",
-   "workaround_sites": [
-    "Proofs/Shared/Counted/Loop.lean",
-    "Proofs/Threads/CounterCode.lean",
-    "tests/roadmap/event-reuse/EventReuse/Paused.lean"
-   ],
-   "deletion_plan": "Delete the hand-written invariants once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: all 18 are generated."
   },
   {
    "id": "invgen-credit-call-loop",
    "title": "No generator family covers a loop that calls through an abstract interface with credits and room",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started; the generator refuses the loop (\"a call\").",
+   "progress": "Closed (#1719): the counted statement family writes the credit mode (`Air2Lean/InvGenCount.lean`): the exact count, the credits left and the receipts; `pushAll` is generated.",
    "request": "`pushAll` calls any queue. Its invariant pays the steps left (`credits`, `spent`) and splits on the room.",
-   "workaround_sites": [
-    "tests/roadmap/queue-adt/QueueAdt/Bounds.lean"
-   ],
-   "deletion_plan": "Delete `allInv` once the family generates it."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `allInv` is deleted."
   },
   {
    "id": "invgen-device-trace",
@@ -3631,26 +3625,22 @@
   {
    "id": "p09-budget-loops",
    "title": "No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap",
-   "status": "open",
+   "status": "closed",
    "requester": "STD-10 lane (branch claude/std10-paused, 2026-12-26)",
-   "progress": "Open for one loop. `solveUntil.loop7` (tests/roadmap/deadline-budget) is generated since the family of the counted statement (`Air2Lean/InvGenCount.lean`): the invariant is the statement of the function (`SolveStmt`) at the number of rounds done. `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event) keeps `LoopInv`/`LoopPost`. They say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.",
+   "progress": "Closed (#1721): `solvePaused.loop8` is generated from the function's statement (`SolvePausedStmt`) by the counted statement in a protocol (`Air2Lean/InvGenCountProtocol.lean`); `LoopInv`/`LoopPost` are deleted. Before: Open for one loop. `solveUntil.loop7` (tests/roadmap/deadline-budget) is generated since the family of the counted statement (`Air2Lean/InvGenCount.lean`): the invariant is the statement of the function (`SolveStmt`) at the number of rounds done. `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event) keeps `LoopInv`/`LoopPost`. They say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.",
    "request": "A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.",
-   "workaround_sites": [
-    "tests/roadmap/event-reuse/EventReuse/Paused.lean"
-   ],
-   "deletion_plan": "Delete `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. (Done: `solveUntil.loop7.inv/.meas/.post` in Client.lean.)"
+   "workaround_sites": [],
+   "deletion_plan": "Done."
   },
   {
    "id": "p09-logic-variable-loop",
    "title": "No loop rule for a variable logic, and no counted loop rule for a partial triple",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 lane p09-contract-loops (PR #1712, 2026-12-31)",
-   "progress": "Open. `pushAll` (tests/roadmap/queue-adt) is proved for every queue and every logic `L` with `L.Pushes`, and pays for each step. The generator can write its invariant, but the walk that checks it stops at the loop: \"this logic has no counted loop rule (`loop_exact`: `FTotalTriple`, `CTriple`)\". With `FTotalTriple` in the place of `L` the same walk passes. Observed for a partial triple with credits and for a variable `FLogic`.",
+   "progress": "Closed (#1719): `FLogic.loop_ghost`, `loop_measure`, `loop_exact` (ZigLean/Sep/Core/Loop.lean, Cost.lean) hold for every `FLogic`: a measure or an exact count makes the runs finite, so no recursion rule of the logic is needed. `fsym` takes them at a variable `L`; `FTotalTriple` and `FTriple` are instances. `allInv` and `allPost` are deleted; QueueAdt/PushInv.lean is generated. Before: Open. `pushAll` (tests/roadmap/queue-adt) is proved for every queue and every logic `L` with `L.Pushes`, and pays for each step. The generator can write its invariant, but the walk that checks it stops at the loop: \"this logic has no counted loop rule (`loop_exact`: `FTotalTriple`, `CTriple`)\". With `FTotalTriple` in the place of `L` the same walk passes. Observed for a partial triple with credits and for a variable `FLogic`.",
    "request": "(1) A counted loop rule for `FTriple`. (2) A loop rule that `fsym` takes at a variable `FLogic`: stated once over what the logic must provide (as `L.Pushes` does for the call), with `FTriple`, `FTotalTriple` and `CTriple` as instances. Test: the generated invariant of `pushAll.loop5` in the statement for every `L`.",
-   "workaround_sites": [
-    "tests/roadmap/queue-adt/QueueAdt/Bounds.lean"
-   ],
-   "deletion_plan": "Delete `allInv` and `allPost` in Bounds.lean; `scripts/invgen.py` writes it into QueueAdt/Inv.lean."
+   "workaround_sites": [],
+   "deletion_plan": "Done."
   },
   {
    "id": "p09-aux-decl-bound",

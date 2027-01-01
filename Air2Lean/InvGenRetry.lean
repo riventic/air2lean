@@ -170,11 +170,13 @@ def stmtBinders (text : Expr → MetaM String) (vs props : Array Expr) : MetaM S
     else out := out ++ (if d.binderInfo.isInstImplicit then s!"[{d.userName} : {ty}] " else s!"({d.userName} : {ty}) ")
   return out
 
-/-- The given statement of the function that runs the loop `body`, with the function. -/
-def statementOf? (body : Name) (contracts : Array (Name × Name)) : MetaM (Option (Name × Name)) := do
+/-- The given statement of the function that runs the loop `body`, with the function. `command?`: the command that a
+statement is about. -/
+def statementOf? (body : Name) (contracts : Array (Name × Name))
+    (command? : Expr → Option Expr := fun e => (tripleParts? e).map (·.2.1)) : MetaM (Option (Name × Name)) := do
   let statements ← contracts.filterMapM fun (_, rule) => do
-    Option.join <$> withStatement rule fun _ _ concl => do
-      let some (_, cmd, _) := tripleParts? concl | return none
+    Option.join <$> withStatement (says := (command? · |>.isSome)) rule fun _ _ concl => do
+      let some cmd := command? concl | return none
       let some F := cmd.headBeta.getAppFn.constName? | return none
       let some code ← codeOf? F | return none
       return if (← loopApps code).any (·.1 == body) then some (rule, F) else none

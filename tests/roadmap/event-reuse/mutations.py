@@ -70,11 +70,11 @@ TIMED = {
         ("TimedRuns", "twice_expired")),
     # The solver takes one step more than its cap.
     "event-paused-cap-off-by-one": (
-        ROUND, ("Zig.lt false i10 p4", "Zig.le false i10 p4"), ("Paused", "round_wp"),
+        ROUND, ("Zig.lt false i10 p4", "Zig.le false i10 p4"), ("Paused", "solvePaused_wp"),
         ("PausedRuns", "capped_run")),
     # A budget that is over is reported as an answer.
     "event-paused-expired-is-solved": (
-        ROUND, (".ok Verdict.expired", ".ok Verdict.solved"), ("Paused", "round_wp"),
+        ROUND, (".ok Verdict.expired", ".ok Verdict.solved"), ("Paused", "solvePaused_wp"),
         ("PausedRuns", "expired_run")),
     # The client takes the solver's return for the event, and does not wait for it.
     "event-paused-client-goes-on": (

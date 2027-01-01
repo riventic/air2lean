@@ -6601,11 +6601,14 @@ def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option S
     if r.nat? == some 0 then return ← equal true
     let some e ← proveArith (← mkEq c (mkNatAdd n r)) (quick := true) | return none
     return ← split r e
-  for quick in [true, false] do
-    if let some st ← equal quick then return some st
-    if let some le ← proveArith (mkNatLE n c) (quick := quick) then
-      return ← split (mkNatSub c n) (← mkEqSymm (← mkAppM ``Nat.add_sub_of_le #[le]))
-  return none
+  let least (le : Expr) : TacticM (Option St) := do
+    split (mkNatSub c n) (← mkEqSymm (← mkAppM ``Nat.add_sub_of_le #[le]))
+  if let some st ← equal true then return some st
+  if let some le ← proveArith (mkNatLE n c) (quick := true) then return ← least le
+  -- `n ≤ c` first: a count that is too small costs one search
+  let some le ← proveArith (mkNatLE n c) (quick := false) | return none
+  if let some st ← equal false then return some st
+  least le
 
 /-- The state with the atom `a`, `X n`, where the head has a zero and the solver proves `n = 0`. -/
 def zeroCount (law : SumLaw) (st : St) (a n : Expr) : TacticM St := do

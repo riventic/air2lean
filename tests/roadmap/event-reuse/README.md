@@ -62,6 +62,8 @@ follows a read of the clock below the deadline, and after a step without an answ
 the round's event until the deadline. The clock and the solver are contracts over abstract states
 (`Budget.Model`, `Proofs/Shared/Budget.lean`).
 
+- `PausedSpec.lean`: what `solvePaused` promises (`SolvePausedStmt`), from which `air2lean-invgen` writes the invariant of
+  its loop (`PausedInv.lean`).
 - `Paused.lean`: `solvePaused_wp` holds in every client's protocol, for every `Io` whose futex slots meet
   `IoFutexImpl` with `TimedWord`, every clock and every solver. `solved`, `expired` and `capped` have the
   meaning of `Budget.Post`, and `error.Canceled` comes from the wait after a step. Whether the event or

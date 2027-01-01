@@ -471,7 +471,8 @@ def contractOf (rule : Name) : MetaM Name := do
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && (concl.isAppOf ``Eq || concl.isAppOf `Zig.EUpd) then return rule
     -- (a step of a protocol: `Air2Lean/InvGenProtocol.lean` finds the calls that make it)
-    if info.isTheorem && concl.isAppOf `Zig.Conc.Proto.WP then return rule
+    -- (and the start of one: `Air2Lean/InvGenCountProtocol.lean`)
+    if info.isTheorem && [`Zig.Conc.Proto.WP, `Zig.Conc.Proto.inv].any concl.isAppOf then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     -- (a pure function's call is lifted into the triple's monad)
     let cmd := unlift cmd
@@ -482,16 +483,17 @@ def contractOf (rule : Name) : MetaM Name := do
     -- (a rule of a load is no call's contract: it says how the arrays that a loop reads are owned)
     return if f == `Zig.load then rule else f
 
-/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple: `k params vars triple`, or
-`none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
-(`Air2Lean/InvGenRetry.lean` does). -/
-def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM (Option α) := do
+/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple (or what else `says` holds of):
+`k params vars triple`, or `none` if it is none. It is no proof of the triple, so the families that call by a contract do
+not use it (`Air2Lean/InvGenRetry.lean` does). -/
+def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α)
+    (says : Expr → Bool := fun e => (tripleParts? e).isSome) : MetaM (Option α) := do
   let some (.defnInfo d) := (← getEnv).find? rule | return none
   lambdaTelescope d.value fun ps v => do
     unless (← inferType v).isProp do return none
     let mode ← getTransparency
     withReducible <| forallTelescopeReducing v fun qs concl => withTransparency mode do
-      if (tripleParts? concl).isSome then some <$> k ps qs concl else return none
+      if says concl then some <$> k ps qs concl else return none
 
 /-- `rule` is a statement (`withStatement`). -/
 def isStatement (rule : Name) : MetaM Bool := return (← withStatement rule fun _ _ _ => pure ()).isSome
@@ -2970,6 +2972,7 @@ structure LoopOut where
   imports : Array Name
   /-- Why the walk of the loop's step is left to the module's proofs (`none`: the generator walked it). -/
   unwalked? : Option String := none
+  deriving Inhabited
 
 /-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
 credit-mode definitions. -/

@@ -678,6 +678,13 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
   return if d.binderInfo.isInstImplicit then s!"[{ty}] "
     else if ty == "Type" then s!"\{{d.userName} : {ty}} " else s!"({d.userName} : {ty}) "
 
+/-- The fact `e` as an operand of a conjunction, by `text`. (A quantifier, a function or a weaker connective would take what
+follows it.) -/
+def conjunct (text : Expr → MetaM String) (e : Expr) : MetaM String := do
+  let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf && !e.appArg!.isLambda
+  let e ← text e
+  return if bare then e else s!"({e})"
+
 /-- `k` where the variables `xs` have no names, so that they do not shadow the ones that a text has. -/
 def nameless {α : Type} (xs : Array Expr) (k : MetaM α) : MetaM α := do
   withLCtx (xs.foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)) (← getLocalInstances) k
@@ -707,12 +714,7 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
   let cur ← text after.thread
   let vars ← after.vars.mapM fun v => do
     return s!"∃ {(← v.fvarId!.getDecl).userName} : {← text (← inferType v)},"
-  -- (a quantifier or a weaker connective would take what follows it)
-  let conj (e : Expr) : MetaM String := do
-    let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
-    let e ← text e
-    return if bare then s!"{e} ∧" else s!"({e}) ∧"
-  let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
+  let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM fun e => return (← conjunct text e) ++ " ∧")
   let locals ← match locals? with
     | some s => do
       let mut bs := ""
