@@ -256,6 +256,89 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · exact Silent.lift (.inl rfl)
   all_goals simp [formation] at h
 
+theorem volatileOperand_run (f : Func) (env : Env) (t : TyId) (v : Val) :
+    (volatileOperand f env t v).run = none ∨ ∃ a, (volatileOperand f env t v).run = some (.ok a) := by
+  unfold volatileOperand
+  rcases operand_run f env v with h | ⟨a, h⟩
+  · left; rw [ExceptT.run_bind, h]; rfl
+  · rw [ExceptT.run_bind, h]
+    show (match ptrAlignOf f t, a with | some a, .ptr q => pure (q, a) | _, _ => stuck : Result _).run = none ∨
+      ∃ b, (match ptrAlignOf f t, a with | some a, .ptr q => pure (q, a) | _, _ => stuck : Result _).run = some (.ok b)
+    split
+    · exact .inr ⟨_, rfl⟩
+    · exact .inl rfl
+
+theorem deviceProject_silent (d : Zig.Device) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) : Silent (deviceProject d q g) := by
+  have h : Silent (Zig.ptrProjectDevice d q g) := by
+    have hp : Silent (Zig.ptrProject q g) := fun m => by
+      rcases Zig.ptrProject_cases q g m with ⟨r, _, hrun⟩ | hrun
+      · exact .inr (.inr ⟨r, by rw [hrun]; rfl⟩)
+      · exact .inr (.inl (by rw [hrun]; rfl))
+    intro m
+    show (Zig.ptrProjectDevice d q g m).run = none ∨ (Zig.ptrProjectDevice d q g m).run = some (.error .illegal) ∨
+      ∃ a, (Zig.ptrProjectDevice d q g m).run = some (.ok (a, m))
+    unfold Zig.ptrProjectDevice
+    dsimp only
+    split
+    · split
+      · exact .inr (.inr ⟨_, rfl⟩)
+      · exact hp m
+    · exact hp m
+  unfold deviceProject
+  rw [map_eq_pure_bind]
+  exact Silent.bind h fun _ => Silent.pure _
+
+/-- A pointer formed on the program's device is no event, and is silent too. -/
+theorem envStep?_silent {w : ProgramEnv} {f : Func} {env : Env} {id : InstId} {ty : TyId} {op : Op} {s : EnvStep}
+    (h : formation op = true) (hs : envStep? w f env ⟨id, ty, op⟩ = some s) :
+    s = .address s.mem ∧ Silent s.mem := by
+  have hstep : ∀ {p : Val} {step}, deviceStep? w f env p .address step = some s →
+      (∀ d g t q a, Silent (step d g t q a)) → s = .address s.mem ∧ Silent s.mem := by
+    intro p step h hk
+    obtain ⟨_, _, _, _, rfl⟩ := deviceStep?_some h
+    exact ⟨rfl, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ => hk _ _ _ _ _⟩
+  cases op <;> first
+    | (simp [formation] at h; done)
+    | simp only [envStep?] at hs
+  case fieldPtr =>
+    refine hstep hs fun _ _ _ _ _ => ?_
+    split
+    · exact deviceProject_silent _ _ _
+    · exact Silent.lift (.inl rfl)
+  case ptrAdd =>
+    refine hstep hs fun _ _ _ _ _ => Silent.bind (Silent.lift (indexOperand_run _ _ _)) fun _ => ?_
+    split
+    · exact deviceProject_silent _ _ _
+    · exact Silent.lift (.inl rfl)
+  case elemPtr =>
+    split at hs
+    · cases hs
+    refine hstep hs fun _ _ _ _ _ => Silent.bind (Silent.lift (indexOperand_run _ _ _)) fun _ =>
+      Silent.bind (checkCount_silent _ _ _) fun _ => ?_
+    split
+    · exact deviceProject_silent _ _ _
+    · exact Silent.lift (.inl rfl)
+
+theorem evalOn_silent (w : ProgramEnv) (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : formation op = true) : Silent (evalOn w f env ⟨id, ty, op⟩) := by
+  unfold evalOn
+  split
+  · exact (envStep?_silent h ‹_›).2
+  · exact evalMem_silent f env id ty h
+
+/-- An operation that is no access and no assembly block runs on the memory (`evalOn`). -/
+theorem onEnv_evalOn {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env)
+    (id : InstId) (ty : TyId) {op : Op} (h : formation op = true ∨ deviceOp op = false) :
+    (onEnv w f env ⟨id, ty, op⟩ (liftMem (evalMem f env ⟨id, ty, op⟩)) : StateT Frame M Value) =
+      liftMem (evalOn w f env ⟨id, ty, op⟩) := by
+  unfold onEnv evalOn
+  split
+  · rename_i s hs
+    rcases h with h | h
+    · rw [(envStep?_silent h hs).1]; rfl
+    · rw [envStep?_none h] at hs; cases hs
+  · rfl
+
 /-- Forming a pointer and continuing is below continuing with the projected pointer, if a
 continuation with an `undefined` base is stuck or illegal (`hK`: the base is carried): the
 formation only adds illegal behaviour. -/
@@ -621,10 +704,11 @@ nothing reads it: a pointer formation or a pointer cast. -/
 def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
 
 /-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/
-theorem evalMem_makesPtr (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
-    (h : makesPtr f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+theorem evalOn_makesPtr (w : ProgramEnv) (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : makesPtr f ty op = true) : Silent (evalOn w f env ⟨id, ty, op⟩) := by
   rcases Bool.or_eq_true _ _ ▸ h with h | h
-  · exact evalMem_silent f env id ty h
-  · exact evalMem_ptrCast_silent f env id ty h
+  · exact evalOn_silent w f env id ty h
+  · rw [evalOn_plain (by cases op <;> first | rfl | simp [ptrCast] at h)]
+    exact evalMem_ptrCast_silent f env id ty h
 
 end Air2Lean.Sem

@@ -78,6 +78,14 @@ theorem blind_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Bl
   intro s s' hs
   simp only [h, Functor.map_map, mapRes, hs]
 
+theorem blind_onEnv {w : ProgramEnv} {f : Func} {env : Env} {i : Inst} {x : StateT Frame M Value} (h : Blind D x) :
+    Blind D (onEnv w f env i x) := by
+  unfold onEnv
+  split
+  · rename_i s _
+    cases s <;> exact blind_offFrame (offFrame_lift _)
+  · exact h
+
 theorem blind_liftR {α : Type} (x : Result α) : Blind D (liftR x : StateT Frame M α) := blind_offFrame (offFrame_lift _)
 
 theorem blind_liftMem {α : Type} (x : MemM α) : Blind D (liftMem x : StateT Frame M α) := blind_offFrame (offFrame_lift _)
@@ -339,12 +347,12 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       split
       · exact absurd rfl (hw _ _ _)
       · exact blind_liftR _
-      · exact blind_liftMem _
+      · exact blind_onEnv (blind_liftMem _)
     · refine ok_bind' (ok_lift fun w hw => operand_inv hinv p hw) fun w hw => ?_
       split
       · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _ _)
       · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, _, h⟩; cases h))
-      · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
+      · exact ok_onEnv (fun _ hv => hv) (ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun))
   case case18 =>
     intro i rest env p v hop ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -358,7 +366,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     split
     · exact absurd rfl (hw _ _ _)
     · rw [← bind_pure_comp]; exact blind_bind (blind_liftR _) fun _ => blind_pure _
-    · exact blind_bind (blind_liftMem _) fun _ => blind_pure _
+    · exact blind_bind (blind_onEnv (blind_liftMem _)) fun _ => blind_pure _
   case case19 =>
     intro i rest env name nr sp args hop e he _ _ D _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -450,10 +458,10 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
       (fun k idx e => h18 k idx e) (fun p e => h19 p e) (fun p b e => h20 p b e)
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
-    have hstep : Blind D (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) := by
+    have hstep : Blind D (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) := by
       cases hm : asmOp op with
-      | true => cases op <;> first | (cases hm; done) | exact blind_asmStep hinv hD _ _
-      | false => exact blind_offFrame (offFrame_evalStep c.prog.asm c.func env _ hm)
+      | true => cases op <;> first | (cases hm; done) | exact blind_onEnv (blind_asmStep hinv hD _ _)
+      | false => exact blind_offFrame (offFrame_evalStep c.prog.toProgramEnv c.func env _ hm)
     exact blind_bind' hstep
       (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
       ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2 D hD
@@ -619,8 +627,7 @@ theorem returns_lift_bind {β : Type} {P : β → Prop} {x : Result α} {f : α 
 
 theorem returns_shared {P : α → Prop} [SpawnTargets Tgt] {x : MemM α} (h : Returns P x) :
     Returns P (Zig.ConcM.shared x : Zig.ConcM Tgt α) :=
-  LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _) fun _ _ =>
-    LoopMonad.returns_mem (M := Zig.ConcM Tgt) h
+  LoopMonad.returns_shared (M := Zig.ConcM Tgt) h
 
 /-- The oracle of a certificate (`answer`), a proof for each of its names. -/
 theorem cellFree_of_answers {other : Oracle M} {arms : List (String × (List Value → M Value))}

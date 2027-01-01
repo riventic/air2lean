@@ -20,6 +20,44 @@ are closed under those calls too (`Sem.callsIn`).
 
 namespace Air2Lean
 
+/-! ### The alignment of a pointer to a function
+
+`fnPtrAlign?` tells a pointer to a function by the name of its type (`isFnTy`), a test on a string that `simp` does not
+evaluate. A certificate gives the function pointers of a type table as numbers, which the kernel checks once. -/
+
+/-- `a` for a type in `ts`. -/
+def alignIn (a : Option Nat) : List TyId → TyId → Option Nat
+  | [], _ => none
+  | x :: ts, t => if t = x then a else alignIn a ts t
+
+/-- `ts` are the pointers to functions of `types`. -/
+def fnPtrsAre (types : Array Ty) (ts : List TyId) : Bool :=
+  ts.all (· < types.size) && (List.range types.size).all fun t => (fnPtrTyName? types t).isSome == ts.contains t
+
+theorem alignIn_eq (a : Option Nat) (ts : List TyId) (t : TyId) :
+    alignIn a ts t = if ts.contains t then a else none := by
+  induction ts with
+  | nil => rfl
+  | cons x ts ih =>
+    unfold alignIn
+    by_cases h : t = x
+    · subst h; simp
+    · simp [h, ih]
+
+theorem fnPtrAlign?_table {types : Array Ty} {ts : List TyId} (h : fnPtrsAre types ts = true) (arch : String)
+    (t : TyId) : fnPtrAlign? types arch t = alignIn (fnAlign? arch) ts t := by
+  have ⟨hs, ht⟩ := (Bool.and_eq_true _ _).mp h
+  have same : (fnPtrTyName? types t).isSome = ts.contains t := by
+    by_cases lt : t < types.size
+    · exact eq_of_beq (List.all_eq_true.mp ht t (List.mem_range.mpr lt))
+    · have none' : types[t]? = none := Array.getElem?_eq_none (Nat.le_of_not_lt lt)
+      have out : ts.contains t = false := by
+        cases hc : ts.contains t with
+        | false => rfl
+        | true => exact absurd (of_decide_eq_true (List.all_eq_true.mp hs t (List.contains_iff_mem.mp hc))) lt
+      rw [out]; simp [fnPtrTyName?, none']
+  simp only [fnPtrAlign?, alignIn_eq, same]
+
 /-- What a call through a pointer to the type `tn` can run: nothing if `tn` is no function type. `opens`: the program's
 open types (`Func.openFnTys`). -/
 def reachOf (p : Program) (opens : Array String) (tn : String) : List String :=
@@ -146,10 +184,26 @@ def indirectTargets (program : Program) (f : Func) : Array String :=
 /-- Which parameters of `f` and is its result carried as bytes (`Sem.carriedTy?`)? -/
 def carriedSig (f : Func) : Array Bool := (f.params.push f.ret).map fun t => (Sem.carriedTy? f t).isSome
 
+/-- The instructions of `f` with a word of an `undefined` pointer in their value (`Sem.undefPtrProgram`): the cast that
+reads it, and the constants made around it. -/
+def wordInsts (f : Func) : Array InstId :=
+  f.allInsts.foldl (init := #[]) fun out i =>
+    let made := match i.op with
+      | .aggregateInit .. | .wrapOptional .. | .wrapErrPayload .. | .unionInit .. | .slice .. =>
+        i.op.effects.values.any fun | .inst k => out.contains k | _ => false
+      | _ => Sem.readsUndefPtr f i
+    if made then out.push i.id else out
+
 /-- Why a call through a pointer in `f` has no certificate rule: it has no meaning (`Program.fnTypeReason`), or it
 reaches functions of which only some take or return bytes, where the generated call converts per function. The
-environment's functions of an open type take and return values. -/
-def indirectReason (program : Program) (f : Func) : Except String Unit :=
+environment's functions of an open type take and return values. Nor has a call with the word of an `undefined` pointer
+in an argument: the generated code reads it in the arm of each function, the interpreter before it looks the pointer up. -/
+def indirectReason (program : Program) (f : Func) : Except String Unit := do
+  let words := wordInsts f
+  for i in f.allInsts do
+    if let .call c args := i.op then
+      if !(c matches .func ..) && args.any (match · with | .inst k => words.contains k | _ => false) then
+        throw s!"inst {i.id}: an `undefined` pointer in an argument of a call through a pointer"
   (indirectTys f).forM fun (id, t) => do
     if let some why := program.fnTypeReason f t then throw s!"inst {id}: {why}"
     let (rows, last) := (program.fnRowsAt f t).getD ([], none)
@@ -214,7 +268,16 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
     s!"  _root_.Air2Lean.Program.fnTargets_of (opens := fnOpens) {rows} rfl rfl (by decide +kernel)",
     s!"attribute [local air_sem ↓] {air}_targets", s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
+/-- Does a cast in `f` make or take a pointer to a function without `align`? -/
+def castsFnPtr (f : Func) : Bool :=
+  let insts := f.allInsts.toList
+  let tyOf (r : InstId) : Option TyId := (insts.find? (·.id == r)).map (·.ty)
+  let bare (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome && (Sem.ptrAlignOf f t).isNone
+  insts.any fun i => match i.op with
+    | .bitcast _ a => bare i.ty || (Sem.valTy tyOf a).any bare
+    | _ => false
+
 end Air2Lean.Certificate
 
-/-! The step of a call through a pointer, for the certificates' simp set. -/
-attribute [air_sem] Air2Lean.Sem.callPtr Air2Lean.Sem.Value.asPtr
+/-! The step of a call through a pointer and of a cast to one, for the certificates' simp set. -/
+attribute [air_sem] Air2Lean.Sem.callPtr Air2Lean.Sem.Value.asPtr Air2Lean.alignIn

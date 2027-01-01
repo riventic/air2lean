@@ -43,6 +43,10 @@ the device asm events under `tsc.json`. `device_asm.zig` is the real-export fixt
 (`air-asm/0.16.0`). Only its `elapsed` is a declared device event (`DeviceAsm/Gen.lean`,
 `DeviceAsm/Proofs.lean`), and `check-device.sh` also requires its rejections and two asm mutants.
 
+`Interp.lean` runs the interpreter of the AIR semantics (`Air2Lean.Sem`) and the generated definitions of both
+fixtures on the committed exports, under several device oracles, and compares outcomes and traces.
+`check-device.sh` runs it.
+
 ```sh
 python3 tests/roadmap/volatile-effects/test_cli.py --self-test
 python3 tests/roadmap/volatile-effects/test_cli.py "$PWD/.lake/build/bin/air2lean"

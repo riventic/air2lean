@@ -114,13 +114,13 @@ theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
 theorem sink_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o sinkBefore sinkArgs) mem = some (some .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, sinkBefore, sinkBeforeAt, formed, check, sinkArgs, fn, types, layouts, argsOk, ht,
+    simp only [outcome, execFunc, sinkBefore, sinkBeforeAt, formed, check, sinkArgs, fn, types, layouts, ptrLayout, argsOk, ht,
       hf, air_sem] <;> decide +kernel
 
 theorem sink_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o sinkAfter sinkArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, sinkAfter, sinkAfterAt, formed, check, sinkArgs, fn, types, layouts, argsOk, ht,
+    simp only [outcome, execFunc, sinkAfter, sinkAfterAt, formed, check, sinkArgs, fn, types, layouts, ptrLayout, argsOk, ht,
       hf, air_sem] <;> decide +kernel
 
 open Lean.Order in
@@ -175,13 +175,13 @@ def castArgs : List Value := [.ptr Zig.Ptr.null, .bool false]
 theorem cast_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o castBefore castArgs) mem = some (some .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, castBefore, check, castArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, castBefore, check, castArgs, fn, types, layouts, ptrLayout, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem cast_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o castAfter castArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, castAfter, check, castArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, castAfter, check, castArgs, fn, types, layouts, ptrLayout, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 open Lean.Order in
@@ -219,14 +219,14 @@ def callArgs : List Value := [.ptr ⟨some 0, 0⟩, .int false 64 1, .bool true]
 theorem call_before (prog : Prog) :
     outcome (execFunc prog wipe callBefore callArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, callBefore, check, callArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+    simp only [outcome, execFunc, callBefore, check, callArgs, fn, types, layouts, ptrLayout, argsOk, ht, hf, g_unbound,
       air_sem] <;>
     decide +kernel
 
 theorem call_after (prog : Prog) :
     outcome (execFunc prog wipe callAfter callArgs) mem = some (some .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, callAfter, check, callArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+    simp only [outcome, execFunc, callAfter, check, callArgs, fn, types, layouts, ptrLayout, argsOk, ht, hf, g_unbound,
       air_sem] <;>
     decide +kernel
 

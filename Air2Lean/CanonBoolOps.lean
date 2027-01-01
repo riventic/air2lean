@@ -89,7 +89,7 @@ theorem execInst_boolOp (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBody 
       split
       · rename_i h
         rw [execInst_quiet c x t rest env (op := .bit .and a₁ b₁) rfl,
-          execInst_quiet c x t rest env (op := .boolAnd a₁ b₁) rfl,
+          execInst_quiet c x t rest env (op := .boolAnd a₁ b₁) rfl, evalOn_plain rfl, evalOn_plain rfl,
           (evalMem_boolTy (hty.trans h) env x a₁ b₁).1]
       · rfl
     case or =>
@@ -97,7 +97,7 @@ theorem execInst_boolOp (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBody 
       split
       · rename_i h
         rw [execInst_quiet c x t rest env (op := .bit .or a₁ b₁) rfl,
-          execInst_quiet c x t rest env (op := .boolOr a₁ b₁) rfl,
+          execInst_quiet c x t rest env (op := .boolOr a₁ b₁) rfl, evalOn_plain rfl, evalOn_plain rfl,
           (evalMem_boolTy (hty.trans h) env x a₁ b₁).2]
       · rfl
 

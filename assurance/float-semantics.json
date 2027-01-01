@@ -1,6 +1,60 @@
 {
   "schema_version": 1,
   "theorems": {
+    "Air2Lean.Memory::Air2Lean.floatBitsNaN_f128": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Air2Lean.Memory::Air2Lean.floatBitsNaN_f16": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Air2Lean.Memory::Air2Lean.floatBitsNaN_f32": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Air2Lean.Memory::Air2Lean.floatBitsNaN_f64": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Air2Lean.Memory::Air2Lean.floatBitsNaN_f80": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Air2Lean.Memory::Air2Lean.isNaN_ieee": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "BigEndian.F80.V0_14_1.Proofs::BigEndian.F80.V0_14_1.Proofs.f80_mips64": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "BigEndian.F80.V0_14_1.Proofs::BigEndian.F80.V0_14_1.Proofs.f80_s390x": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "BigEndian.F80.V0_14_1.Proofs::BigEndian.F80.V0_14_1.Proofs.f80_x64": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
@@ -9736,6 +9790,16 @@
       ],
       "correspondence": "model",
       "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches the IEEE operations, the helper ports and the flagged operations (this label); one that reaches no flagged operation has ieee+compiler-rt; one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
+    },
+    "Air2Lean.Cert": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model",
+      "reason": "Air2Lean.Cert* modules: the equations that the certificate tactic applies, generic theorems for every program and dialect about the answers, places, packed values and arguments of a run. They reach the values and the bit encodings of floats, among them NaN's undetermined bits, and no compiler_rt helper and no flagged operation: they concern what both --float-semantics modes share. A theorem that reaches one of those fails the audit under this label."
     },
     "Air2Lean.Renumber": {
       "semantics": "ieee+compiler-rt+fast-envelope",

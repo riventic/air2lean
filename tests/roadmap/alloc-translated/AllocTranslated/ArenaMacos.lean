@@ -199,21 +199,21 @@ def errorTable : Array Zig.ErrName := #["OutOfMemory", "ConcurrencyUnavailable",
   -- 0: arena.buffer
   (Array.replicate (Zig.Enc.size (Vector (BitVec 128) 256)) .undef, 16, .global),
   -- 1: heap.ArenaAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 2: heap.ArenaAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 3: heap.ArenaAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 4: heap.ArenaAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 5: heap.FixedBufferAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 6: heap.FixedBufferAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 7: heap.FixedBufferAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 8: heap.FixedBufferAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 9: a constant
   (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
   -- 10: a constant

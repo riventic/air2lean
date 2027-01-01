@@ -88,6 +88,10 @@ class RegistryTests(unittest.TestCase):
         # The interpreter families hold for every dialect: both modes and the flagged operations, every version.
         for family in ('Air2Lean.Canon', 'Air2Lean.Renumber', 'Air2Lean.Sem'):
             self.assertEqual({k: v for k, v in registry['module_defaults'][family].items() if k != 'reason'}, BOTH_FAST)
+        # The certificate rules reach the values and encodings of floats only.
+        self.assertEqual({k: v for k, v in registry['module_defaults']['Air2Lean.Cert'].items() if k != 'reason'}, IEEE)
+        # A NaN pattern by the bits of its encoding: no operation of either mode.
+        self.assertEqual(registry['theorems']['Air2Lean.Memory::Air2Lean.floatBitsNaN_f80'], ABSTRACT)
         self.assertTrue(all(e['correspondence'] == 'model' for e in registry['theorems'].values()))
         # The compiler-rt example's helper-dependent theorems are labeled with their versions.
         self.assertEqual(registry['theorems']['Proofs.Floatops.Proofs::op16_spec'], RT)
@@ -577,6 +581,16 @@ class GraphTests(unittest.TestCase):
             with self.subTest(entry=entry):
                 report, _ = self.family('Air2Lean.SemFixture', [('exec_spec', dependencies)], {'Air2Lean.Sem': entry})
                 self.assertEqual(self.classes(report), [('exec_spec', 'float-semantics-mismatch')])
+
+    def test_shipped_default_of_the_certificate_rules(self):
+        """A certificate rule about float values is labeled `ieee`; one that reaches a helper port is not covered."""
+        default = {'Air2Lean.Cert': fs.load_registry()['module_defaults']['Air2Lean.Cert']}
+        report, _ = self.family('Air2Lean.CertFixture', [('rule', ['Zig.Float.add'])], default)
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        record = report['theorems'][0]['float_semantics']
+        self.assertEqual((record['label'], record['module_default']), ('ieee', 'Air2Lean.Cert'))
+        report, _ = self.family('Air2Lean.CertFixture', [('rule', ['Zig.Float.mulRt'])], default)
+        self.assertEqual(self.classes(report), [('rule', 'float-semantics-mismatch')])
 
     def test_combined_module_default_follows_the_helper_dependency(self):
         # A family stated for every dialect: a theorem that reaches the helper ports gets the
