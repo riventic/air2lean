@@ -327,10 +327,10 @@ def commands(cert):
     return out
 
 
-def halves(parts, first, last, owners):
-    """Where to cut `parts[first:last]`: near the middle of its text, before a command of another function if
+def halves(items, first, last, owners):
+    """Where to cut `items[first:last]`: near the middle of its text, before a command of another function if
     there is one in the middle half."""
-    sizes = [len(c.text) for c in parts[first:last]]
+    sizes = [len(c.text) for c in items[first:last]]
     total, before, places = sum(sizes), 0, []
     for index, size in enumerate(sizes[:-1], first + 1):
         before += size
@@ -342,33 +342,33 @@ def halves(parts, first, last, owners):
 def cuts(cert, size):
     """`(commands, their functions, the first parts)` of a certificate: ranges of its commands after the imports, each
     of at most `size` characters or one command."""
-    parts, functions = commands(cert), dict(stems(cert))
-    owners = [owner(functions, command.name) for command in parts]
+    items, functions = commands(cert), dict(stems(cert))
+    owners = [owner(functions, command.name) for command in items]
 
     def cut(first, last):
-        if last - first < 2 or sum(len(c.text) for c in parts[first:last]) <= size:
+        if last - first < 2 or sum(len(c.text) for c in items[first:last]) <= size:
             return [(first, last)]
-        middle = halves(parts, first, last, owners)
+        middle = halves(items, first, last, owners)
         return cut(first, middle) + cut(middle, last)
-    return parts, owners, cut(next(i for i, c in enumerate(parts) if c.keyword != 'import'), len(parts))
+    return items, owners, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
 
 
-def part_text(parts, first, last, previous, end):
-    """`(text, the certificate's line of each of its lines)` of the part `parts[first:last]` after the module
+def part_text(items, first, last, previous, end):
+    """`(text, the certificate's line of each of its lines)` of the part `items[first:last]` after the module
     `previous`, if any. A later part sees no `private` theorem, so a part declares it as a public one."""
     scopes = [[]]
-    for command in parts[:first]:
+    for command in items[:first]:
         if command.keyword == 'end':
             scopes.pop()
         elif command.keyword in ('namespace', 'section'):
             scopes.append([])
         if text := command.repeated():
             scopes[-1].append((command.line, text))
-    chunks = [(c.line, c.text) for c in parts if c.keyword == 'import'] + [(0, f'import {previous}')] * bool(previous)
+    chunks = [(c.line, c.text) for c in items if c.keyword == 'import'] + [(0, f'import {previous}')] * bool(previous)
     chunks += [chunk for scope in scopes for chunk in scope]
-    chunks += [(c.line, re.sub(r'^private theorem ', 'theorem ', c.text, flags=re.M)) for c in parts[first:last]]
+    chunks += [(c.line, re.sub(r'^private theorem ', 'theorem ', c.text, flags=re.M)) for c in items[first:last]]
     lines = [(line + n if line else 0, text) for line, chunk in chunks for n, text in enumerate(chunk.split('\n'))]
-    lines += [(parts[-1].line, text) for text in end.split('\n')]
+    lines += [(items[-1].line, text) for text in end.split('\n')]
     return '\n'.join(text for _, text in lines), [line for line, _ in lines]
 
 
@@ -439,7 +439,7 @@ def elaborate_parts(directory, text, limit_mib, part_size, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
     in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
     each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
-    parts, owners, ranges = cuts(text, part_size)
+    items, owners, ranges = cuts(text, part_size)
     todo, previous, worst = ranges[::-1], '', 0
     while todo:
         first, last = todo.pop()
@@ -449,19 +449,19 @@ def elaborate_parts(directory, text, limit_mib, part_size, result):
         module.unlink(missing_ok=True)  # of an earlier pass over the unit (`elaborate_all`)
         # JSON's escapes are Lean's.
         end = WRITE.format(path=json.dumps(str(module))) if todo else AUDIT
-        source, lines = part_text(parts, first, last, previous, end)
+        source, lines = part_text(items, first, last, previous, end)
         path.write_text(source)
         status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
-        result['parts'].append([parts[first].line if first < last else 0, last - first, seconds, stopped])
+        result['parts'].append([items[first].line if first < last else 0, last - first, seconds, stopped])
         result['cert_s'] = round(result['cert_s'] + seconds, 1)
         if stopped and last - first > 1:
-            middle = halves(parts, first, last, owners)
+            middle = halves(items, first, last, owners)
             todo += [(middle, last), (first, middle)]
             continue
         if stopped:
-            if first == last or parts[first].keyword != 'theorem' or limit_mib < MEMORY_MIB and 'MiB' in stopped:
+            if first == last or items[first].keyword != 'theorem' or limit_mib < MEMORY_MIB and 'MiB' in stopped:
                 return status, stopped
-            result['left_out'][parts[first].name] = stopped
+            result['left_out'][items[first].name] = stopped
             if not todo:  # the audit is still to come
                 todo.append((last, last))
             continue
