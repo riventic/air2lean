@@ -26,8 +26,8 @@ LOCALS = {
     'undef-after-set': one('| none => throw s!"inst {i}: `undefined` stored to a register local that is set"', '| none => pure o',
                            'undef.after undef.after.nested fields.undef.after loop.undef'),
     # Two branches that join.
-    'open-join-parts': one('some set\' => set.filter set\'.contains', 'some _ => set', 'branches.fields'),
-    'open-join-one-side': one('ys.filter fun (a, _) => (xs.lookup a).isNone', '([] : OpenLocals)', 'branches.one'),
+    'open-join-parts': one('some set\' => set.filter set\'.contains', 'some _ => set', 'branches.fields.other'),
+    'open-join-one-side': one('ys.filter fun (a, _) => (xs.lookup a).isNone', '([] : OpenLocals)', 'branches.other'),
     # A loop is entered, repeated and left with every local set.
     'open-loop-entry': one('closed o "set after a loop"', 'pure ()', 'loop.before loop.sets'),
     'open-loop-repeat': one('| .«repeat» _ => do closed o left; pure none', '| .«repeat» _ => pure none', 'loop.repeats'),

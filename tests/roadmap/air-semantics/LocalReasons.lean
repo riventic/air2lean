@@ -105,6 +105,8 @@ def checks : List (String × Option String × Option String) := [
   ("branches.noreturn", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [⟨14, 3, .unreach⟩], load 20 1], none),
   ("branches.fields", reason true [branch 10 [store 11 2 (.inst 0), br 12 10] [store 13 3 (.inst 0), br 14 10],
     store 15 3 (.inst 0), load 20 3], early),
+  ("branches.fields.other", reason true [branch 10 [store 11 2 (.inst 0), br 12 10] [store 13 3 (.inst 0), br 14 10],
+    store 15 2 (.inst 0), load 20 3], early),
   -- In a loop, and after one.
   ("loop.in", reason false [store 10 1 (.inst 0), loop [alloc 32, store 33 32 (.bool true), load 34 32] []], none),
   ("loop.inner", reason false [store 10 1 (.inst 0),
