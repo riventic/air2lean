@@ -5373,13 +5373,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     (if enumSwitch f && loops.isEmpty then #["  all_goals refine Eq.symm ?_"] else #[]) ++
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++
       (if loops.isEmpty then #[] else
-        -- Each lemma by its loop first: without `with_reducible`, `refine` compares the bodies of two loops.
         let tac := fun ((n, nfree, va) : InstId × Nat × String) =>
           let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
           if rm.conc.isSome then s!"refine bind_congr_returns ({exits}) ?_"
           else s!"refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_"
-        let each (sep mode : String) := String.join (loops.map fun l => s!"{sep}{mode}{tac l}")
-        let bind := if loops.length == 1 then each "" "" else s!"(first{each " | " "with_reducible "}{each " | " ""})"
+        let each (mode : String) := String.join (loops.map fun l => s!" | {mode}{tac l}")
+        -- With several loops, the lemma of this one: without `with_reducible`, `refine` unfolds two loops to compare them.
+        let bind := if let [l] := loops then tac l else
+          let here := if rm.mem && rm.conc.isNone then "of_loop_mem" else "of_loop"
+          s!"(first{each "with_reducible "} | (fail_if_success (fail_if_success with_reducible refine {here} ?_)); (first{each ""}))"
         #[s!"    | ({bind}\n" ++
           s!"       rintro {pat} ⟨ha, hk⟩\n" ++
           "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)"]) ++
