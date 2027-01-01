@@ -187,7 +187,9 @@ class Certificates(census.Census):
         for path in sorted(air.iterdir()):
             digest.update(f'{path.name}\0{path.read_text()}\0'.encode())
         for arg in args:
-            digest.update((Path(arg).read_text() if Path(arg).is_file() else arg).encode() + b'\0')
+            path = ROOT / arg.removeprefix('@')
+            digest.update(f'{arg}\0{path.read_text() if path.is_file() else ""}\0'.encode())
+        digest.update((ROOT / 'scripts/certificate-query.py').read_bytes())
         digest.update(census.load('lean-deps').input_key(str(work / 'Gen.lean'), toolchain(), {}).encode())
         kept = self.kept / f'{digest.hexdigest()}.json'
         with self.compiler:
@@ -360,9 +362,15 @@ def cuts(cert, limit):
     return items, cut(next(i for i, c in enumerate(items) if c.keyword != 'import'), len(items))
 
 
+def mark(reached, index):
+    """The command that notes in the file `reached` that the one at `index` comes next. JSON's escapes are Lean's."""
+    return REACHED.format(path=json.dumps(str(reached)), index=index)
+
+
 def part_text(items, first, last, previous, reached, end):
     """`(text, the certificate's line of each of its lines)` of the part `items[first:last]` after the module
-    `previous`, if any, with its progress in the file `reached`. A later part sees no `private` theorem, so a part declares it as a public one."""
+    `previous`, if any, with its progress in the file `reached`. A later part sees no `private` theorem, so a part
+    declares it as a public one."""
     scopes = [[]]
     for command in items[:first]:
         if command.keyword == 'end':
@@ -374,7 +382,7 @@ def part_text(items, first, last, previous, reached, end):
     chunks = [(c.line, c.text) for c in items if c.keyword == 'import'] + [(0, f'import {previous}')] * bool(previous)
     chunks += [chunk for scope in scopes for chunk in scope]
     for index, command in enumerate(items[first:last], first):
-        chunks += [(command.line, REACHED.format(path=json.dumps(str(reached)), index=index)),  # JSON's escapes are Lean's
+        chunks += [(command.line, mark(reached, index)),
                    (command.line, re.sub(r'^private theorem ', 'theorem ', command.text, flags=re.M))]
     lines = [(line + n if line else 0, text) for line, chunk in chunks for n, text in enumerate(chunk.split('\n'))]
     lines += [(items[-1].line, text) for text in end.split('\n')]
@@ -458,14 +466,17 @@ def elaborate_parts(directory, text, limit_mib, part_weight, result):
         module = path.with_suffix('.olean')
         module.unlink(missing_ok=True)  # of an earlier pass over the unit (`elaborate_all`)
         reached.write_text(str(first))
-        end = WRITE.format(path=json.dumps(str(module))) if todo else AUDIT
+        end = WRITE.format(path=json.dumps(str(module))) if todo else mark(reached, last) + AUDIT
         source, lines = part_text(items, first, last, previous, reached, end)
         path.write_text(source)
         status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
         result['parts'].append([items[first].line if first < last else 0, last - first, seconds, stopped])
         result['cert_s'] = round(result['cert_s'] + seconds, 1)
+        at = int(reached.read_text() or first)  # empty: stopped while it wrote
+        if stopped and at == last > first:  # in the audit, which then has a process of its own
+            todo += [(last, last), (first, last)]
+            continue
         if stopped and last - first > 1:
-            at = int(reached.read_text() or first)  # empty: stopped while it wrote
             todo += [part for part in ((at + 1, last), (at, at + 1), (first, at)) if part[0] < part[1]]
             continue
         if stopped:

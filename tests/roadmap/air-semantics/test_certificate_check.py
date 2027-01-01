@@ -232,6 +232,13 @@ class Parts(unittest.TestCase):
         record, _ = self.run_parts(('def helper',))
         self.assertTrue(all('stopped' in bad[0] for bad in check.verdict(CERT, record).values()))
 
+    def test_an_audit_above_the_limit(self):
+        record, _ = self.run_parts(('def certificatePart',), weight=10 ** 6)
+        whole = record['parts'][0][1]
+        self.assertEqual([(n, bool(stop)) for _, n, _, stop in record['parts']], [(whole, True), (whole, False), (0, True)])
+        self.assertEqual(record['left_out'], {})
+        self.assertTrue(all('stopped' in bad[0] for bad in check.verdict(CERT, record).values()))
+
     def test_a_smaller_limit_leaves_nothing_out(self):
         record, _ = self.run_parts(('theorem f_run ',), 100)
         self.assertEqual((record['stopped'], record['left_out']), ('more than 100 MiB', {}))
@@ -374,7 +381,11 @@ class Collected(unittest.TestCase):
                     self.assertEqual(found.texts(work / 'air', args, work, alone), ['gen', 'cert'])
                 return translate.call_count
             self.assertEqual([texts(), texts(), texts(alone=True), texts(alone=True)], [1, 0, 1, 1])
-            self.assertEqual([texts(args=('--x',)), texts(args=('--x',))], [1, 0])
+            (work / 'registry').write_text('1')
+            for args in (('--x',), ('--x', f"@{work / 'registry'}")):
+                self.assertEqual([texts(args=args), texts(args=args)], [1, 0])
+            (work / 'registry').write_text('2')
+            self.assertEqual(texts(args=args), 1)
             for name in ('air/a.json', 'Gen.lean', 'binary'):
                 (work / name).write_text('import ZigLean\n ')
                 self.assertEqual([texts(), texts()], [1, 0], name)
