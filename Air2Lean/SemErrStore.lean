@@ -7,9 +7,11 @@ The Lean type `Zig.ErrName` has every name, a declared error set has some. So an
 it need not be a value of the type, and `Sem.Typed` does not hold: the interpreter's store is stuck at an error outside
 the set, where the generated code writes. The two are equal at the values with an error of the set:
 
-* `TypedOn f n t enc dec ok`: an encoding whose decoding passes the test `ok` is a value of the type `t`. One rule per
-  kind of type; `ok` asks for each error in the value whether its set has it, and nothing of any other part
-  (`TypedOn.typed`).
+* `TypedOn f n t enc dec ok`: an encoding whose decoding passes the test `ok` is a value of the type `t`, and a value of
+  the type passes it. One rule per kind of type; `ok` asks for each error in the value whether its set has it, and
+  nothing of any other part (`TypedOn.typed`).
+* `errsIn`: what the interpreter says of the errors in a value. An argument has it (`errsIn_of_valOk`), and so has a
+  load (`Air2Lean/SemErrLoad.lean`).
 * `Stored.storeEncOn`: at such a value a store is the generated one. The test is a side condition that a certificate's
   step proves of the value that it stores, by computing it (`Air2Lean/CertErrStore.lean`).
 -/
@@ -18,15 +20,92 @@ namespace Air2Lean.Sem
 
 open Zig
 
+/-- Has every error in the value `v` of the type `t` a name of its declared set? The part of `valOkIn` that the Lean
+type of an encoding does not say. Nothing of the errors in a tagged union, which have no test
+(`Certificate.hasErrTest`). -/
+def errsIn (f : Func) : Nat → TyId → Value → Bool
+  | 0, _, _ => true
+  | n + 1, t, v =>
+    match f.types[t]? with
+    | some (.errorSet _) => match v with
+      | .errName name => errIn f t name
+      | _ => false
+    | some (.errorUnion s p) => match v with
+      | .errOk w => errsIn f n p w
+      | .errErr name => errIn f s name
+      | _ => false
+    | some (.optional c) => match v with
+      | .optSome w => errsIn f n c w
+      | _ => true
+    | some (.array len c s) =>
+      v.hasCount (len + if s then 1 else 0) && (v.items?.getD []).all fun x => errsIn f n c x
+    | some (.struct _ layout fields) =>
+      layout == "packed" || (v.hasCount fields.size &&
+        (fields.toList.zip (v.items?.getD [])).all fun (ft, x) => errsIn f n ft.2 x)
+    | some (.tuple fields) =>
+      v.hasCount fields.size && (fields.toList.zip (v.items?.getD [])).all fun (ft, x) => errsIn f n ft x
+    | some (.future c) => match v with
+      | .aggCons _ (.aggCons (.optSome w) _) => errsIn f n c w
+      | _ => true
+    | _ => true
+
+/-- A value of the type has errors of its sets only. -/
+theorem errsIn_of_valOk (f : Func) : ∀ n t v, valOkIn f n t v = true → errsIn f n t v = true
+  | 0, _, _, _ => rfl
+  | n + 1, t, v, h => by
+    have ih := errsIn_of_valOk f n
+    have all {ι : Type} (g : ι → TyId) (l : List (ι × Value)) (hl : (l.all fun (i, x) => valOkIn f n (g i) x) = true) :
+        (l.all fun (i, x) => errsIn f n (g i) x) = true :=
+      List.all_eq_true.2 fun a ha => ih _ _ (List.all_eq_true.1 hl a ha)
+    unfold errsIn
+    split <;> rename_i ht
+    · cases v <;> simp_all [valOkIn]
+    · cases v <;> simp_all [valOkIn]
+    · cases v <;> simp_all [valOkIn]
+    · simp only [valOkIn, ht, Bool.and_eq_true] at h ⊢
+      exact ⟨h.1, List.all_eq_true.2 fun a ha => ih _ _ (List.all_eq_true.1 h.2 a ha)⟩
+    · simp only [valOkIn, ht] at h
+      split at h
+      · next hp => rw [hp]; rfl
+      · obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
+        rw [hn, all (fun a : String × TyId => a.2) _ hl, Bool.and_self, Bool.or_true]
+    · simp only [valOkIn, ht] at h
+      obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
+      rw [hn, all (fun a : TyId => a) _ hl, Bool.and_self]
+    · simp only [valOkIn, ht, Bool.and_eq_true] at h
+      obtain ⟨-, h⟩ := h
+      split
+      · exact ih _ _ h
+      · rfl
+    · rfl
+
 /-- `enc` and `dec` relate the Lean type `α` to the type `t` of `f`, as in `Typed`, at the values that pass `ok`. -/
 structure TypedOn {α : Type} (f : Func) (n : Nat) (t : TyId) (enc : α → Value) (dec : Value → α) (ok : α → Bool) :
     Prop where
   ok_of : ∀ {v}, enc (dec v) = v → ok (dec v) = true → valOkIn f n t v = true
+  inv : ∀ v, valOkIn f n t v = true → v = enc (dec v)
+  test : ∀ {v}, errsIn f n t v = true → ok (dec v) = true
+
+/-- An argument passes the test of its type. -/
+theorem TypedOn.arg {α : Type} {f : Func} {n : Nat} {t : TyId} {enc : α → Value} {dec : Value → α} {ok : α → Bool}
+    (h : TypedOn f n t enc dec ok) {v : Value} (hv : valOkIn f n t v = true) : ok (dec v) = true :=
+  h.test (errsIn_of_valOk f n t v hv)
+
+/-- `errsIn` of the fields of a struct, as `fieldsOk`. -/
+def fieldsErrsIn (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
+  vs.length == ts.length && (ts.zip vs).all fun (t, x) => errsIn f n t x
+
+theorem fieldsErrsIn_cons {f : Func} {n : Nat} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value} :
+    fieldsErrsIn f n (t :: ts) (v :: vs) = (errsIn f n t v && fieldsErrsIn f n ts vs) := by
+  simp only [fieldsErrsIn, List.length_cons, List.zip_cons_cons, List.all_cons]
+  cases errsIn f n t v <;> simp
 
 /-- `TypedOn` of the fields of a struct, as `TypedFields`. -/
 structure TypedFieldsOn {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (items : τ → List Value) (dec : Value → τ)
     (ok : τ → Bool) : Prop where
   ok_of : ∀ {vs}, items (dec (.ofList vs)) = vs → ok (dec (.ofList vs)) = true → fieldsOk f n ts vs = true
+  inv : ∀ vs, fieldsOk f n ts vs = true → vs = items (dec (.ofList vs))
+  test : ∀ {vs}, fieldsErrsIn f n ts vs = true → ok (dec (.ofList vs)) = true
 
 /-- The test of an optional and of an error union, by that of the payload and of the error. -/
 def okOpt {α : Type} (ok : α → Bool) : Option α → Bool
@@ -40,17 +119,26 @@ def okExcept {α : Type} (okErr : Zig.ErrName → Bool) (ok : α → Bool) : Exc
 variable {f : Func} {n m : Nat} {t c : TyId} {α β : Type} {enc : α → Value} {dec : Value → α} {ok : α → Bool}
 
 /-- A type without a declared error set. -/
-theorem TypedOn.typed (h : Typed f n t enc dec) : TypedOn f n t enc dec fun _ => true := ⟨fun hv _ => h.ok_of hv⟩
+theorem TypedOn.typed (h : Typed f n t enc dec) : TypedOn f n t enc dec fun _ => true :=
+  ⟨fun hv _ => h.ok_of hv, h.inv, fun _ => rfl⟩
 
 theorem TypedOn.err {names : Array String} (h : f.types[t]? = some (.errorSet (some names))) :
     TypedOn f (n + 1) t Value.errName Value.toErr fun e => names.toList.contains e where
   ok_of {v} hv hk := by rw [← hv]; simpa [valOkIn, h, errIn] using hk
+  inv v hv := by cases v <;> simp_all [valOkIn, Value.toErr]
+  test {v} hv := by cases v <;> simp_all [errsIn, errIn, Value.toErr]
 
 theorem TypedOn.opt (h : f.types[t]? = some (.optional c)) (hp : optTy f t = true) (hc : TypedOn f n c enc dec ok) :
     TypedOn f (n + 1) t (Value.ofOpt enc) (Value.toOpt dec) (okOpt ok) where
   ok_of {v} hv hk := by
     cases v <;> simp_all [valOkIn, Value.toOpt, Value.ofOpt, okOpt]
     exact hc.ok_of hv hk
+  inv v hv := by
+    cases v <;> simp_all [valOkIn, Value.toOpt, Value.ofOpt]
+    exact hc.inv _ hv
+  test {v} hv := by
+    cases v <;> simp_all [errsIn, Value.toOpt, okOpt]
+    exact hc.test hv
 
 /-- `E!T` with a declared `E`. -/
 theorem TypedOn.errUnion {e : TyId} {names : Array String} (h : f.types[t]? = some (.errorUnion e c))
@@ -59,6 +147,12 @@ theorem TypedOn.errUnion {e : TyId} {names : Array String} (h : f.types[t]? = so
   ok_of {v} hv hk := by
     cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept, okExcept, errIn]
     exact hc.ok_of hv hk
+  inv v hv := by
+    cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept]
+    exact hc.inv _ hv
+  test {v} hv := by
+    cases v <;> simp_all [errsIn, Value.toExcept, okExcept, errIn]
+    exact hc.test hv
 
 /-- `anyerror!T`. -/
 theorem TypedOn.errUnionAny {e : TyId} (h : f.types[t]? = some (.errorUnion e c))
@@ -67,6 +161,12 @@ theorem TypedOn.errUnionAny {e : TyId} (h : f.types[t]? = some (.errorUnion e c)
   ok_of {v} hv hk := by
     cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept, okExcept, errIn]
     exact hc.ok_of hv hk
+  inv v hv := by
+    cases v <;> simp_all [valOkIn, Value.toExcept, Value.ofExcept]
+    exact hc.inv _ hv
+  test {v} hv := by
+    cases v <;> simp_all [errsIn, Value.toExcept, okExcept, errIn]
+    exact hc.test hv
 
 theorem TypedOn.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len c s))
     (hn : (len + if s then 1 else 0) = n) (hc : TypedOn f m c enc dec ok) :
@@ -91,6 +191,17 @@ theorem TypedOn.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len
     refine hc.ok_of (hd x hx).1 ?_
     rw [(hd x hx).2]
     exact List.all_eq_true.1 hk x hx
+  inv v hv := by simp only [valOkIn, h, hn] at hv; exact items_inv hc.inv hv
+  test {v} hv := by
+    simp only [errsIn, h, hn, Bool.and_eq_true, Value.hasCount, beq_iff_eq, Option.map_eq_some_iff] at hv
+    obtain ⟨⟨vs, hi, hl⟩, ha⟩ := hv
+    simp only [hi, Option.getD_some] at ha
+    refine List.all_eq_true.2 fun x hx => ?_
+    obtain ⟨i, hj, rfl⟩ := List.getElem_of_mem hx
+    have hj : i < vs.length := by simpa [hl] using hj
+    have hx : (v.toArr n dec).toList[i] = dec vs[i] := by simp [Value.toArr, hi, List.getD, hj]
+    rw [hx]
+    exact hc.test (List.all_eq_true.1 ha _ (List.getElem_mem hj))
 
 theorem TypedFieldsOn.last (h : TypedOn f n t enc dec ok) :
     TypedFieldsOn f n [t] (fun a => [enc a]) (fun v => dec v.first) ok where
@@ -101,6 +212,17 @@ theorem TypedFieldsOn.last (h : TypedOn f n t enc dec ok) :
       obtain ⟨hv, rfl⟩ := List.cons.inj hv
       have hk : valOkIn f n t v = true := h.ok_of hv hk
       rw [fieldsOk_cons, hk]; rfl
+  inv vs hv := by
+    match vs with
+    | [] => simp [fieldsOk] at hv
+    | [v] =>
+      rw [fieldsOk_cons, Bool.and_eq_true] at hv
+      exact congrArg (· :: []) (h.inv v hv.1)
+    | _ :: _ :: _ => simp [fieldsOk] at hv
+  test {vs} hv := by
+    match vs with
+    | [] => simp [fieldsErrsIn] at hv
+    | v :: vs => rw [fieldsErrsIn_cons, Bool.and_eq_true] at hv; exact h.test hv.1
 
 theorem TypedFieldsOn.cons {ts : List TyId} {items : β → List Value} {decs : Value → β} {oks : β → Bool}
     (h : TypedOn f n t enc dec ok) (hs : TypedFieldsOn f n ts items decs oks) :
@@ -115,6 +237,18 @@ theorem TypedFieldsOn.cons {ts : List TyId} {items : β → List Value} {decs : 
       have hk : valOkIn f n t v = true := h.ok_of hv hk
       have hks : fieldsOk f n ts vs = true := hs.ok_of hvs hks
       rw [fieldsOk_cons, hk, hks]; rfl
+  inv vs hv := by
+    match vs with
+    | [] => simp [fieldsOk] at hv
+    | v :: vs =>
+      rw [fieldsOk_cons, Bool.and_eq_true] at hv
+      exact congr (congrArg List.cons (h.inv v hv.1)) (hs.inv vs hv.2)
+  test {vs} hv := by
+    match vs with
+    | [] => simp [fieldsErrsIn] at hv
+    | v :: vs =>
+      rw [fieldsErrsIn_cons, Bool.and_eq_true] at hv
+      exact Bool.and_eq_true_iff.2 ⟨h.test hv.1, hs.test hv.2⟩
 
 /-- A struct (not `packed`): each of its fields. -/
 theorem TypedOn.struct {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
@@ -132,6 +266,16 @@ theorem TypedOn.struct {σ τ : Type} {name layout : String} {fields : Array (St
     simp only [valOkIn, h, hl, Value.hasCount, Value.items?_ofList]
     simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, hk.1, Option.getD_some, Bool.and_eq_true]
     exact ⟨by simp, hk.2⟩
+  inv := struct_inv h hl hto hs.inv
+  test {v} hv := by
+    simp only [errsIn, h, hl, Bool.false_or, Bool.and_eq_true, Value.hasCount, beq_iff_eq, Option.map_eq_some_iff] at hv
+    obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
+    rw [hi, Option.getD_some] at ha
+    obtain rfl := ofList_of_items? hi
+    rw [hto]
+    refine hs.test ?_
+    simp only [fieldsErrsIn, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
+    exact ⟨by simpa using hn, ha⟩
 
 /-- **A store of a value with an error of its declared sets** is the generated one. -/
 theorem Stored.storeEncOn {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e)

@@ -123,6 +123,14 @@ theorem future_of_valOk {v : Value} (h : valOk (.future c) v = true) : ∃ x : Z
     | exact ⟨⟨_, some _⟩, rfl⟩
     | (simp_all; done)
 
+theorem future_inv (h : f.types[t]? = some (.future c)) (hc : ∀ v, valOkIn f n c v = true → v = enc (dec v)) (v : Value)
+    (hv : valOkIn f (n + 1) t v = true) : v = Value.ofFuture enc (Value.toFuture dec v) := by
+  simp only [valOkIn, h, Bool.and_eq_true] at hv
+  obtain ⟨⟨⟨task, r⟩, rfl⟩, hr⟩ := And.imp_left future_of_valOk hv
+  cases r with
+  | none => rfl
+  | some r => exact congrArg (fun r => futureVal { task := task, result := some r }) (hc r hr)
+
 theorem Typed.future (h : f.types[t]? = some (.future c)) (hc : Typed f n c enc dec) :
     Typed f (n + 1) t (Value.ofFuture enc) (Value.toFuture dec) where
   ok_of {v} hv := by
@@ -137,12 +145,7 @@ theorem Typed.future (h : f.types[t]? = some (.future c)) (hc : Typed f n c enc 
         true_and] at hx
       have hr := hc.ok_of (v := enc r) (by rw [hx])
       simp [valOkIn, h, valOk, Value.ofFuture, Value.ofOpt, noCell_of_valOkIn _ _ _ _ hr, hr]
-  inv v hv := by
-    simp only [valOkIn, h, Bool.and_eq_true] at hv
-    obtain ⟨⟨⟨task, r⟩, rfl⟩, hr⟩ := And.imp_left future_of_valOk hv
-    cases r with
-    | none => rfl
-    | some r => exact congrArg (fun r => futureVal { task := task, result := some r }) (hc.inv r hr)
+  inv := future_inv h hc.inv
 
 theorem TypedOn.future (h : f.types[t]? = some (.future c)) (hc : TypedOn f n c enc dec ok) :
     TypedOn f (n + 1) t (Value.ofFuture enc) (Value.toFuture dec) (okFuture ok) where
@@ -158,6 +161,12 @@ theorem TypedOn.future (h : f.types[t]? = some (.future c)) (hc : TypedOn f n c 
         true_and] at hx
       have hr := hc.ok_of (v := enc r) (by rw [hx]) (by rw [hx]; exact hk)
       simp [valOkIn, h, valOk, Value.ofFuture, Value.ofOpt, noCell_of_valOkIn _ _ _ _ hr, hr]
+  inv := future_inv h hc.inv
+  test {v} hv := by
+    unfold Value.toFuture
+    split
+    · next r _ => cases r <;> simp_all [errsIn, okFuture, okOpt, Value.toOpt]; exact hc.test hv
+    · rfl
 
 /-! ## A future in memory -/
 

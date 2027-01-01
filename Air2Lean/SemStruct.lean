@@ -229,6 +229,24 @@ theorem TypedFields.cons {α β : Type} {ts : List TyId} {enc : α → Value} {d
       rw [fieldsOk_cons, Bool.and_eq_true] at hv
       exact congr (congrArg List.cons (h.inv v hv.1)) (hs.inv vs hv.2)
 
+/-- The value of a struct (not `packed`) is the aggregate of its decoded fields, when each list of field values is
+(`hs`). -/
+theorem struct_inv {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
+    {items : τ → List Value} {decs : Value → τ} {toFields : σ → τ} {ofFields : τ → σ}
+    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout == "packed") = false)
+    (hto : ∀ x, toFields (ofFields x) = x)
+    (hs : ∀ vs, fieldsOk f n (fields.toList.map (·.2)) vs = true → vs = items (decs (.ofList vs))) (v : Value)
+    (hv : valOkIn f (n + 1) t v = true) : v = .ofList (items (toFields (ofFields (decs v)))) := by
+  simp only [valOkIn, h, hl, Value.hasCount, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
+    Option.map_eq_some_iff] at hv
+  obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
+  rw [hi, Option.getD_some] at ha
+  obtain rfl := ofList_of_items? hi
+  simp only [hto]
+  refine congrArg _ (hs vs ?_)
+  simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
+  exact ⟨by simpa using hn, ha⟩
+
 /-- A struct (not `packed`): the aggregate of its fields. -/
 theorem Typed.struct {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
     {items : τ → List Value} {decs : Value → τ} {toFields : σ → τ} {ofFields : τ → σ}
@@ -245,16 +263,7 @@ theorem Typed.struct {σ τ : Type} {name layout : String} {fields : Array (Stri
     simp only [valOkIn, h, hl, Value.hasCount, Value.items?_ofList]
     simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, hk.1, Option.getD_some, Bool.and_eq_true]
     exact ⟨by simp, hk.2⟩
-  inv v hv := by
-    simp only [valOkIn, h, hl, Value.hasCount, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
-      Option.map_eq_some_iff] at hv
-    obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
-    rw [hi, Option.getD_some] at ha
-    obtain rfl := ofList_of_items? hi
-    simp only [hto]
-    refine congrArg _ (hs.inv vs ?_)
-    simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
-    exact ⟨by simpa using hn, ha⟩
+  inv := struct_inv h hl hto hs.inv
 
 /-! ## Values in memory -/
 
