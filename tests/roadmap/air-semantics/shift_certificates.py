@@ -4,8 +4,8 @@
     python3 -B tests/roadmap/air-semantics/shift_certificates.py BINARY [--jobs N]
 
 fixtures/shift_counts (shift_counts/shift_counts.zig): at every exported Zig version and target each function but
-`EXCLUDED` (and `NO_SLICE`, at wasm32) has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must fail the
-certificate at the theorem it names, and nowhere else. The runner is test_lean.py's.
+`EXCLUDED` (and `NO_SLICE`, at wasm32) has a certificate, and Lean checks them all. Each mutant of the
+generated module of `MUTATED` must fail the certificate at the theorem it names, and nowhere else. The runner is test_lean.py's.
 """
 import argparse
 from pathlib import Path
