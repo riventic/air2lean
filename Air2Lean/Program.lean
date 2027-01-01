@@ -1,5 +1,5 @@
 import Air2Lean.ModelRegistry
-import Air2Lean.SemAsm
+import Air2Lean.ProgramEnv
 import Init.Data.Array.Find
 import Init.Data.Array.Lemmas
 
@@ -209,11 +209,9 @@ def callGroups (funcs : Array Func) : Array (Array Func × Bool) :=
 /-- A complete normalized source program and its validated project-model bindings. The CLI
 constructs this after checking the whole program; reified semantics retain every original body,
 including functions outside an individual certificate's supported fragment. -/
-structure Program where
+structure Program extends ProgramEnv where
   funcs : Array Func
   models : Array ModelBinding := #[]
-  /-- What each assembly block computes (`Air2Lean/SemAsm.lean`); without an answer a block is stuck. -/
-  asm : AsmRun := .none
 
 /-- Lookup never invents a body for an absent source function. -/
 def Program.lookup (p : Program) (name : String) : Option Func :=
@@ -443,8 +441,12 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
         keys := keys.push kk
         defs := defs.push (k, j)
     ids := ids.set! k (f.name, cur)
+  -- A function's block has the alignment of the target's functions (`fnAlign?`), which every
+  -- pointer to it asserts.
   let mut aligns : Array Nat := defs.map fun (k, j) =>
-    ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g => f.layouts[g.ty]?.bind (·.align))).getD 1
+    ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g =>
+      if (f.types[g.ty]?.map isFnTy).getD false then fnAlign? f.dialect.arch
+      else f.layouts[g.ty]?.bind (·.align))).getD 1
   let mut bound : Array Nat := aligns.map fun _ => 0
   for (f, k) in funcs.zipIdx do
     let vals := f.allInsts.flatMap (placeOperands ·.op) ++ f.globals.filterMap (·.init)

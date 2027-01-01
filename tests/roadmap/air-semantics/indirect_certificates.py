@@ -47,16 +47,9 @@ MUTANTS = {
 
 CONVERSIONS = test_lean.ROOT / 'tests/roadmap/extern-abi/air-fnptr'
 CONVERSION_FLAG = '--assume-weak-exports'
-LENGTH = {'fnptr.length': 'item load', 'fnptr_lib.lib_text': 'can call `fnptr.length`', 'fnptr.text_case': 'calls `fnptr_lib.lib_text`'}
-# Version, target or both of the export -> its functions without a certificate, and why. 0.14.1 reads the table of
-# `ops_case` at a constant address.
+# Version -> its functions without a certificate, and why. 0.14.1 reads the table of `ops_case` at a constant address.
 CONVERSION_EXCLUDED = {
     '0.14.1': {'fnptr.ops_case': 'an access through a pointer outside the fragment: another constant'},
-    'wasm32-wasi': {
-        'fnptr.at_case': '(32-bit pointers)', 'fnptr.pick': '(32-bit pointers)', 'fnptr_lib.lib_at': '(32-bit pointers)',
-        'fnptr.pick_case': 'calls `fnptr_lib.lib_pick`', 'fnptr_lib.lib_drop': 'can call `fnptr.pick`',
-        'fnptr_lib.lib_pick': 'can call `fnptr.pick`'},
-    '0.16.0/wasm32-wasi': LENGTH, '0.17.1/wasm32-wasi': LENGTH,
 }
 # Arguments with an alignment (`lib_at`) and a sentinel (`lib_text`), and a result that is not null
 # (`lib_pick`, and `lib_drop`, which does not read it).
@@ -113,9 +106,7 @@ def check_conversions(binary, tmp):
         _, cert, certified = test_lean.certify(binary, air, here, 'Conversions', '', CONVERSION_FLAG)
         text = cert.read_text()
         names = {p.stem for p in air.glob('*.json')}
-        excluded = {}
-        for key in (air.parent.name, air.name, f'{air.parent.name}/{air.name}'):
-            excluded |= CONVERSION_EXCLUDED.get(key, {})
+        excluded = CONVERSION_EXCLUDED.get(air.parent.name, {})
         assert set(certified) == names - set(excluded), (air, certified)
         for name, reason in excluded.items():
             assert re.search(rf'^\* `{re.escape(name)}`: .*{re.escape(reason)}', text, re.M), (air, name, reason)

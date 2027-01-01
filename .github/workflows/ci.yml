@@ -1179,7 +1179,10 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/asm_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/os_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/copy_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/width_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/open_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/taken_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/future_certificates.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
@@ -1198,7 +1201,8 @@ jobs:
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean (the memory at program start too: start_mutations.py;
-      # assembly blocks: asm_mutations.py), SemFastArms.lean (flagged floats: fast_mutations.py) or CanonRewrites.lean
+      # assembly blocks: asm_mutations.py), SemFastArms.lean (flagged floats: fast_mutations.py),
+      # SemEnvArms.lean (the device and the OS answers of a program: env_mutations.py) or CanonRewrites.lean
       # and, for an arm a committed certificate exercises, by that certificate's theorems; a weakened
       # hypothesis of the view theorem (Air2Lean/SemView.lean) is killed by SemView.lean's own proof,
       # ViewGlobals.lean its counterexample, and one of the congruence of a run (Air2Lean/SemReads.lean)
@@ -1220,6 +1224,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/asm_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/copy_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/fast_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/env_mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}

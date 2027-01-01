@@ -73,13 +73,13 @@ def errorTable : Array Zig.ErrName := #["OutOfMemory", "WriteFailed", "Concurren
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: heap.FixedBufferAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 2, .constGlobal),
   -- 1: heap.FixedBufferAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 2, .constGlobal),
   -- 2: heap.FixedBufferAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 2, .constGlobal),
   -- 3: heap.FixedBufferAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 2, .constGlobal),
   -- 4: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 0, 0⟩ : Zig.Ptr), resize := (⟨some 1, 0⟩ : Zig.Ptr), remap := (⟨some 2, 0⟩ : Zig.Ptr), free := (⟨some 3, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
 

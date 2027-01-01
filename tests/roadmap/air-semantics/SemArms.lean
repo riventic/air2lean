@@ -3940,26 +3940,35 @@ def addressChecks : List Check :=
     deviceOutside "address.inside" tU64 (.bitcast false (.inst 0)) false,
     deviceOutside "return.inside" tNoret (.ret (.inst 0)) false] ++
   let same (n : Int) : Value := .ptr ⟨none, n⟩
-  let arm : Dialect := { llvm .v0_17_1 with arch := "aarch64" }
-  let z390 : Dialect := { llvm .v0_17_1 with arch := "s390x" }
+  let at' (arch : String) : Dialect := { llvm .v0_17_1 with arch }
+  let arm := at' "aarch64"
   [ -- `@intFromPtr` of a pointer to a function, to a lane (the vector's address) and of a volatile one.
     good "addr.fn" (adCast (ad 1) tU64) [same 77] (u64 77),
     good "addr.lane" (adCast (ad 12) tU64) [same 77] (u64 77),
     good "addr.volatile" (adCast (ad 2) tU64) [same 76] (u64 76),
     good "addr.volatile.many" (adCast (ad 3) tU64) [same 77] (u64 77),
     bad "addr.fn.undefined" (adCast (ad 1) tU64) [same (-1)] .unspecified,
-    -- To a pointer to a function: nothing to check where functions have no alignment.
-    good "cast.fn" (adCast tPU8 (ad 1)) [same 77] (same 77),
-    good "cast.fn.from.int" (adCast tU64 (ad 1)) [u64 77] (same 77),
-    bad "cast.fn.from.zero" (adCast tU64 (ad 1)) [u64 0] .illegal,
+    -- To a pointer to a function: nothing to check where functions have no alignment, and no meaning where the
+    -- alignment is not known (a profile without an architecture).
+    good "cast.fn" (adCast tPU8 (ad 1) (at' "x86_64")) [same 77] (same 77),
+    good "cast.fn.wasm32" (adCast tPU8 (ad 1) (at' "wasm32")) [same 77] (same 77),
+    good "cast.fn.from.int" (adCast tU64 (ad 1) (at' "x86_64")) [u64 77] (same 77),
+    bad "cast.fn.from.zero" (adCast tU64 (ad 1) (at' "x86_64")) [u64 0] .illegal,
+    stuckOn "cast.fn.unknown" (adCast tPU8 (ad 1)) [same 76],
     -- Of a function's address to an aligned pointer: checked.
     good "cast.fn.to.data" (adCast (ad 1) tPU32) [same 76] (same 76),
     bad "cast.fn.to.data.misaligned" (adCast (ad 1) tPU32) [same 77] .illegal,
-    -- Where functions are aligned the model states no check, so only a cast between two such pointers has a meaning.
-    stuckOn "cast.fn.aligned" (adCast tPU8 (ad 1) arm) [same 76],
-    stuckOn "cast.fn.aligned.s390x" (adCast tPU8 (ad 1) z390) [same 76],
-    stuckOn "cast.fn.aligned.int" (adCast tU64 (ad 1) arm) [u64 76],
-    good "cast.fn.aligned.fn" (adCast (ad 1) (ad 13) arm) [same 76] (same 76),
+    -- Where functions are aligned, a misaligned address is illegal; a pointer to a function already promises it.
+    good "cast.fn.aligned" (adCast tPU8 (ad 1) arm) [same 76] (same 76),
+    bad "cast.fn.aligned.misaligned" (adCast tPU8 (ad 1) arm) [same 78] .illegal,
+    good "cast.fn.aligned.s390x" (adCast tPU8 (ad 1) (at' "s390x")) [same 78] (same 78),
+    bad "cast.fn.aligned.s390x.misaligned" (adCast tPU8 (ad 1) (at' "s390x")) [same 77] .illegal,
+    good "cast.fn.aligned.mips64" (adCast tPU8 (ad 1) (at' "mips64")) [same 80] (same 80),
+    bad "cast.fn.aligned.mips64.misaligned" (adCast tPU8 (ad 1) (at' "mips64")) [same 76] .illegal,
+    good "cast.fn.aligned.int" (adCast tU64 (ad 1) arm) [u64 76] (same 76),
+    bad "cast.fn.aligned.int.misaligned" (adCast tU64 (ad 1) arm) [u64 78] .illegal,
+    good "cast.fn.aligned.fn" (adCast (ad 1) (ad 13) arm) [same 77] (same 77),
+    good "cast.fn.aligned.to.data" (adCast (ad 1) tPU32 arm) [same 77] (same 77),
     -- To and from a `volatile` pointer: the address, with the check of the alignment. No access through one.
     good "cast.volatile" (adCast tPU32 (ad 2)) [same 76] (same 76),
     bad "cast.volatile.misaligned" (adCast tPU8 (ad 2)) [same 77] .illegal,
@@ -5858,9 +5867,9 @@ def osBoundChecks : List Whole := [
     want := [.val (.bool false)] },
   { name := "os.unfair.unlock", main := #[lockCall 10 tVoid "lock", lockCall 11 tVoid "unlock", lockCall 12 tBool "trylock",
       ret 13 (.inst 12)], want := [.val (.bool true)] },
-  -- The CPU mask has no meaning here yet (`osReason`).
+  -- The CPU mask of the run's environment, into a set below 1024 bits (SemEnvArms.lean has the sequential calls).
   { name := "os.getaffinity", main := #[bcall 10 (at' 22) "extern:sched_getaffinity" #[.int (at' 22) 0, cIdx 16, .inst 1]] ++
-      ok3, want := [.stuck] }]
+      ok3, want := [.err .unspecified] }]
 
 /-- The two computations are the same in every memory. -/
 def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true

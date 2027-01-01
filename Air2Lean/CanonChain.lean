@@ -404,9 +404,9 @@ theorem fnLookup_shell (p : Prog) : Program.fnLookup { p with funcs := p.funcs.m
   Program.fnLookup_map p _ shell rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
 
 theorem fnLookup_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
-    (hm : q.models = p.models) (hasm : q.asm = p.asm) : q.fnLookup = p.fnLookup := by
+    (hm : q.models = p.models) (hgiven : q.toProgramEnv = p.toProgramEnv) : q.fnLookup = p.fnLookup := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
-  rw [← fnLookup_shell p, ← fnLookup_shell q, ha, hm, hasm]
+  rw [← fnLookup_shell p, ← fnLookup_shell q, ha, hm, hgiven]
 
 theorem names_of_shells {p q : Prog} (h : p.funcs.toList.map shell = q.funcs.toList.map shell)
     (hn : (p.funcs.toList.map (·.name)).Nodup) : (q.funcs.toList.map (·.name)).Nodup := by
@@ -567,12 +567,12 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
     (hm : q.models = p.models)
     (hr : p.models = #[] ∨ sameCalls (modelKeyK p.modelNames.toList) q.funcs.toList p.funcs.toList = true ∧
       Models.ext q = Models.ext p)
-    (hasm : q.asm = p.asm := by rfl) :
+    (hgiven : q.toProgramEnv = p.toProgramEnv := by rfl) :
     Alike p q := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   have hi (name) : q.isModel name = p.isModel name := by
     simp only [Program.isModel, Program.modelNames, hm, isNone_shell, ha]
-  refine { fnLookup := fnLookup_of_shells h hm hasm, models := ⟨hi, fun name args => ?_⟩ }
+  refine { fnLookup := fnLookup_of_shells h hm hgiven, models := ⟨hi, fun name args => ?_⟩ }
   rcases hr with he | ⟨hc, hx⟩
   · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
   · cases hn : p.isModel name with
@@ -581,7 +581,7 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
       have hc := sameCalls_eq hc
       rw [← modelKeyK_eq] at hc
       have hn' := (Bool.and_eq_true_iff.1 hn).1
-      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc, ha, hm, hasm]
+      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc, ha, hm, hgiven]
 
 /-- **Programs whose functions differ in their bodies only call one environment**: they have no open type, or both
 have the same environment and the same calls of the open types. -/
@@ -592,9 +592,9 @@ theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Enviro
       Environment.ext (Tgt := Tgt) q = Environment.ext p) :
     openCall Tgt q = openCall Tgt p := by
   funext tn args
-  -- The open types do not read the assembly blocks.
+  -- The open types do not read the program's environment.
   have hi : q.isOpen tn = p.isOpen tn := congrFun (congrArg (·.2.1)
-    (fnLookup_of_shells (p := { p with asm := .none }) (q := { q with asm := .none }) h hm rfl)) tn
+    (fnLookup_of_shells (p := { p with toProgramEnv := {} }) (q := { q with toProgramEnv := {} }) h hm rfl)) tn
   cases hn : p.isOpen tn with
   | false => simp only [openCall, hi, hn, Bool.false_eq_true, ite_false]
   | true =>

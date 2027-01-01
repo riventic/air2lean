@@ -2,7 +2,8 @@
 # L13 device-effect gate (docs/volatile-effects.md §Device contract, §Inline asm). Run serialized
 # (it calls Lean, and with --export the patched compiler).
 #   check-device.sh               committed AIR: provenance, translation pins, default rejection,
-#                                 device-mode rejections, proofs, semantic mutants
+#                                 device-mode rejections, proofs, the AIR interpreter against the
+#                                 generated code (Interp.lean), semantic mutants
 #   check-device.sh --export OUT  fresh exports with $AIR2LEAN_ZIG_AIR into the empty OUT; each
 #                                 translation must equal the committed Gen.lean except for the
 #                                 profile header line (device_asm.zig needs Zig 0.15.2 or later)
@@ -134,6 +135,10 @@ for module in DeviceEffects DeviceAsm; do
   lake env lean -R "$work/base" -o "$work/base/$module/Gen.olean" "$work/base/$module/Gen.lean"
   LEAN_PATH="$work/base:$lean_path" lake env lean -R "$dir" "$dir/$module/Proofs.lean"
 done
+
+# The AIR interpreter on the declared devices against the generated code: the same results and events.
+lake build Air2Lean.Air.Anon Air2Lean.Air.Normalize Air2Lean.Census Air2Lean.Check
+LEAN_PATH="$work/base:$lean_path" lake env lean --run "$dir/Interp.lean" "$dir"
 
 python3 -B "$dir/device-mutants.py" generate "$work/mutants" > "$work/names"
 while IFS=: read -r name module; do

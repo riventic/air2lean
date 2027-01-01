@@ -1123,20 +1123,20 @@ Constants and external functions: every kind of constant part has a value ([PR16
 model runs the oracle that a certificate gives from the generated definitions (`Sem.Models`,
 [PR1624](https://github.com/riventic/air2lean/pull/1624)); a call of any other function outside the program is stuck.
 Accesses to a lane of a vector and to bits of a host integer have a meaning at every byte order
-([PR1627](https://github.com/riventic/air2lean/pull/1627)); volatile accesses have none yet.
+([PR1627](https://github.com/riventic/air2lean/pull/1627)).
 Calls through a function pointer run the function at that address (`Sem.callPtr`, [PR1634](https://github.com/riventic/air2lean/pull/1634)); `@returnAddress` and the
 transcendental functions read the oracle as the generated code does ([PR1632](https://github.com/riventic/air2lean/pull/1632)); operands, arguments and results
 with undefined parts are carried as bytes, and only the use of an undefined part is `.unspecified` ([PR1640](https://github.com/riventic/air2lean/pull/1640)).
 Casts that reinterpret the bytes of an aggregate or a vector up to Zig 0.16, at either byte order, and coercions in memory have a
 meaning, and an `unreachable` without a safety check is illegal behaviour ([PR1621](https://github.com/riventic/air2lean/pull/1621)). A call that a row of the OS model binds runs
-the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
+the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637)). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
 interpreter covers 21,728 of 21,886 accepted functions (2026-12-30). An `undefined` pointer in an operand reads the oracle word that
 the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
 `Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Inline assembly ([PR1667](https://github.com/riventic/air2lean/pull/1667)): `Sem.evalAsm` runs an allowlisted
 block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
-functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
+functions with a block were covered then, not the two device blocks (covered since PR1704) and a spin hint. Certificates
 over assembly are open (V02).
 `std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
@@ -1146,6 +1146,17 @@ signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused wi
 Flagged float operations ([PR1686](https://github.com/riventic/air2lean/pull/1686)): the interpreter runs the program that
 `FastMath.lower` makes, on expressions (`Sem.Value.expr`), so that pass is a part of the trusted semantics of a program with
 them ([§Flagged floats](docs/air-semantics.md#flagged-floats)). Certificates over them are open (V02).
+The environment of a program ([PR1704](https://github.com/riventic/air2lean/pull/1704)): a `Program` carries its assembly
+blocks, its declared device and the operating system's answers (`ProgramEnv`), and the interpreter runs ZigLean's
+operations on them, whatever they are. Loads and stores of 8 to 64 bit integers through `volatile` pointers and declared
+`asm volatile` are events of the device (DEV-01), and `sched_getaffinity` has a meaning in a sequential function too. What
+a program is not given has no meaning and counts as not covered. No certificate is made for a function with a device's
+step or with `sched_getaffinity` yet (V02).
+A cast to a pointer to a function ([PR1720](https://github.com/riventic/air2lean/pull/1720)) checks the target's function alignment (`ptrAlign?`,
+`fnAlign?`), in the generated code and in the interpreter, where a cast that involves an optional pointer to a function without
+a stated alignment has no meaning yet; the checker rejects such a cast where the profile does not give the alignment.
+The interpreter covers 23,147 of 23,197 accepted functions (2026-12-31). Left:
+48 casts that involve an optional pointer to a function (`illegal-behavior/fnalign.zig`), a union without a stored tag and a spin hint.
 
 ## V02 — Normalization and emission preservation
 
@@ -1170,7 +1181,7 @@ examples have it, and 12020 of the 12213 for which the census generates a certif
 
 Certificates cover loads and stores of every type with a dictionary, at 64-bit and 32-bit little endian and 64-bit big endian
 ([PR1639](https://github.com/riventic/air2lean/pull/1639)), accesses through bit-pointers and lane pointers ([PR1642](https://github.com/riventic/air2lean/pull/1642)), programs with a model registry, with one
-equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
+equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)) (also for a model that is called through its address alone, by its exported signature, [PR1706](https://github.com/riventic/air2lean/pull/1706)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
 elaborate every certificate that the census counts and pins the rejected ones ([PR1618](https://github.com/riventic/air2lean/pull/1618)); no scheduled job runs it yet
 (ledger `certificates-not-elaborated`). Packed structs of integers, `bool`s, floats, enums and such structs
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
@@ -1182,7 +1193,9 @@ policies are evaluated on reduced terms, so that 865 of the 970 certificates pin
 family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
 ([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
 assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
-names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
+names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). `Io.async` and the `await` and `cancel` of an `Io.Future` are
+covered, with the tasks, unless the result has an error of a declared set
+([PR1708](https://github.com/riventic/air2lean/pull/1708)). Open: assembly outputs into a local kept in `Locals`, vector
 operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a call, a load or a loop gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 

@@ -62,7 +62,9 @@ theorem execInst_laneOp (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBody 
       have hc : execInst c ⟨x, t, .bitcast s a⟩ rest env =
           liftMem (evalMem c.func env ⟨x, t, .bitcast s a⟩) >>= fun v => execBody c rest (env.set x t v) := by
         rw [execInst] <;> rfl
-      rw [hc, evalMem_lane (by rw [hb]; exact h), execInst_quiet c x t rest env (op := .elemPtr a .void) rfl]
+      have hl : c.func.laneTy t = true := by rw [hb]; exact h
+      have he : envStep? c.prog.toProgramEnv c.func env ⟨x, t, .elemPtr a .void⟩ = none := if_pos hl
+      rw [hc, evalMem_lane hl, execInst_quiet c x t rest env (op := .elemPtr a .void) rfl, evalOn, he]
     · rfl
 
 /-- **The rewrite of the head keeps a list's run**, in every context that runs `f` with some
