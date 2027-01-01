@@ -72,6 +72,15 @@ theorem after_run_ite (c : Prop) [Decidable c] (x y : StateT σ M α) (s : σ) (
 theorem after_lead_ite (c : Prop) [Decidable c] (x y : M (α × σ)) (k : α → σ → M β) :
     after (lead (if c then x else y)) k = if c then after (lead x) k else after (lead y) k := by split <;> rfl
 
+/-- `allocSlots`, and `k` on the addresses. -/
+def slotsTo [BodyMonad M Tgt] (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) : M β := allocSlots ss >>= k
+
+@[congr] theorem slotsTo_congr [BodyMonad M Tgt] {ss ss' : List (InstId × Nat × Nat)} (h : ss = ss')
+    (k : List (InstId × Zig.Ptr) → M β) : slotsTo ss k = slotsTo ss' k := h ▸ rfl
+
+theorem allocSlots_bind [BodyMonad M Tgt] (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
+    allocSlots ss >>= k = slotsTo (lead ss) k := rfl
+
 variable [LawfulMonad M]
 
 theorem after_pure (a : α) (s : σ) (k : α → σ → M β) : after (pure (a, s)) k = k a s := by
@@ -92,6 +101,12 @@ theorem after_afterRes [BodyMonad M Tgt] (x : Result γ) (f : γ → M (α × σ
 theorem after_map (x : M γ) (g : γ → α) (h : γ → σ) (k : α → σ → M β) :
     after ((fun c => (g c, h c)) <$> x) k = x >>= fun c => k (g c) (h c) := by simp only [after, bind_map_left]
 
+theorem slotsTo_nil [BodyMonad M Tgt] (k : List (InstId × Zig.Ptr) → M β) : slotsTo [] k = k [] := pure_bind ..
+theorem slotsTo_cons [BodyMonad M Tgt] (a : InstId) (size align : Nat) (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
+    slotsTo ((a, size, align) :: ss) k =
+      afterMem (lead (Zig.allocStack size align)) fun p => slotsTo ss fun ps => k ((a, p) :: ps) := by
+  simp only [slotsTo, allocSlots, afterMem, lead, bind_assoc, pure_bind]
+
 end
 
 section
@@ -110,14 +125,6 @@ def switchTo {β : Type} (l : List SwitchCase) (c : Ctx M) (x : Value) (el : Arr
 @[congr] theorem switchTo_congr {β : Type} {l l' : List SwitchCase} (h : l = l') (c : Ctx M) (x : Value) (el : Array Inst)
     (env : Env) (fr : Frame) (k : Exit → Frame → M β) : switchTo l c x el env fr k = switchTo l' c x el env fr k := h ▸ rfl
 
-/-- `allocSlots`, and `k` on the addresses. -/
-def slotsTo {β : Type} (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) : M β := allocSlots ss >>= k
-
-@[congr] theorem slotsTo_congr {β : Type} {ss ss' : List (InstId × Nat × Nat)} (h : ss = ss')
-    (k : List (InstId × Zig.Ptr) → M β) : slotsTo ss k = slotsTo ss' k := h ▸ rfl
-
-theorem allocSlots_bind {β : Type} (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
-    allocSlots ss >>= k = slotsTo (lead ss) k := rfl
 theorem execBody_bind {β : Type} (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) (k : Exit × Frame → M β) :
     (execBody c l env).run fr >>= k = bodyTo (lead l) c env fr fun e fr => k (e, fr) := rfl
 
@@ -227,14 +234,6 @@ theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Fram
     (liftMem x >>= k).run fr = afterMem (lead x) fun a => (k a).run fr := liftMem_bind_run x k fr
 theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftR x >>= k).run fr = afterRes (lead x) fun a => (k a).run fr := liftMem_bind_run _ k fr
-
-omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
-theorem slotsTo_nil (k : List (InstId × Zig.Ptr) → M β) : slotsTo [] k = k [] := pure_bind ..
-omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
-theorem slotsTo_cons (a : InstId) (size align : Nat) (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
-    slotsTo ((a, size, align) :: ss) k =
-      afterMem (lead (Zig.allocStack size align)) fun p => slotsTo ss fun ps => k ((a, p) :: ps) := by
-  simp only [slotsTo, allocSlots, afterMem, lead, bind_assoc, pure_bind]
 
 omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
