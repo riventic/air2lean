@@ -135,6 +135,23 @@ pub noinline fn constOdd() Odd {
 pub noinline fn constRec(p: *Rec) void {
     p.* = .{ .id = 3, .w = .{ .n = 4 }, .o = .{ .u = 5 } };
 }
+pub noinline fn constWords() [2]Word {
+    const r = [2]Word{ .{ .n = 1 }, .{ .b = .{ 1, 2, 3, 4 } } };
+    return r;
+}
+pub noinline fn constOdds(p: *[2]Odd) void {
+    p.* = .{ .{ .u = 1 }, .{ .i = -2 } };
+}
+/// A union in a struct in an array, and in an optional.
+pub noinline fn constRecs(i: u1) [2]Rec {
+    const r = [2]Rec{ .{ .id = i, .w = .{ .n = 4 }, .o = .{ .u = 5 } }, .{ .id = 6, .w = .{ .f = 1 }, .o = .{ .i = -7 } } };
+    return r;
+}
+pub noinline fn constMaybe(p: *?Word, set: bool) ?Word {
+    const r: ?Word = .{ .b = .{ 1, 2, 3, 4 } };
+    p.* = r;
+    return if (set) r else null;
+}
 pub noinline fn constArgument() u32 {
     return wordInt(.{ .n = 9 }) +% bitsInt(.{ .u = 8 });
 }
@@ -278,6 +295,10 @@ export fn roots() void {
     _ = &constBits;
     _ = &constOdd;
     _ = &constRec;
+    _ = &constWords;
+    _ = &constOdds;
+    _ = &constRecs;
+    _ = &constMaybe;
     _ = &constArgument;
     _ = &rec;
     _ = &recWord;

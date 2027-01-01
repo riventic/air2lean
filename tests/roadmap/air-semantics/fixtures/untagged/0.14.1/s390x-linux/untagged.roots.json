@@ -33,7 +33,7 @@
  "src": {
   "file": "untagged.zig",
   "module": "untagged",
-  "decl_line": 251
+  "decl_line": 268
  },
  "params": [],
  "noalias": [],
@@ -47,21 +47,21 @@
    "id": 0,
    "tag": "dbg_stmt",
    "ty": 0,
-   "line": 55,
+   "line": 59,
    "column": 9
   },
   {
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 0,
-   "line": 60,
+   "line": 64,
    "column": 9
   },
   {
    "id": 5,
    "tag": "dbg_stmt",
    "ty": 0,
-   "line": 60,
+   "line": 64,
    "column": 28
   },
   {

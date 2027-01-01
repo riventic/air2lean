@@ -45,6 +45,17 @@ MUTANTS = {
 # Changes of the generated types, in a module of a few functions. export -> (the functions, name -> (text, its
 # replacement, the theorem that fails first)): a field's byte order, the padding bits in memory, the undefined bits.
 TYPE_MUTANTS = {
+    f'0.17.1/{BIG}': (['oddSigned', 'storeOdd', 'wordInt'], {
+        'untagged-field-other-order': ('Zig.intEncExt .big true 24; Zig.PackedU.getOf .big 32 (BitVec 24) u.bytes)',
+                                       'Zig.intEncExt .big true 24; Zig.PackedU.getOf .little 32 (BitVec 24) u.bytes)',
+                                       'air_oddSigned_rawField0_1'),
+        'untagged-field-other-bytes': ('Zig.Raw.get (BitVec 32) u.bytes', 'Zig.Raw.get (BitVec 32) u.bytes.reverse',
+                                       'air_wordInt_rawField0_0'),
+        'untagged-padding-kept': ('encode v := Zig.Packed.encodeExt .big v', 'encode v := v.bytes.toArray',
+                                  'air_storeOdd_stored1'),
+        'untagged-undefined-determined': ('mask u := Zig.PackedU.maskOf 24 (Zig.PackedU.leBytes .big 32 u.bytes.toArray)',
+                                          'mask _ := BitVec.allOnes 24', 'air_oddSigned_packed0'),
+    }),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/untagged_certificates.py'

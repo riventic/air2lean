@@ -300,4 +300,32 @@ theorem constAgg_rawUnion {v : Val} {w w' : Value} (ht : unionTagVal? f t idx = 
 
 end
 
+/-! ## Constants with such a union in them
+
+A constant's value from those of its parts, for the constants in which `rfl` would compute the bytes of a union. -/
+
+section
+variable {f : Func} {t : TyId} {v : Val} {w : Value}
+
+theorem constAggs_nil : constAggs f [] = pure [] := by simp only [constAggs]
+
+theorem constAggs_cons {vs : List Val} {ws : List Value} (h : constAgg f v = pure w) (hs : constAggs f vs = pure ws) :
+    constAggs f (v :: vs) = pure (w :: ws) := by simp only [constAggs, h, hs, pure_bind]
+
+theorem constAgg_ofItems {vs : List Val} {ws : List Value} (hn : (aggCount? f t == some vs.length) = true)
+    (h : constAggs f vs = pure ws) : constAgg f (.agg t ⟨vs⟩) = pure (.ofList ws) := by
+  simp only [constAgg, hn, h, ↓reduceIte, pure_bind]
+
+theorem constAgg_ofSome (ht : optTy f t = true) (h : constAgg f v = pure w) :
+    constAgg f (.optSome t v) = pure (.optSome w) := by simp only [constAgg, ht, h, ↓reduceIte, pure_bind]
+
+theorem constAgg_ofOk (ht : isErrorUnion f t = true) (h : constAgg f v = pure w) :
+    constAgg f (.errUnionOk t v) = pure (.errOk w) := by simp only [constAgg, ht, h, ↓reduceIte, pure_bind]
+
+theorem constAgg_ofUnion {k : Nat} {tag : Value} (hk : unionTagVal? f t k = some tag) (ht : unionTy f t = true)
+    (h : constAgg f v = pure w) : constAgg f (.unionVal t k v) = pure (.ofList [tag, w]) := by
+  simp only [constAgg, hk, ht, h, ↓reduceIte, pure_bind]
+
+end
+
 end Air2Lean.Sem

@@ -2509,9 +2509,9 @@ def noPtrSetOf (f : Func) (tys : Array TyId) : String :=
 
 def noPtrSet (f : Func) : String := noPtrSetOf f (structTys f)
 
-/-- The encoding and decoding of the `extern` or `packed` union type `t` of `f`: its bytes (`Air2Lean/CertUntagged.lean`).
+/-- The encoding and decoding of the `extern` or `packed` union `n` (`layout`): its bytes (`Air2Lean/CertUntagged.lean`).
 Folded: a step uses that the decoding undoes the encoding, and the facts of the fields (`rawUnionFacts`). -/
-def rawUnionDecls (c : StructCtx) (n : String) : Except String (Array String) := do
+def rawUnionDecls (c : StructCtx) (n layout : String) : Except String (Array String) := do
   let some (_, lean) := c.structNames.find? (·.1 == n) | throw s!"the union {n} without a generated type"
   let x := unionName n
   return #[
@@ -2521,6 +2521,7 @@ def rawUnionDecls (c : StructCtx) (n : String) : Except String (Array String) :=
     s!"def {x}.dec (v : Value) : {x} := decRaw {rawMk n} v",
     s!"theorem {x}.dec_enc (u : {x}) : {x}.dec ({x}.enc u) = u := decRaw_encRaw (fun _ => rfl) u",
     s!"theorem {x}.noCell (u : {x}) : ({x}.enc u).noCell = true := (rfl)",
+    s!"theorem {x}.valOk \{n : String} \{fields : Array (String × TyId)} (u : {x}) : valOk (.union n {str layout} none fields) ({x}.enc u) = true := (rfl)",
     s!"theorem {x}.storeAs \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)",
     s!"    (ptr : Zig.Ptr → motive) (other : Value → motive) :",
     s!"    storeAs.match_1 (motive := fun _ => motive) ({x}.enc u) int bool ptr other = other ({x}.enc u) := (rfl)",
@@ -2531,11 +2532,15 @@ def rawUnionDecls (c : StructCtx) (n : String) : Except String (Array String) :=
     s!"    (float : (v : Value) → (fmt : Zig.FloatFmt) → (x : Zig.Float fmt) → v = .float fmt x → motive) (other : Value → motive) :",
     s!"    evalPure.match_13 (motive := fun _ => motive) ({x}.enc u) bool float other = other ({x}.enc u) := (rfl)",
     -- The selector of a `switch` and one of its items (`Sem.itemEq`).
-    s!"theorem {x}.selector (u : {x}) : ({x}.enc u).selector = pure ({x}.enc u) := (rfl)",
+    s!"theorem {x}.selector (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → Result Value) (bool : Bool → Result Value)",
+    s!"    (err : String → Result Value) (ptr : Zig.Ptr → Result Value) (agg : Value → Value → Result Value) (other : Value → Result Value) :",
+    s!"    Value.selector.match_1 (motive := fun _ => Result Value) ({x}.enc u) int bool err ptr (fun bs => pure (.bytes bs)) agg other = pure ({x}.enc u) := (rfl)",
+    s!"theorem {x}.caseHit \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    caseHit.match_3 (motive := fun _ => motive) ({x}.enc u) int ptr other = other ({x}.enc u) := (rfl)",
     s!"theorem {x}.itemEq \{motive : Type} (u v : {x}) (bool : Bool → Bool → motive) (err : String → String → motive)",
     s!"    (other : Value → Value → motive) :",
     s!"    itemEq.match_1 (motive := fun _ _ => motive) ({x}.enc u) ({x}.enc v) bool err other = other ({x}.enc u) ({x}.enc v) := (rfl)",
-    s!"attribute [local air_sem] {x}.dec_enc {x}.noCell {x}.storeAs {x}.cmpPtr {x}.cmpPure {x}.selector {x}.itemEq", ""]
+    s!"attribute [local air_sem] {x}.dec_enc {x}.noCell {x}.valOk {x}.storeAs {x}.cmpPtr {x}.cmpPure {x}.selector {x}.caseHit {x}.itemEq", ""]
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
@@ -2646,7 +2651,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
 
 /-- The declarations of the union type `t` (`structTys`). -/
 def unionDeclsOf (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := match f.types[t]? with
-  | some (.union n _ none _) => rawUnionDecls c n
+  | some (.union n layout none _) => rawUnionDecls c n layout
   | _ => unionDecls c f t
 
 /-- The structs, enums and unions among the type `t` and its fields, payloads or items, by Zig name: a type
@@ -3398,10 +3403,10 @@ def arrayConsts (f : Func) : List Val :=
       (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
     fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
 
-/-- The constants of `extern` and `packed` unions in the constant `v` that are in no array and in no other one. -/
+/-- The constants of `extern` and `packed` unions in the constant `v`, at any depth. -/
 partial def rawConstsIn (f : Func) (v : Val) : Array Val := match v with
-  | .unionVal t _ p => if isRawUnion f t then #[v] else rawConstsIn f p
-  | .agg t elems => if isArray f t || isVector f t then #[] else elems.flatMap (rawConstsIn f)
+  | .unionVal t _ p => (if isRawUnion f t then #[v] else #[]) ++ rawConstsIn f p
+  | .agg _ elems => elems.flatMap (rawConstsIn f)
   | .optSome _ v | .errUnionOk _ v => rawConstsIn f v
   | _ => #[]
 
@@ -3413,13 +3418,10 @@ def rawConsts (f : Func) : List Val :=
 /-- The fields of `extern` and `packed` unions that `f` reads (`false`) or makes a union of (`true`). -/
 def rawFields (f : Func) : List (Bool × TyId × Nat) :=
   let tys := instTys f
-  let rec ofConst : Val → List (Bool × TyId × Nat)
-    | .unionVal t k v => (true, t, k) :: ofConst v
-    | _ => []
   (((allInsts f.body).filterMap fun i => match i.op with
     | .structFieldVal a k => ((valTy? tys a).filter (isRawUnion f)).map (false, ·, k)
     | .unionInit k _ => if isRawUnion f i.ty then some (true, i.ty, k) else none
-    | _ => none).toList ++ (rawConsts f).flatMap ofConst).eraseDups
+    | _ => none).toList ++ (rawConsts f).filterMap fun | .unionVal t k _ => some (true, t, k) | _ => none).eraseDups
 
 /-- An array constant without a generated term (`constTerm`) is outside the fragment: `arrayFacts` cannot state its value. -/
 def arrayConstReason (c : StructCtx) (f : Func) : Except String Unit := do
@@ -4664,21 +4666,35 @@ def unionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
 
 /-- The proof that the constant `v` has the value of its generated term (`constTerm`): one of an `extern` or `packed`
-union by `rawUnionFacts`' rule of its field and the proof of its payload. -/
+union by `rawUnionFacts`' rule of its field and the proof of its payload, one with such a union in it from its parts. -/
 partial def rawConstProof (c : StructCtx) (f : Func) (air : String) (v : Val) : Option String := do
+  let sub := rawConstProof c f air
+  if (rawConstsIn f v).isEmpty then
+    return match v with
+      | .int t _ => if isPackedVal f t then s!"({air}_packed{t}.const rfl rfl)" else "rfl"
+      | _ => "rfl"
   match v with
+  | .agg _ elems =>
+    return s!"(constAgg_ofItems rfl {(← elems.mapM sub).foldr (fun p ps => s!"(constAggs_cons {p} {ps})") "constAggs_nil"})"
+  | .optSome _ v => return s!"(constAgg_ofSome rfl {← sub v})"
+  | .errUnionOk _ v => return s!"(constAgg_ofOk rfl {← sub v})"
   | .unionVal t k p =>
-    if !isRawUnion f t then some "rfl" else
+    if !isRawUnion f t then return s!"(constAgg_ofUnion rfl rfl {← sub p})"
     let .union n _ _ fields ← f.types[t]? | none
     let a ← constTerm c f p
     let (_, ft) ← fields[k]?
     let sc ← fieldScalar? f ft
     let back := s!"({(leftInverse? c f ft).getD "(fun _ => rfl)"} {a})"
     let init := s!"(fun a : {sc.lean} => {← rawInitTerm? c f t k "a"})"
-    some <| s!"(constAgg_rawUnion rfl {← rawConstProof c f air p}\n    ({air}_rawInit{t}_{k} {sc.enc a} (congrArg {sc.encF} {back}))).trans\n" ++
+    some <| s!"(constAgg_rawUnion rfl {← sub p}\n    ({air}_rawInit{t}_{k} {sc.enc a} (congrArg {sc.encF} {back}))).trans\n" ++
       s!"    (congrArg (fun a => pure ({unionName n}.enc ({init} a))) {back})"
-  | .int t _ => if isPackedVal f t then some s!"({air}_packed{t}.const rfl rfl)" else some "rfl"
-  | _ => some "rfl"
+  | _ => none
+
+/-- The generated read of the field `k` of the `extern` or `packed` union type `t`. -/
+def rawGet? (c : StructCtx) (f : Func) (t : TyId) (k : Nat) : Option String := do
+  let some ty@(.union n _ none fields) := f.types[t]? | none
+  let (_, lean) ← c.structNames.find? (·.1 == n)
+  some s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) s!"get_{(← fields[k]?).1}"}"
 
 /-- The `extern` and `packed` unions of `f` (`Air2Lean/CertUntagged.lean`): that each is one, a read of a field and
 `union_init` as the generated code has them, and the value of each constant. -/
@@ -4689,9 +4705,9 @@ def rawUnionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Arr
     names := names ++ [s!"{air}_raw{t}"]
     out := out.push s!"theorem {air}_raw{t} : structTy {air} {t} = false ∧ unionTy {air} {t} = false ∧ untaggedUnion {air} {t} = true := ⟨rfl, rfl, rfl⟩"
   for (make, t, k) in rawFields f do
-    let some ty@(.union n layout none fields) := f.types[t]? | continue
-    let some (m, p) := fields[k]? | continue
-    let (some (_, lean), some sc) := (c.structNames.find? (·.1 == n), fieldScalar? f p) | throw s!"function {f.name}: a field of the union {n} without a rule"
+    let some (.union n layout none fields) := f.types[t]? | continue
+    let some (_, p) := fields[k]? | continue
+    let some sc := fieldScalar? f p | throw s!"function {f.name}: a field of the union {n} without a rule"
     let x := unionName n
     let big := f.dialect.bigEndian
     -- The dictionary of a field of an `extern` union, and its values, by the rules of a value in memory.
@@ -4709,7 +4725,7 @@ def rawUnionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Arr
           s!"  rawInit_{rule} (bytes := {rawBytes n}) {field}{value} (init := fun a : {sc.lean} => {term}) {proof} h"]
     else
       let proof := if layout == "packed" && !big then "(fun u => (getOf_little u.bytes).symm)" else "(fun _ => rfl)"
-      let get := s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) s!"get_{m}"}"
+      let some get := rawGet? c f t k | continue
       names := names ++ [s!"{air}_rawField{t}_{k}"]
       out := out.push <| s!"theorem {air}_rawField{t}_{k} (u : {x}) : rawFieldVal {air} {t} {k} ({x}.enc u) = {sc.encF} <$> {get} u :=\n" ++
         s!"  rawFieldVal_{rule} (bytes := {rawBytes n}) {field} (get := {get}) {proof} u"
@@ -4833,7 +4849,11 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
     let some term := constTerm c f v | throw s!"function {f.name}: an array constant without a generated term"
     names := names ++ [s!"{air}_array{k}"]
     -- That an error is one of its declared set compares names, which `rfl` unfolds only so.
-    let proof := if v.constTy?.any (hasDeclaredErr f) then "by with_unfolding_all rfl" else "rfl"
+    let proof ← if v.constTy?.any (hasDeclaredErr f) then pure "by with_unfolding_all rfl" else
+      if (rawConstsIn f v).isEmpty then pure "rfl" else
+        match rawConstProof c f air v with
+        | some proof => pure proof
+        | none => throw s!"function {f.name}: an array constant with an untagged union without a proof"
     out := out.push s!"{itemsOption (constItems v)}theorem {air}_array{k} : constAgg {air}.noBody {printVal v} =\n    pure {sc.enc term} := {proof}"
   for i in allInsts f.body do
     let .aggregateInit elems := i.op | continue
@@ -8183,6 +8203,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ (← localFacts f (airName f))
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
+  -- The facts have opened the encodings and the fields of untagged unions. Later only the facts count, and a unification
+  -- that fails would compute the bytes of a constant.
+  let raw := (frag.flatMap fun (f : Func) =>
+    (structTys f).filterMap (fun (t : TyId) => match f.types[t]? with
+      | some (.union n _ none _) => some s!"{unionName n}.enc"
+      | _ => none) ++
+    (rawFields f).toArray.filterMap fun (make, t, k) => if make then none else rawGet? structs f t k).toList.eraseDups
+  unless raw.isEmpty do lines := lines ++ #[s!"attribute [local irreducible] {" ".intercalate raw}", ""]
   let callStep (f g : Func) : Option DefinedStep :=
     let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) g
     let errs := if (structs.errs f).contains (.call g.name) && errLaws.any (·.name == g.name) then some (of .errs) else none
