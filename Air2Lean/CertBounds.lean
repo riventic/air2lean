@@ -2,17 +2,29 @@ import Air2Lean.Emit
 import Air2Lean.Sem
 
 /-!
-# The bounds of slicings and copies in certificates
+# The bounds of slicings, copies and shifts in certificates
 
 The generated code checks the bounds of a slicing (`Zig.checkSliceEnd`) and the counts of a copy whose source
 is the item pointer of a slice (`Zig.checkCopyLen`, `Zig.memcpy`) itself. The AIR semantics has only the
-instructions that Sema puts before them: a comparison with a branch to a panic. The two agree where that check
-decides the generated one. `boundsReason` finds out whether it does, for every slicing and copy of a function:
+instructions that Sema puts before them: a comparison with a branch to a panic. For the count of a shift it is
+the other way round: the AIR semantics checks it at the shift (`Zig.shlChk`), and the generated code leaves it to
+Sema's check (`FCtx.shiftGuard?`). The two agree where that check comes first and decides the other one.
+`boundsReason` finds out whether it does, for every slicing, copy and shift of a function:
 from the conditions of the branches on the way to it, and from the unsigned sums and differences that did not
 wrap. The certificate's proof (`Certificate.boundsStep`) then does the same with `omega`, so a wrong answer here
 is a proof that fails, never a wrong certificate. -/
 
-namespace Air2Lean.Certificate
+namespace Air2Lean
+
+/-- The width and the check of a shift that the generated code runs without one of its own
+(`FCtx.shiftCountGuarded`), where the AIR semantics still checks the count (`Zig.shlChk`, `Zig.shrChk`). -/
+def FCtx.guardedShift? (fc : FCtx) (shift : InstId) (op : ShiftOp) (x count : Val) : Option (Nat × ShiftGuard) :=
+  match op, fc.valTy x with
+  | .shl, .int _ w | .shr, .int _ w =>
+    if shiftCountBelow w count then none else (fc.shiftGuard? shift count w).map (w, ·)
+  | _, _ => none
+
+namespace Certificate
 
 /-- What a bound is about: the number of an operand, or the length of a slice. -/
 inductive BoundAtom where
@@ -132,6 +144,12 @@ partial def check (b : Bounds) (facts : Array LinSum) :
         unless holds ((b.count total).sub used) do
           throw s!"inst {i.id}: a slicing whose bounds the code does not check"
       b.check facts rest
+    | .shift op x n => do
+      if let some (w, guard) := b.fc.guardedShift? i.id op x n then
+        if guard == .after then throw s!"inst {i.id}: a shift before the check of its count"
+        unless holds (({ const := w - 1 } : LinSum).sub (b.num n)) do
+          throw s!"inst {i.id}: a shift whose count the code does not check on the way to it"
+      b.check facts rest
     | .memcpy _ dst src => do
       if let some m := b.fc.copyCount? src then
         let n := match b.fc.count? dst with
@@ -177,17 +195,27 @@ def boundsCtx (f : Func) : FCtx :=
     else { f with types := f.types ++ Array.replicate (f.types.size + 2) .void }
   mkFCtx f #[] #[] #[f.name] #[]
 
-/-- Does the generated code of `f` check a bound that the AIR does not have? -/
-def checksBounds (f : Func) : Bool :=
+/-- Is a shift of `f` one of `FCtx.guardedShift?`? -/
+def guardsShift (f : Func) : Bool :=
   let fc := boundsCtx f
   fc.allInsts.any fun i => match i.op with
+    | .shift op x n => (fc.guardedShift? i.id op x n).isSome
+    | _ => false
+
+/-- Does a check of `f` decide one that only the other side has: of a slicing or a copy in the generated code,
+of the count of a shift in the AIR semantics? -/
+def checksBounds (f : Func) : Bool :=
+  let fc := boundsCtx f
+  guardsShift f || fc.allInsts.any fun i => match i.op with
     | .slice p _ => (fc.sliceSource p).2.isSome
     | .memcpy _ _ src => (fc.copyCount? src).isSome
     | _ => false
 
-/-- Why the checks of a slicing or copy of `f` do not follow from the code before it. -/
+/-- Why the checks of a slicing, copy or shift of `f` do not follow from the code before it. -/
 def boundsReason (f : Func) : Except String Unit := do
   if checksBounds f then
     let _ ← ({ fc := boundsCtx f : Bounds }.check #[] f.body.toList).run {}
 
-end Air2Lean.Certificate
+end Certificate
+
+end Air2Lean

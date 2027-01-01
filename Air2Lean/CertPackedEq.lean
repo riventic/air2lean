@@ -142,9 +142,6 @@ theorem packedEq_det [DecidableEq E] (h : PackedVia d i enc) (hr : d.Reads) (hm 
     (hr _ (h.ok _)).symm.trans ((congrArg d.inst.ofBits hb).trans (hr _ (h.ok _)))
   exact congrArg dec ((show enc (dec w) = w from hw).symm.trans (he.trans hw'))
 
-/-- The generated `!=` of two structures. -/
-theorem not_beq [BEq E] (a b : E) : (!(a == b)) = (a != b) := rfl
-
 end Cert
 
 end Air2Lean.Sem

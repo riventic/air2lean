@@ -266,6 +266,15 @@ theorem checkSliceEnd_of {w e : Nat} {len start k : BitVec w} (h : start.toNat +
 theorem checkCopyLen_of {w : Nat} {a b : BitVec w} (h : a.toNat = b.toNat) : Zig.checkCopyLen a b = pure () := by
   simp only [Zig.checkCopyLen, BitVec.eq_of_toNat_eq h, ↓reduceIte]
 
+/-- A shift below Sema's check of its count, which the generated code does not check again. -/
+theorem shlChk_of {n m : Nat} {a : BitVec n} {b : BitVec m} (h : b.toNat < n) :
+    Zig.shlChk a b = pure (Zig.shl a b) := by
+  simp [Zig.shlChk, Zig.shiftCountOk, h]
+
+theorem shrChk_of {n m : Nat} {s : Bool} {a : BitVec n} {b : BitVec m} (h : b.toNat < n) :
+    Zig.shrChk s a b = pure (Zig.shr s a b) := by
+  simp [Zig.shrChk, Zig.shiftCountOk, h]
+
 @[air_sem] theorem checkCopyLen_self {w : Nat} (a : BitVec w) : Zig.checkCopyLen a a = pure () := checkCopyLen_of rfl
 
 /-- `@memcpy` with the destination's count for the source's, which are equal. -/
