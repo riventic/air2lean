@@ -30,6 +30,7 @@ partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
     | some (.optional c) | some (.array _ c _) | some (.vector _ c) | some (.future c) => hasDeclaredErr f c
     | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
+    | some (.tuple fields) => fields.any (hasDeclaredErr f)
     | _ => false
 
 /-- Has the type `t` a test of its errors (`Sem.TypedOn`)? A tagged union with a declared error in it has none. -/
@@ -38,6 +39,7 @@ partial def hasErrTest (f : Func) (t : TyId) : Bool :=
     | some (.errorSet _) => true
     | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) | some (.future c) => hasErrTest f c
     | some (.struct _ _ fields) => fields.all fun (_, c) => hasErrTest f c
+    | some (.tuple fields) => fields.all (hasErrTest f)
     | _ => false
 
 /-- The instructions of `body` up to its loops: nested bodies are part of it, the body of a loop is not. -/
@@ -106,6 +108,7 @@ partial def sameErrs (g : Func) (u : TyId) (f : Func) (t : TyId) : Bool :=
   | some (.errorUnion s c), some (.errorUnion s' c') => sameErrs g s f s' && sameErrs g c f c'
   | some (.optional c), some (.optional c') | some (.array _ c _), some (.array _ c' _) => sameErrs g c f c'
   | some (.struct n ..), some (.struct n' ..) => n == n'
+  | some (.tuple us), some (.tuple ts) => us.size == ts.size && (us.zip ts).all fun (u, t) => sameErrs g u f t
   | _, _ => !hasDeclaredErr g u && !hasDeclaredErr f t
 
 /-- What says that every error in the value `v` of the type `t` has a name of its set, or where the one comes from of which
@@ -140,9 +143,12 @@ partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v 
     | .wrapErr a => match f.types[t]? with
       | some (.errorUnion s _) => known s a
       | _ => other
-    | .aggregateInit elems => match f.types[t]? with
+    | .aggregateInit elems =>
+      let all (ts : Array TyId) := if elems.size == ts.size then each (ts.zip elems) else other
+      match f.types[t]? with
       | some (.array _ c _) => each (elems.map (c, ·))
-      | some (.struct _ _ fields) => if elems.size == fields.size then each ((fields.map (·.2)).zip elems) else other
+      | some (.struct _ _ fields) => all (fields.map (·.2))
+      | some (.tuple fields) => all fields
       | _ => other
     -- The value of a `br` out of a loop is a variable after the loop.
     | .block _ => (r.brs.getD x #[]).foldlM (init := #[]) fun out (k, a) => do

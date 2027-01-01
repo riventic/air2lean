@@ -10,6 +10,7 @@ import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
+import Air2Lean.SemTuple
 import Proofs.Threads.Gen
 
 set_option linter.unusedSimpArgs false
@@ -24,7 +25,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `threads.parallelCounter`: inst 26: a store of a type outside the fragment: another type
+* `threads.parallelCounter`: an escaping local allocated in or after a loop
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.

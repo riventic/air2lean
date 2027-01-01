@@ -1,4 +1,5 @@
 import Air2Lean.SemOpen
+import Air2Lean.SemStruct
 
 /-!
 # Calls of the environment with every kind of value

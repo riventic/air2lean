@@ -50,7 +50,9 @@ CHECKED = [
     # `widen` returns its callee's error union with a larger error set.
     (('tuple-memory', [f'air/{v}/tuple_fields' for v in VERSIONS], 'tuple_fields', ['check', 'widen']), {
         'coercion-drops-error': (
-            'widen', 'let i2 ← pure (i1)', 'let i2 ← pure (match i1 with | .error _ => .ok 0 | v => v)')}),
+            # It calls `check`, so its `_complete` theorem opens the generated definition too.
+            'widen', 'let i2 ← pure (i1)', 'let i2 ← pure (match i1 with | .error _ => .ok 0 | v => v)',
+            'step', 'complete')}),
 ]
 
 # Casts without a rule, and the types of the reason: the dictionary of an error or an optional is another one in a cast.

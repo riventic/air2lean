@@ -7,6 +7,7 @@ import Air2Lean.CertCallees
 import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
+import Air2Lean.SemTuple
 import Proofs.Atomics.Gen
 
 set_option linter.unusedSimpArgs false
