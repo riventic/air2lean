@@ -59,8 +59,8 @@ CERT_MUTANTS = {
     'future-worker-other-type': ('| "futures.square" => some (Func.resultTy air_square)',
                                  '| "futures.square" => some (Func.resultTy air_fill)', 'worker_square'),
     # The theorem about the errors of a task, with another set.
-    'future-error-outside': ('(p0 : BitVec 32) :\n    Returns (fun r => (okExcept (fun e => List.contains ["Zero"] e)',
-                             '(p0 : BitVec 32) :\n    Returns (fun r => (okExcept (fun e => List.contains ["One"] e)', 'errs_checked'),
+    'future-error-outside': ('(p0 : BitVec 32) :\n    (fun r => ((okExcept (fun e => List.contains ["Zero"] e)',
+                             '(p0 : BitVec 32) :\n    (fun r => ((okExcept (fun e => List.contains ["One"] e)', 'checked_errs'),
     'future-record-lost': ('| .square_future g _ => some g', '| .square_future _ _ => none', 'target_square_future'),
 }
 SQUARE = 'square_future futureSlot a => do\n      let futureResult ← Zig.ConcM.liftMem (StateT.lift (square a))\n      '
