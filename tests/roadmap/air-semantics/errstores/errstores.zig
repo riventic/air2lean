@@ -174,9 +174,12 @@ noinline fn twice(n: u32) E!u32 {
     return x +% x;
 }
 
-/// Not certified: the error is one of a larger set, and the check of `@errorCast` is no theorem.
+/// Not certified: the error of the larger set is one of the smaller set in the prongs of its errors only.
 pub fn narrowed(p: *E, e: Wide) void {
-    p.* = @errorCast(e);
+    switch (e) {
+        error.Bad, error.Other => |small| p.* = small,
+        error.Extra => {},
+    }
 }
 
 /// Not certified: the called function has a loop.

@@ -511,7 +511,8 @@ fragment, with the source of the error as its reason, when the error comes
 * from a call of a function that has a loop, calls itself, has no certificate, or is a registry model or an open
   interface: no `<g>_errs` is proved there;
 * from outside a loop, or out of one: the lemma of a round holds for any values that the loop captures;
-* from an `@errorCast` to a smaller set: the check before it is no hypothesis of the step;
+* from a larger set, in the prong of a `switch` whose errors are of the smaller one (the translator rejects an
+  `@errorCast` with a check);
 * in an item of an array by a runtime index;
 * in a tagged union, which has no test. A parameter with one is outside too.
 
