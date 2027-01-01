@@ -131,7 +131,8 @@ theorem evalAsm_withBody (run : AsmRun) (env : Env) (cells : InstId → Option V
 theorem asmStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) (i : Inst) :
     (asmStep run (f.withBody b raw) env i : StateT Frame M Value) = asmStep run f env i := by
   have hc : asmCells (f.withBody b raw) env i.op = asmCells f env i.op := by cases i.op <;> rfl
-  simp only [asmStep, hc, evalAsm_withBody, asmWrites_withBody]
+  have hs : spinHint (f.withBody b raw) i = spinHint f i := rfl
+  simp only [asmStep, hs, hc, evalAsm_withBody, asmWrites_withBody]
 
 theorem envStep?_withBody (w : ProgramEnv) (env : Env) (i : Inst) :
     envStep? w (f.withBody b raw) env i = envStep? w f env i := by

@@ -215,6 +215,8 @@ theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId �
     all_goals rfl
   unfold asmStep
   split
+  · exact blind_offFrame offFrame_spin
+  split
   · intro s s' hs
     simp only [StateT.run_bind, StateT.run_get, pure_bind, heval s s' hs]
     have h := blind_bind (D := D) (blind_liftMem (M := M) (evalAsm run f env s'.cells i))
