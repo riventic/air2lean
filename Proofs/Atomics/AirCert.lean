@@ -21446,12 +21446,14 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
+set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
+set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -22310,6 +22312,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_atomic_Value_u32_init] at hp; cases hp; exact atomic_Value_u32_init_fix args ha), trivial⟩
 
+set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -22383,6 +22386,7 @@ def concTable : Table := [
   "atomics.twoPlusTwoW",
   "atomics.ww"]
 
+set_option maxHeartbeats 400000 in
 def genCArms : List (String × (List Value → Zig.ConcM Atomics.Tgt Value)) := [
   ("atomics.mpRelAcq", fun _ =>
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq ),
@@ -22407,6 +22411,7 @@ def genCArms : List (String × (List Value → Zig.ConcM Atomics.Tgt Value)) := 
   ("atomic.Value(u32).init", fun args =>
     Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args))]
 
+set_option maxHeartbeats 400000 in
 theorem genC_names : (genCArms.map (·.1)).Nodup :=
   names_of (names := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpWriter", "atomics.mpWriterRelaxed", "atomics.push", "atomics.sb", "atomics.sbRelaxed", "atomics.stackPush", "atomics.twoPlusTwoW", "atomics.ww", "atomic.Value(u32).init"]) rfl (by decide +kernel)
 
@@ -22414,36 +22419,47 @@ theorem genC_names : (genCArms.map (·.1)).Nodup :=
 sync op runs with no stop. -/
 def genC : Oracle (Zig.ConcM Atomics.Tgt) := answer (fun name args => Zig.ConcM.liftMem (gen name args)) genCArms
 
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_0 (args : List Value) : genC "atomics.mpRelAcq" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq  :=
   answer_at genC_names 0 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_1 (args : List Value) : genC "atomics.mpRelaxed" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed  :=
   answer_at genC_names 1 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_2 (args : List Value) : genC "atomics.mpWriter" args =
     (fun _ => Value.void) <$> Atomics.mpWriter ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 2 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_3 (args : List Value) : genC "atomics.mpWriterRelaxed" args =
     (fun _ => Value.void) <$> Atomics.mpWriterRelaxed ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 3 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_4 (args : List Value) : genC "atomics.push" args =
     (fun _ => Value.void) <$> Atomics.push ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 4 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_5 (args : List Value) : genC "atomics.sb" args =
     (fun _ => Value.void) <$> Atomics.sb ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 5 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_6 (args : List Value) : genC "atomics.sbRelaxed" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed  :=
   answer_at genC_names 6 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_7 (args : List Value) : genC "atomics.stackPush" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush  :=
   answer_at genC_names 7 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_8 (args : List Value) : genC "atomics.twoPlusTwoW" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW  :=
   answer_at genC_names 8 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_9 (args : List Value) : genC "atomics.ww" args =
     (fun _ => Value.void) <$> Atomics.ww ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 9 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_10 (args : List Value) : genC "atomic.Value(u32).init" args =
     Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args) :=
   answer_at genC_names 10 rfl args
@@ -23021,6 +23037,7 @@ theorem ww_fix (args : List Value)
 theorem genC_fixpoint : FixpointC program genC concTable :=
   ⟨(by intro f args hp ha; rw [lookup_mpRelAcq] at hp; cases hp; exact mpRelAcq_fix args ha), (by intro f args hp ha; rw [lookup_mpRelaxed] at hp; cases hp; exact mpRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_mpWriter] at hp; cases hp; exact mpWriter_fix args ha), (by intro f args hp ha; rw [lookup_mpWriterRelaxed] at hp; cases hp; exact mpWriterRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_push] at hp; cases hp; exact push_fix args ha), (by intro f args hp ha; rw [lookup_sb] at hp; cases hp; exact sb_fix args ha), (by intro f args hp ha; rw [lookup_sbRelaxed] at hp; cases hp; exact sbRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_stackPush] at hp; cases hp; exact stackPush_fix args ha), (by intro f args hp ha; rw [lookup_twoPlusTwoW] at hp; cases hp; exact twoPlusTwoW_fix args ha), (by intro f args hp ha; rw [lookup_ww] at hp; cases hp; exact ww_fix args ha), trivial⟩
 
+set_option maxHeartbeats 400000 in
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC :=
@@ -23881,6 +23898,7 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
+set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -24079,9 +24097,11 @@ theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air
     ⟨1, true, true, false, false, [], [], []⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
+set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, trivial⟩
 
+set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -24148,6 +24168,7 @@ def rawNames_eq : Table := ["atomic.Value(u32).init"]
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24156,6 +24177,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
@@ -24179,6 +24201,7 @@ def rawTable_le : Table := ["atomic.Value(u32).init"]
 
 def rawConc_le : Table := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpWriter", "atomics.mpWriterRelaxed", "atomics.push", "atomics.sb", "atomics.sbRelaxed", "atomics.twoPlusTwoW", "atomics.ww"]
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Atomics.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24187,6 +24210,7 @@ theorem raw_conc_le (n : String) (args : List Value) :
     hc (samePolicy_of ⟨rawTick_1.trans tick_mpRelAcq.symm, ⟨rawTick_2.trans tick_mpRelaxed.symm, ⟨rawTick_3.trans tick_mpWriter.symm, ⟨rawTick_4.trans tick_mpWriterRelaxed.symm, ⟨rawTick_5.trans tick_push.symm, ⟨rawTick_6.trans tick_sb.symm, ⟨rawTick_7.trans tick_sbRelaxed.symm, ⟨rawTick_9.trans tick_twoPlusTwoW.symm, ⟨rawTick_10.trans tick_ww.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Atomics.Tgt rawProgram table concTable n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩

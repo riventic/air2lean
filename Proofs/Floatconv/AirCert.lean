@@ -3183,12 +3183,14 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
+set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
+set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("floatconv.bits32", { loop := false, entry := false, frame := false }),
       ("floatconv.f16ToF128", { loop := false, entry := false, frame := false }),
@@ -3583,6 +3585,7 @@ def table : Table := [
   "floatconv.toI32",
   "floatconv.toU64"]
 
+set_option maxHeartbeats 400000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("floatconv.bits32", fun args =>
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Floatconv.bits32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))),
@@ -3605,39 +3608,50 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("floatconv.toU64", fun args =>
     StateT.lift ((fun v => (Value.int false 64 v)) <$> Floatconv.toU64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)))]
 
+set_option maxHeartbeats 400000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["floatconv.bits32", "floatconv.f16ToF128", "floatconv.f64ToF16", "floatconv.f80ToF64", "floatconv.fromI64", "floatconv.fromU128", "floatconv.ofBits64", "floatconv.toByte", "floatconv.toI32", "floatconv.toU64"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "floatconv.bits32" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Floatconv.bits32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
   answer_at gen_names 0 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "floatconv.f16ToF128" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f128 v)) <$> Floatconv.f16ToF128 ((args.getD 0 .void).toFloat Zig.FloatFmt.f16)) :=
   answer_at gen_names 1 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "floatconv.f64ToF16" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f16 v)) <$> Floatconv.f64ToF16 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64)) :=
   answer_at gen_names 2 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "floatconv.f80ToF64" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.f80ToF64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f80)) :=
   answer_at gen_names 3 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "floatconv.fromI64" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floatconv.fromI64 ((args.getD 0 .void).toBV 64)) :=
   answer_at gen_names 4 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "floatconv.fromU128" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.fromU128 ((args.getD 0 .void).toBV 128)) :=
   answer_at gen_names 5 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "floatconv.ofBits64" args =
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.ofBits64 ((args.getD 0 .void).toBV 64)) :=
   answer_at gen_names 6 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "floatconv.toByte" args =
     StateT.lift ((fun v => (Value.int false 8 v)) <$> Floatconv.toByte ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
   answer_at gen_names 7 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "floatconv.toI32" args =
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Floatconv.toI32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64)) :=
   answer_at gen_names 8 rfl args
+set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "floatconv.toU64" args =
     StateT.lift ((fun v => (Value.int false 64 v)) <$> Floatconv.toU64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
   answer_at gen_names 9 rfl args
@@ -3846,6 +3860,7 @@ theorem toU64_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_bits32] at hp; cases hp; exact bits32_fix args ha), (by intro f args hp ha; rw [lookup_f16ToF128] at hp; cases hp; exact f16ToF128_fix args ha), (by intro f args hp ha; rw [lookup_f64ToF16] at hp; cases hp; exact f64ToF16_fix args ha), (by intro f args hp ha; rw [lookup_f80ToF64] at hp; cases hp; exact f80ToF64_fix args ha), (by intro f args hp ha; rw [lookup_fromI64] at hp; cases hp; exact fromI64_fix args ha), (by intro f args hp ha; rw [lookup_fromU128] at hp; cases hp; exact fromU128_fix args ha), (by intro f args hp ha; rw [lookup_ofBits64] at hp; cases hp; exact ofBits64_fix args ha), (by intro f args hp ha; rw [lookup_toByte] at hp; cases hp; exact toByte_fix args ha), (by intro f args hp ha; rw [lookup_toI32] at hp; cases hp; exact toI32_fix args ha), (by intro f args hp ha; rw [lookup_toU64] at hp; cases hp; exact toU64_fix args ha), trivial⟩
 
+set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -4083,6 +4098,7 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
+set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -4230,9 +4246,11 @@ theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2
     ⟨1, false, false, false, false, [], [], []⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
+set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, trivial⟩
 
+set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("floatconv.bits32", { loop := false, entry := false, frame := false }),
       ("floatconv.f16ToF128", { loop := false, entry := false, frame := false }),
@@ -4294,6 +4312,7 @@ def rawNames_eq : Table := ["floatconv.bits32", "floatconv.f16ToF128", "floatcon
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_bits32, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_f16ToF128, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_f64ToF16, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_f80ToF64, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_fromI64, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_fromU128, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_ofBits64, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_toByte, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_toI32, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_toU64, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -4302,6 +4321,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_bits32, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_f16ToF128, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_f64ToF16, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_f80ToF64, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_fromI64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_fromU128, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_ofBits64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_toByte, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_toI32, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_toU64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_bits32, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_f16ToF128, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_f64ToF16, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_f80ToF64, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_fromI64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_fromU128, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_ofBits64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_toByte, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_toI32, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_toU64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 

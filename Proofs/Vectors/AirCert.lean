@@ -11492,13 +11492,14 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
+set_option maxHeartbeats 800000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, policies_row_12, policies_row_13, policies_row_14, policies_row_15, policies_row_16, policies_row_17, policies_row_18, policies_row_19, policies_row_20, policies_row_21, policies_row_22, policies_row_23, policies_row_24, policies_row_25, policies_row_26, policies_row_27, policies_row_28, policies_row_29, policies_row_30, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 theorem policies : program.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),
       ("vectors.andLanes", { loop := false, entry := false, frame := false }),
@@ -12648,6 +12649,7 @@ def table : Table := [
   "vectors.vToFloat",
   "vectors.xorLanes"]
 
+set_option maxHeartbeats 600000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("vectors.addTo", fun args =>
     (fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))),
@@ -12696,78 +12698,102 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("vectors.xorLanes", fun args =>
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))))]
 
+set_option maxHeartbeats 600000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.vToFloat", "vectors.xorLanes"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "vectors.addTo" args =
     (fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)) :=
   answer_at gen_names 0 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "vectors.andLanes" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.andLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 1 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "vectors.checkedAdd" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.checkedAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 2 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "vectors.interleave" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.interleave (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 3 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "vectors.maxLane" args =
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.maxLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 4 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "vectors.minLane" args =
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.minLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 5 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "vectors.orLanes" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.orLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 6 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "vectors.pick" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.pick (Value.toVec 4 Value.toBool (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 2 .void))) :=
   answer_at gen_names 7 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "vectors.reverse" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.reverse (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 8 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "vectors.sMod" args =
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.sMod ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)) :=
   answer_at gen_names 9 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_10 (args : List Value) : gen "vectors.sRem" args =
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.sRem ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)) :=
   answer_at gen_names 10 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_11 (args : List Value) : gen "vectors.satAdd" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.satAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 11 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_12 (args : List Value) : gen "vectors.splatAdd" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.splatAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) ((args.getD 1 .void).toBV 32)) :=
   answer_at gen_names 12 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_13 (args : List Value) : gen "vectors.uDotWrap" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.uDotWrap (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 13 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_14 (args : List Value) : gen "vectors.uMinLane" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.uMinLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 14 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_15 (args : List Value) : gen "vectors.vAbs" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vAbs (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 15 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_16 (args : List Value) : gen "vectors.vBits" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vBits (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 16 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_17 (args : List Value) : gen "vectors.vLess" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int true 32) v)) <$> Vectors.vLess (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 17 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_18 (args : List Value) : gen "vectors.vMinMax" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int true 32) v)) <$> Vectors.vMinMax (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 18 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_19 (args : List Value) : gen "vectors.vNarrow" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int true 16) v)) <$> Vectors.vNarrow (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 19 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_20 (args : List Value) : gen "vectors.vShift" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vShift (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 20 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_21 (args : List Value) : gen "vectors.vToFloat" args =
     StateT.lift ((fun v => (Value.ofVec (Value.float Zig.FloatFmt.f32) v)) <$> Vectors.vToFloat (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 21 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_22 (args : List Value) : gen "vectors.xorLanes" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 22 rfl args
@@ -13278,6 +13304,7 @@ theorem xorLanes_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_vToFloat] at hp; cases hp; exact vToFloat_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
 
+set_option maxHeartbeats 800000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -14066,6 +14093,7 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
+set_option maxHeartbeats 800000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -14432,10 +14460,11 @@ theorem rawPolicies_row_30 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air
     ⟨25, false, false, false, false, [], [], []⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
+set_option maxHeartbeats 800000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, rawPolicies_row_12, rawPolicies_row_13, rawPolicies_row_14, rawPolicies_row_15, rawPolicies_row_16, rawPolicies_row_17, rawPolicies_row_18, rawPolicies_row_19, rawPolicies_row_20, rawPolicies_row_21, rawPolicies_row_22, rawPolicies_row_23, rawPolicies_row_24, rawPolicies_row_25, rawPolicies_row_26, rawPolicies_row_27, rawPolicies_row_28, rawPolicies_row_29, rawPolicies_row_30, trivial⟩
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),
       ("vectors.andLanes", { loop := false, entry := false, frame := false }),
@@ -14574,6 +14603,7 @@ def rawNames_eq : Table := ["vectors.addTo", "vectors.andLanes", "vectors.checke
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 800000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addTo, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_andLanes, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_checkedAdd, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_interleave, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_maxLane, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_minLane, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_orLanes, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_pick, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_reverse, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_sMod, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_sRem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rawLookup_14, lookup_satAdd, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_splatAdd, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_twiceInMem, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_uDotWrap, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_uMinLane, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_vAbs, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_vBits, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rawLookup_22, lookup_vLess, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rawLookup_23, lookup_vMinMax, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rawLookup_25, lookup_vNarrow, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rawLookup_28, lookup_vShift, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_29, source_29, rawLookup_29, lookup_vToFloat, raw_bound_29.mono (by decide)⟩, ⟨⟨raw_30, source_30, rawLookup_30, lookup_xorLanes, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -14582,6 +14612,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_twiceInMem, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_29, false, _, lookup_vToFloat, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 800000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_29, false, _, lookup_vToFloat, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 

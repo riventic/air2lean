@@ -18988,13 +18988,14 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
+set_option maxHeartbeats 600000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, policies_row_12, policies_row_13, policies_row_14, policies_row_15, policies_row_16, policies_row_17, policies_row_18, policies_row_19, policies_row_20, policies_row_21, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 600000 in
 theorem policies : program.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),
       ("slices.bump", { loop := true, entry := false, frame := false }),
@@ -19772,6 +19773,7 @@ def table : Table := [
   "slices.subZ",
   "slices.sumZ"]
 
+set_option maxHeartbeats 600000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("slices.at", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)),
@@ -19810,63 +19812,82 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("slices.sumZ", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr))]
 
+set_option maxHeartbeats 600000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumZ"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "slices.at" args =
     (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
   answer_at gen_names 0 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "slices.bump" args =
     (fun v => (Value.int false 32 v)) <$> Slices.bump  :=
   answer_at gen_names 1 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "slices.bumpAt" args =
     (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
   answer_at gen_names 2 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "slices.clear" args =
     (fun _ => Value.void) <$> Slices.clear ((args.getD 0 .void).toSlice) :=
   answer_at gen_names 3 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "slices.colorName" args =
     (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2)) :=
   answer_at gen_names 4 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "slices.copy" args =
     (fun _ => Value.void) <$> Slices.copy ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toSlice) :=
   answer_at gen_names 5 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "slices.copyWithin" args =
     (fun _ => Value.void) <$> Slices.copyWithin ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) ((args.getD 3 .void).toBV 64) :=
   answer_at gen_names 6 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "slices.factorial" args =
     StateT.lift ((fun v => (Value.int false 16 v)) <$> Slices.factorial ((args.getD 0 .void).toBV 64)) :=
   answer_at gen_names 7 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "slices.failName" args =
     (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8) :=
   answer_at gen_names 8 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "slices.fill" args =
     (fun _ => Value.void) <$> Slices.fill ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 8) :=
   answer_at gen_names 9 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_10 (args : List Value) : gen "slices.indexOfScalar" args =
     (fun v => (Value.ofOpt (fun x => (Value.int false 64 x)) v)) <$> Slices.indexOfScalar ((args.getD 0 .void).toBV 8) :=
   answer_at gen_names 10 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_11 (args : List Value) : gen "slices.lenOr" args =
     (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void)) :=
   answer_at gen_names 11 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_12 (args : List Value) : gen "slices.localArr" args =
     (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64) :=
   answer_at gen_names 12 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_13 (args : List Value) : gen "slices.prevItem" args =
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 13 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_14 (args : List Value) : gen "slices.second" args =
     (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 14 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_15 (args : List Value) : gen "slices.sentinelArr" args =
     (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64) :=
   answer_at gen_names 15 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_16 (args : List Value) : gen "slices.subZ" args =
     (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) :=
   answer_at gen_names 16 rfl args
+set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_17 (args : List Value) : gen "slices.sumZ" args =
     (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 17 rfl args
@@ -20524,6 +20545,7 @@ theorem sumZ_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_clear] at hp; cases hp; exact clear_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_copy] at hp; cases hp; exact copy_fix args ha), (by intro f args hp ha; rw [lookup_copyWithin] at hp; cases hp; exact copyWithin_fix args ha), (by intro f args hp ha; rw [lookup_factorial] at hp; cases hp; exact factorial_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_fill] at hp; cases hp; exact fill_fix args ha), (by intro f args hp ha; rw [lookup_indexOfScalar] at hp; cases hp; exact indexOfScalar_fix args ha), (by intro f args hp ha; rw [lookup_lenOr] at hp; cases hp; exact lenOr_fix args ha), (by intro f args hp ha; rw [lookup_localArr] at hp; cases hp; exact localArr_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sentinelArr] at hp; cases hp; exact sentinelArr_fix args ha), (by intro f args hp ha; rw [lookup_subZ] at hp; cases hp; exact subZ_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
 
+set_option maxHeartbeats 600000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -21798,6 +21820,7 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
+set_option maxHeartbeats 600000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -22180,10 +22203,11 @@ theorem rawPolicies_table : _root_.Air2Lean.Eval.policies policies_codes.length 
       ⟨true, false, false⟩] :=
   _root_.Air2Lean.Eval.policies_of (by decide +kernel)
 
+set_option maxHeartbeats 600000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList rawPolicies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, rawPolicies_row_12, rawPolicies_row_13, rawPolicies_row_14, rawPolicies_row_15, rawPolicies_row_16, rawPolicies_row_17, rawPolicies_row_18, rawPolicies_row_19, rawPolicies_row_20, rawPolicies_row_21, trivial⟩
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 600000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),
       ("slices.bump", { loop := true, entry := false, frame := false }),
@@ -22301,6 +22325,7 @@ def rawNames_eq : Table := ["slices.bump", "slices.clear", "slices.colorName", "
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 600000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -22313,6 +22338,7 @@ def rawNames_le : Table := ["slices.bump", "slices.clear", "slices.colorName", "
 
 def rawCalled_le : Table := rawNames_le
 
+set_option maxHeartbeats 600000 in
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -22325,6 +22351,7 @@ def rawNames_ub : Table := ["slices.at", "slices.bump", "slices.bumpAt", "slices
 
 def rawCalled_ub : Table := rawNames_ub
 
+set_option maxHeartbeats 600000 in
 theorem raw_run_ub {n : String} (hn : n ∈ rawNames_ub) (args : List Value) :
     RlM .ub (run rawProgram n args) (run program n args) :=
   have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rawLookup_0, lookup_at, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpAt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_indexOfScalar, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_localArr, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_prevItem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_second, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_sentinelArr, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_sumZ, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -22333,6 +22360,7 @@ theorem raw_run_ub {n : String} (hn : n ∈ rawNames_ub) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 600000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
