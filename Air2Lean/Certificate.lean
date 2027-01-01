@@ -3975,7 +3975,7 @@ def coerceFacts (f : Func) (air : String) : Array String := Id.run do
   if pairs.isEmpty then return #[]
   let tys := (pairs.flatMap fun (s, t) => #[s, t]).toList.eraseDups
   let decided := tys.map fun t => (s!"{air}_decided{t}",
-    s!"theorem {air}_decided{t} (T L) (hT : {air}.types = T) (hL : {air}.layouts = L) : decidedValueTy T L {t} = true :=\n  Cert.decided_at (by decide +kernel) T L hT hL")
+    s!"theorem {air}_decided{t} : decidedValueTy {arr printTy f.types} {arr printLayout f.layouts} {t} = true :=\n  Cert.decided_at (f := {air}) (by decide +kernel) _ _ rfl rfl")
   let same := pairs.toList.map fun (s, t) => (s!"{air}_coercesIn{s}_{t}",
     s!"theorem {air}_coercesIn{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = true := by decide +kernel")
   let facts := decided ++ same
