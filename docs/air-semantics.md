@@ -2511,8 +2511,6 @@ certificates, from the fixtures whose certificates the pull request changes: 214
 ledger `certificate-literal-lane-cast`), 1 is undecided (`vector-layouts/air-strided-lanes/0.15.2`, stopped after 1800 s
 on a loaded host) and 41 were not run. This is no complete run, and it says nothing about certificates outside it.
 
-Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
-
 The proofs of a module with a recursive declaration group need Lean's metadata of that module, which the translator gets
 by compiling it (`scripts/certificate-query.py`, 40 to 90 s each). Until 2027-01-01 the check left these functions out:
 the census counted them as certified, and no certificate of them was elaborated. Now the check makes these certificates
