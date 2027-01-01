@@ -6522,7 +6522,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- The signatures of the open types that they call: a constant argument's type is at none of their instructions.
   let opened := ((openTypes program).filter fun tn => frag.any (callsIn · |>.contains tn)).filterMap fun tn =>
     (certOpen program tn).toOption.map (·.func)
-  let enums := enumsOf (frag ++ opened)
+  let valued := frag ++ opened
+  let enums := enumsOf valued
   let errorNames := frag.any (allInsts ·.body |>.any (·.op.isErrorName))
   -- `head`: the function term (default: the generated definition).
   let genRes (f : Func) (args : String) (head := genName f) : String := genResult f args head (isMem f)
@@ -6546,25 +6547,25 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
-      (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
+      (if valued.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
-      (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
-      (if frag.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
-      (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
-      (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
+      (if valued.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
+      (if valued.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
+      (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
+      (if valued.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any hasStoredTuples then "\nimport Air2Lean.SemTupleStored" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
-      (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
-      (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else "") ++
-      (if frag.any hasHandles then "\nimport Air2Lean.SemHandle" else "") ++
+      (if valued.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
+      (if valued.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else "") ++
+      (if valued.any hasHandles then "\nimport Air2Lean.SemHandle" else "") ++
       (if frag.any fun f => !(errEqTys f).isEmpty then "\nimport Air2Lean.SemCompare" else "") ++
-      (if frag.any hasVecLanes then "\nimport Air2Lean.SemVecLane" else ""),
+      (if valued.any hasVecLanes then "\nimport Air2Lean.SemVecLane" else ""),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
@@ -6660,7 +6661,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let structs : StructCtx := { ns, structNames := parts.structNames }
   let mut declared : Array String := #[]
   let mut instances : Array String := #[]
-  for f in frag do
+  for f in valued do
     -- The dictionaries of the values in memory (a viewed slice's items) that the generated module has not.
     for n in (storedTys f).flatMap (namedIn f) do
       if let some text := parts.dictionary n then
@@ -6675,6 +6676,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       unless declared.contains n do
         declared := declared.push n
         lines := lines ++ (← decls structs f t)
+    -- Of an open type only its values' types have facts here.
+    if opened.any (·.name == f.name) then continue
     lines := lines ++ (← openFacts structs f (airName f))
     lines := lines ++ (← localFacts f (airName f))
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
