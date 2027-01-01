@@ -109,13 +109,15 @@ pub fn blockSwitch(start: u32) u32 {
     return x;
 }
 
-/// The completeness proof of a recursive function has no state for a loop with a copy.
-pub fn descend(items: []const u32, n: u32) u32 {
-    const copy = items;
-    const p = &copy;
+/// The completeness proof of a recursive function has no state for a loop that allocates a block.
+pub fn descend(n: u32) u32 {
     var sum: u32 = 0;
     var i: u32 = 0;
-    while (i < n) : (i += 1) sum +%= p.ptr[0] +% descend(items, i);
+    while (i < n) : (i += 1) {
+        var x: u32 = i;
+        bump(&x);
+        sum +%= x +% descend(i);
+    }
     return sum;
 }
 

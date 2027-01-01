@@ -42,7 +42,7 @@ def reason (body : List Inst) (escaping : Array InstId := #[]) : Option String :
 /-- `p.ptr`, by an address of the type `t`. -/
 def items (t : TyId := 5) : List Inst := [⟨4, t, .sliceFieldPtr false (.inst 3)⟩, ⟨5, 4, .load (.inst 4)⟩]
 def length : List Inst := [⟨6, 7, .sliceFieldPtr true (.inst 3)⟩, ⟨7, 6, .load (.inst 6)⟩]
-def looped (body : List Inst := []) : List Inst := [⟨8, 9, .loop (body ++ [⟨9, 9, .«repeat» 8⟩]).toArray⟩]
+def looped (body : List Inst := []) : List Inst := [⟨8, 9, .loop (body ++ [(⟨9, 9, .«repeat» 8⟩ : Inst)]).toArray⟩]
 
 def placed : Option String := some "inst 1: a local that the translator and the semantics place differently"
 

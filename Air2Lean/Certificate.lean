@@ -5383,7 +5383,7 @@ private structure LoopUse where
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
-commutation, the loop's exits and the rewrite used at the loop; then the step proof. -/
+commutation, the fields that the loop keeps, its exits and the equation used at the loop; then the step proof. -/
 def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     (calleeLemmas : List String) (rm : RunMode) : Except String (Array String × Array String) := do
   let L := s!"{ns}.{sh.localsName}"
@@ -5502,11 +5502,11 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let xs := caps.map fun (k, _) => match viewOf k with | some v => s!"a{v.idx}" | none => s!"x{k}"
     let xBinders := " ".intercalate (ownCaps.toList.map fun (k, _) => s!"(x{k} : {(scalarOf k).lean})")
     let field (a : InstId) : String := (cellScalar a).enc s!"s.{loopField sh a}"
-    let capVal (val : InstId → String) (k : InstId) : String := match viewOf k with
+    let capVal (k : InstId) : String := match viewOf k with
       | some v => s!"(Value.slice {v.slice s!"p{v.idx}"})"
-      | none => (scalarOf k).enc (val k)
+      | none => (scalarOf k).enc s!"x{k}"
     -- What the environment binds: the captured values, the registers, and the read-only copies with the value in `s`.
-    let bound : List (InstId × String) := (caps.toList.map fun (k, _) => (k, capVal (s!"x{·}") k)) ++
+    let bound : List (InstId × String) := (caps.toList.map fun (k, _) => (k, capVal k)) ++
       (cells.toList.map fun a => (a, s!"(.cell {a} {tys[a]?.getD 0} [])")) ++
       info.locals.copies.toList.map fun (k, a) => (k, s!"(.ref {((tys[a]?).bind (Sem.pointee? f)).getD 0} {field a})")
     let blocks := info.locals.blocks.toList
@@ -5522,7 +5522,6 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let again := s!"{gen}.again{n}"
     let F := frameOf
     let settled (e s : String) := F "st" (info.settled d e s)
-    -- Inner loops of this body: their rewrites and exits.
     let bodyIds := (allInsts body).map (·.id)
     let inner := done.filter fun l => bodyIds.contains l.id
     let bodySet := baseSet ++ viewSet cvs ++ hyps.map (·.1) ++ ["Env.val", "Frame.cell"]
