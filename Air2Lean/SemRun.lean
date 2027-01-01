@@ -217,17 +217,17 @@ theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Fram
     (liftR x >>= k).run fr = afterRes (lead x) fun a => (k a).run fr := liftMem_bind_run _ k fr
 
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
-    (execBody c l env).run fr = bodyTo (lead l) c env fr fun e fr => pure (e, fr) := by
-  simp only [bodyTo, after, lead, Prod.mk.eta, bind_pure]
+    (execBody c l env).run fr = bodyTo (lead l) c env fr fun e fr => pure (e, fr) := (bind_pure _).symm
 theorem after_bodyTo {α σ : Type} (l : List Inst) (c : Ctx M) (env : Env) (fr : Frame) (f : Exit → Frame → M (α × σ))
     (k : α → σ → M β) : after (lead (bodyTo l c env fr f)) k = bodyTo l c env fr fun e fr => after (lead (f e fr)) k :=
-  after_after ..
+  after_after ((execBody c l env).run fr) f k
 
 /-- A lifted step at the head of a run, and the rest of the run. -/
 theorem after_liftR (x : Result γ) (f : γ → StateT Frame M Exit) (fr : Frame) (k : Exit → Frame → M β) :
     after ((liftR x >>= f).run fr) k = afterRes x fun a => after ((f a).run fr) k := by
   rw [run_liftR_bind]; exact after_afterRes ..
 
+omit [LawfulMonad M] in
 theorem after_stuck (fr : Frame) (k : Exit → Frame → M β) :
     after ((liftR stuck : StateT Frame M Exit).run fr) k = afterRes stuck fun e => k e fr := by
   rw [run_liftR, lead, afterRes_stuck, afterRes_stuck, after, LawfulBody.stuck_bind]
@@ -237,7 +237,7 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   obtain ⟨id, ty, op⟩ := i
   cases op
   case arg j =>
-    cases h : c.args[j]? <;> simp only [execInst, execTo, bodyTo, lead, h, after_stuck, afterRes_pure]
+    cases h : c.args[j]? <;> simp only [execInst, execTo, bodyTo, lead, h, after_stuck, afterRes_pure, afterRes_stuck]
   case block b =>
     simp only [execInst, execTo, bodyTo, lead]
     refine (after_run_bind ..).trans (congrArg (after _) (funext fun e => funext fun fr => ?_))
@@ -251,7 +251,7 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
     simp only [execInst, execTo, bodyTo, lead]
     split
     · exact congrArg (after · k) (run_modify_bind ..)
-    · cases h : allocVal? c.func c.slots ⟨id, ty, .alloc⟩ <;> simp only [after_stuck, afterRes_pure]
+    · cases h : allocVal? c.func c.slots ⟨id, ty, .alloc⟩ <;> simp only [after_stuck, afterRes_pure, afterRes_stuck]
   case load p =>
     simp only [execInst, execTo, bodyTo, lead, after_liftR, bind_assoc]
     refine congrArg (afterRes _) (funext fun w => ?_)
@@ -275,13 +275,13 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
       · rw [run_liftR, lead, afterRes_throw, afterRes_throw, after, LawfulBody.throw_bind]
     all_goals simp only [execInst, execTo, bodyTo, lead]; exact after_run_bind ..
   case «try» v b =>
-    simp only [execInst, execTo, lead, after_liftR, ← run_execBody]
+    simp only [execInst, execTo, lead, after_liftR]
     refine congrArg (afterRes _) (funext fun x => ?_)
-    cases x <;> first | rfl | simp only [run_liftR, lead]
+    cases x <;> first | exact congrArg (after · k) (run_execBody ..) | exact congrArg (after · k) (run_liftR ..)
   case tryPtr p b =>
-    simp only [execInst, execTo, lead, run_liftMem_bind, ← run_execBody]
+    simp only [execInst, execTo, lead, run_liftMem_bind]
     refine (after_afterMem ..).trans (congrArg (afterMem _) (funext fun x => ?_))
-    cases x <;> first | rfl | simp only [run_liftR, lead]
+    cases x <;> first | exact congrArg (after · k) (run_execBody ..) | exact congrArg (after · k) (run_liftR ..)
   case br t v => simp only [execInst, execTo, lead, after_liftR]; rw [funext fun v => after_run_pure ..]
   case ret v => simp only [execInst, execTo, lead, after_liftR]; rw [funext fun v => after_run_pure ..]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
