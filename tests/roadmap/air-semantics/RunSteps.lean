@@ -48,21 +48,79 @@ theorem func_layouts : (func exit n).layouts = layouts := rfl
 theorem func_dialect : (func exit n).dialect = .ofVersion .v0_17_1 := rfl
 theorem func_name : (func exit n).name = "f" := rfl
 
-/-- The locals are register locals. -/
-def Regs : Prop := (1 :: (List.range n).map (101 + 10 * ·)).all (regAlloc (func exit n) · 1) = true
-
-/-- What `f` ends with from a frame, where %0 is the integer `x` and %9 the truth value `c`. -/
-def result (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : Zig.MemM Exit :=
-  after (lead ((execBody { prog := { funcs := #[func exit n] }, func := func exit n, args := [], call } (body exit n)
-    (((fun _ => none : Env).set 9 4 (.bool c)).set 0 0 (.int false 32 x))).run fr)) fun e _ => pure e
+/-- What `f` ends with from a frame, where %0 is the integer `x` and %9 the truth value `c`, and `ss` are the blocks that
+it allocates first. -/
+def result (ss : List (InstId × Nat × Nat)) (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : Zig.MemM Exit :=
+  allocSlots ss >>= fun slots =>
+    (execBody { prog := { funcs := #[func exit n] }, func := func exit n, args := [], call, slots } (body exit n)
+      (((fun _ => none : Env).set 9 4 (.bool c)).set 0 0 (.int false 32 x))).run fr >>= fun p => pure p.1
 end
 
-theorem regs_br : Regs br 2 := by unfold Regs; decide +kernel
+def locals (n : Nat) : List InstId := 1 :: (List.range n).map (101 + 10 * ·)
 
-example (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 2 call x c fr = pure (.ret (.int false 32 x)) := by
-  have r := regs_br
-  simp only [Regs, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul, Nat.reduceAdd, and_true] at r
-  simp only [air_sem, result, body, block, br, func_types, func_layouts, func_dialect, func_name, types, layouts, r,
-    List.range, List.range.loop, List.map, List.cons_append, List.nil_append]
+attribute [local air_sem] result body block br branch switch func_types func_layouts func_dialect func_name types layouts
+  List.range List.range.loop List.map List.cons_append List.nil_append
+
+def straight4 : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+def straight8 : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 8 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r : (locals 8).all (regAlloc (func br 8) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+def branch4 : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result branch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r : (locals 4).all (regAlloc (func branch 4) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+def switch4 : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result switch 4 [] call x c fr = pure (.ret (.int false 32 x)) := by
+      have r : (locals 4).all (regAlloc (func switch 4) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+def blocks4 : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [(50, 4, 4), (51, 4, 4)] call x c fr = Zig.allocStack 4 4 >>= fun _ => Zig.allocStack 4 4 >>= fun _ => pure (.ret (.int false 32 x)) := by
+      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+def wrong : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (c : Bool) (fr : Frame) : result br 4 [] call x c fr = pure (.ret (.int false 32 (x + 1))) := by
+      have r : (locals 4).all (regAlloc (func br 4) · 1) = true := by decide +kernel
+      simp only [locals, List.range, List.range.loop, List.map, List.all_cons, List.all_nil, Bool.and_eq_true, Nat.reduceMul,
+        Nat.reduceAdd, and_true] at r
+      simp (maxSteps := 100000) only [air_sem, r]
+    exact true
+  | exact false
+
+#eval [straight4, straight8, branch4, switch4, blocks4, wrong]
 
 end RunSteps
