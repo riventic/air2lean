@@ -8,11 +8,13 @@ A loop body `B` registers one invariant per mode: `B.inv`/`B.meas`/`B.post` for 
 and `B.credits.inv`/`B.credits.post` for a walk that pays its steps with credits (the invariant
 at its exact count `n`, the body runs left before the last one). `fsym` reads the mode off the
 state at the loop: credits and no plain mode is the credit mode, and it then applies the counted
-loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`), which adds `credits (n + 1)` and
+loop rule (`FLogic.loop_exact`, `CTriple.loop_exact`), which adds `credits (n + 1)` and
 returns `spent (n + 1)`.
 
 * `count_total`, `count_exact`: the same function and the same body, proved in the plain mode and
   with its exact step count, each by `fsym` alone.
+* `count_every`, `count_every_plain`: the same two statements for **every** logic `L : FLogic`, a variable of the
+  proof; `count_partial` is partial correctness. A wrong count is rejected at a variable logic too.
 * A wrong count is rejected: an invariant that counts two per body run (the step does not keep
   it), and a claim with one credit too few (the invariant has no plan at the entry).
 * A credit walk at a body that registers only its plain-mode invariant is an error: the
@@ -108,6 +110,33 @@ theorem count_exact (R : FAssn) (p : Ptr) (n : BitVec 32) (v : BitVec 64)
   unfold count
   fsym
 
+/-- **The credit mode in every logic**: `L` is a variable, and `fsym` takes the counted loop rule of every logic
+(`FLogic.loop_exact`). -/
+theorem count_every (L : FLogic) (R : FAssn) (p : Ptr) (n : BitVec 32) (v : BitVec 64)
+    (hfit : v.toNat + n.toNat < 2 ^ 64) :
+    L.T ((up (pts p 8 v) ⋆ R) ⋆ credits (n.toNat + 1)) (count p n)
+      (fun _ => ((FAssn.ex fun w : BitVec 64 => ⟪w.toNat = v.toNat + n.toNat⟫ ⋆ up (pts p 8 w)) ⋆ R) ⋆
+        spent (n.toNat + 1)) := by
+  unfold count
+  fsym
+
+/-- **The plain mode in every logic** (`FLogic.loop_measure`). -/
+theorem count_every_plain (L : FLogic) (R : FAssn) (p : Ptr) (n : BitVec 32) (v : BitVec 64)
+    (hfit : v.toNat + n.toNat < 2 ^ 64) :
+    L.T ((up (pts p 8 v) ⋆ R) ⋆ plain) (count p n)
+      (fun _ => ((FAssn.ex fun w : BitVec 64 => ⟪w.toNat = v.toNat + n.toNat⟫ ⋆ up (pts p 8 w)) ⋆ R) ⋆
+        plain) := by
+  unfold count
+  fsym
+
+/-- **Partial correctness with an exact step count**: a run that returns has made `n + 1` steps. -/
+theorem count_partial (p : Ptr) (n : BitVec 32) (v : BitVec 64) (hfit : v.toNat + n.toNat < 2 ^ 64) :
+    FTriple (up (pts p 8 v) ⋆ credits (n.toNat + 1)) (count p n)
+      (fun _ => (FAssn.ex fun w : BitVec 64 => ⟪w.toNat = v.toNat + n.toNat⟫ ⋆ up (pts p 8 w)) ⋆
+        spent (n.toNat + 1)) := by
+  unfold count
+  fsym
+
 /-- The counted statement is tight: with the receipts it returns, no proof pays the same run with
 fewer credits (`FTotalTriple.not_fewer_credits`). -/
 theorem count_not_within (p : Ptr) (n : BitVec 32) (v : BitVec 64)
@@ -180,22 +209,23 @@ open Lean Meta Elab Tactic Zig.Auto.Report
 set_option hygiene false
 
 set_option linter.unusedVariables false in
-/-- **A wrong count is rejected**: with the invariant that counts two per body run, `fsym` does
-not prove the (false) claim that the loop runs `2 * n + 1` steps. The invariant holds at the
-entry, and the walk of the counted rule's step leaves goals. The goal is inspected, never
+/-- **A wrong count is rejected**, in total and partial correctness and in every logic: with the invariant that
+counts two per body run, `fsym` does not prove the (false) claim that the loop runs `2 * n + 1` steps. The
+invariant holds at the entry, and the walk of the counted rule's step leaves goals. The goal is inspected, never
 admitted. -/
-example (p : Ptr) (n : BitVec 32) (v : BitVec 64) (hfit : v.toNat + n.toNat < 2 ^ 64) :
+example (L : FLogic) (p : Ptr) (n : BitVec 32) (v : BitVec 64) (hfit : v.toNat + n.toNat < 2 ^ 64) :
     True := by
   run_tac withMainContext do
-    let ty ← elabTerm (← `(FTotalTriple (up (pts p 8 v) ⋆ credits (2 * n.toNat + 1))
-      ((Zig.loop (bad.loop p n) again).run { i := 0 })
-      (fun _ => (FAssn.ex fun w : BitVec 64 => up (pts p 8 w)) ⋆ spent (2 * n.toNat + 1)))) none
-    let g ← mkFreshExprSyntheticOpaqueMVar ty
-    let (gs, report) ← runReport g.mvarId!
-    if gs.isEmpty then
-      throwError "the wrong count was not rejected: {line report}"
-    if report.residuals.any (·.origin.reason == "invariant_not_established") then
-      throwError "the wrong count was rejected at the entry, not by the walk of its step: {line report}"
+    for logic in [← `(FLogic.total), ← `(FLogic.partial), ← `(L)] do
+      let ty ← elabTerm (← `(($logic).T (up (pts p 8 v) ⋆ credits (2 * n.toNat + 1))
+        ((Zig.loop (bad.loop p n) again).run { i := 0 })
+        (fun _ => (FAssn.ex fun w : BitVec 64 => up (pts p 8 w)) ⋆ spent (2 * n.toNat + 1)))) none
+      let g ← mkFreshExprSyntheticOpaqueMVar ty
+      let (gs, report) ← runReport g.mvarId!
+      if gs.isEmpty then
+        throwError "the wrong count was not rejected in {logic}: {line report}"
+      if report.residuals.any (·.origin.reason == "invariant_not_established") then
+        throwError "the wrong count was rejected at the entry, not by the walk of its step, in {logic}: {line report}"
   trivial
 
 set_option linter.unusedVariables false in

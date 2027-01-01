@@ -150,9 +150,9 @@ state `D` (its oracles and its trace so far), walked by `fsym` with the device r
 * `putc_trace_total`: for every oracle satisfying the polling contract `Answers` (busy answers `vs`,
   then a ready answer `r`), `putc uart c` takes `devOwn D ⋆ credits (vs.length + 1)` to `devOwn`
   of `D` with exactly one status read per poll appended, in order, then one data write of `c`,
-  and `spent (vs.length + 1)`: one step per poll, paid by credits (the loop's credit-mode
-  invariant `putc.loop3.credits.inv`, `docs/proof-automation.md` §Loops; the goals `fsym` leaves
-  are the invariant's pure facts, lemmas of the contract). `putc_steps`: the run from program
+  and `spent (vs.length + 1)`: one step per poll, paid by credits. The loop's credit-mode
+  invariant (`DeviceEffects/Inv.lean`) is generated from `status_poll`, what one status read does under the contract
+  ([invariant-synthesis.md](invariant-synthesis.md), "the wait"), so the proof writes none. `putc_steps`: the run from program
   start with the device state `D` returns with the step count `vs.length + 1`.
   `putc_eventually_total`: every oracle that reports ready within finitely many polls satisfies such a
   contract.

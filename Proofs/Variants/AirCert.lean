@@ -11776,7 +11776,7 @@ theorem advance_eq (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
 def typed_area (args : List Value) : Bool := argsOk air_area air_area.params.toList args
 theorem typed_area_ok (w0 : Value) (h0 : Encodes union_variants'Shape.enc union_variants'Shape.dec w0) : typed_area [w0] = true := by
   replace h0 : (union_variants'Shape.enc (union_variants'Shape.dec w0)) = w0 := h0
-  simp only [typed_area, ↓u0, ↓h0, air_sem]
+  simp only [typed_area, ↓h0, air_sem]
 
 def typed_totalArea (args : List Value) : Bool := argsOk air_totalArea air_totalArea.params.toList args
 theorem typed_totalArea_ok (p0 : Zig.Slice) : typed_totalArea [(Value.slice p0)] = true := by

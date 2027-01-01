@@ -1,0 +1,77 @@
+[
+ {
+  "name": "wait-count-off",
+  "def": "moveAll.loop3.credits.inv",
+  "old": "n = k ",
+  "new": "n = k + 1 ",
+  "in": [
+   "moveAll_spec"
+  ]
+ },
+ {
+  "name": "wait-sum-forgotten",
+  "def": "moveAll.loop3.credits.inv",
+  "old": "k + d = u0",
+  "new": "True",
+  "in": [
+   "moveAll_spec"
+  ]
+ },
+ {
+  "name": "wait-exit-one-left",
+  "def": "moveAll.loop3.credits.post",
+  "old": "Units p0 p1 0 u0",
+  "new": "Units p0 p1 1 u0",
+  "in": [
+   "moveAll_spec"
+  ]
+ },
+ {
+  "name": "wait-other-answer",
+  "def": "answer.loop1.credits.post",
+  "old": "v = (7 : BitVec (32 : Nat))",
+  "new": "v = (0 : BitVec 32)",
+  "in": [
+   "answer_spec"
+  ]
+ },
+ {
+  "name": "wait-count-untied",
+  "def": "answer.loop1.credits.inv",
+  "old": "n = c.toNat",
+  "new": "True",
+  "in": [
+   "answer_spec"
+  ]
+ },
+ {
+  "name": "wait-program-negated",
+  "inv": "Wait/Gen.lean",
+  "def": "moveAll.loop3",
+  "old": "pure (!i5)",
+  "new": "pure i5",
+  "in": [
+   "moveAll_spec"
+  ]
+ },
+ {
+  "name": "wait-program-asks-twice",
+  "inv": "Wait/Gen.lean",
+  "def": "moveAll.loop3",
+  "old": "let i5 ← Zig.callM (move p0 p1)",
+  "new": "let _ ← Zig.callM (move p0 p1)\n    let i5 ← Zig.callM (move p0 p1)",
+  "in": [
+   "moveAll_spec"
+  ]
+ },
+ {
+  "name": "wait-program-other-answer",
+  "inv": "Wait/Gen.lean",
+  "def": "answer.loop1",
+  "old": "pure (.ret i3)",
+  "new": "pure (.ret (0 : BitVec 32))",
+  "in": [
+   "answer_spec"
+  ]
+ }
+]

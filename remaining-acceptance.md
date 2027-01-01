@@ -950,9 +950,9 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   `ArenaSpecFixed.lean` hold statements only (36, 36 and 38 lines), each proved by one `fsym` with the contracts of its
   calls. Every loop invariant of `deinit`, `reset` and `countListCapacity` is generated from the specification
   (`ArenaSpec*/{WalkInv,HeadsInv,RetainInv}.lean`). `creation` with its witness is in `ArenaSpec*/Entries.lean`.
-  The largest of these walks is `loop66_ct`, 3.02M heartbeats (2026-12-31). The step of the patched arena's `alloc`
+  The largest of these walks is `loop66_ct`, 2.15M heartbeats (2026-12-31). The step of the patched arena's `alloc`
   (`ArenaSpecFixed/Alloc.lean`) builds within the 4M heartbeat gate (docs/invariant-synthesis.md, "Acceptance"):
-  its 12 walks take 3.38M together. Not met: the states between the parts of its body are hand-written
+  its 12 walks take 1.59M together. Not met: the states between the parts of its body are hand-written
   (ledger `join-state-from-paths`); without them the step is one walk, which 4M do not suffice for.
 - **FixedBufferAllocator.** `AllocFba/Full.lean` has 53 lines; its four entries, `freset_spec` and
   `creation` are bare `fsym`, `fits` is `rfl`, it has no lemma of its own, and there is no hints file.
@@ -1003,14 +1003,26 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places): the rounds of
   `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`. Since 2026-12-31 also where the wait
   is a parameter of the code: the receivers of `cond-cancel`, `cond-timeout`, `io-threaded` and `cond-timed`.
+  Since this change also where the value read last says where the thread is (`Air2Lean/InvGenFollow.lean`, fixture
+  loop-tactics/outcomes): the wait of `Thread.ResetEvent`, `signal` and `broadcast` of `Thread.Condition`, and the pusher of the
+  lock-free stack.
 - **Values folded by operations that may fail** (2026-12-30). Generated since this change: a checked product, a flagged float
   sum. The step comes from equations with premises (`ZigLean/Sep/Inv/FastFold.lean`), and the client's walk shows the
   premises (`Air2Lean/InvGenDigest.lean`, fixture loop-tactics/partial). Used by the dot product of `fast-math` at four Zig
   versions.
 - **A `switch` whose next state is computed** (2026-12-31). Generated since this change: a selector that counts down or up
   (also with a local that holds it), and a next state read from the input (`Air2Lean/InvGenSwitch.lean`, fixture
-  loop-tactics/switch). Used by the two nested loops of `countdown` (tests/roadmap/dispatch). 10 hand-written loop
-  invariants remain, 6 of them over a protocol.
+  loop-tactics/switch). Used by the two nested loops of `countdown` (tests/roadmap/dispatch).
+- **A call by a contract up to a bound** (2026-12-31). Generated since [PR1712](https://github.com/riventic/air2lean/pull/1712): the statement of the
+  function that runs the loop, at the number of iterations done (`Air2Lean/InvGenCount.lean`, fixture loop-tactics/upto).
+  Used by the solver under a deadline (`solveUntil`, tests/roadmap/deadline-budget).
+- **A wait for an answer** (2026-12-31). Generated since [PR1712](https://github.com/riventic/air2lean/pull/1712) from the rule of one question,
+  which says what a repeated question changes and keeps (`Air2Lean/InvGenWait.lean`, fixture loop-tactics/wait). Used by
+  the UART driver (`putc`, tests/roadmap/volatile-effects).
+- **Counted statements with a cost, and in a protocol** (2027-01-01). A loop over any queue in any logic, which pays for its
+  steps (`pushAll`, tests/roadmap/queue-adt, #1719), and the last three loops over a protocol, whose invariant is the
+  specification at the count (`Air2Lean/InvGenCountProtocol.lean`, fixture loop-tactics/promises, #1721). 1 hand-written loop
+  invariant remains (`forEach`, tests/roadmap/callbacks).
 
 ## I01 — Zig build integration and root selection
 
@@ -1188,7 +1200,7 @@ are values of a certificate, also in memory, behind bit-pointers and in atomic o
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
 ([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
-have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
+have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666)), and the step
 policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). A call of an OS row has one certificate rule for the whole
 family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
 ([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
@@ -1199,9 +1211,11 @@ with a loop or with such an error among its parameters
 ([PR1708](https://github.com/riventic/air2lean/pull/1708)). Errors of a declared set are covered in parameters (optionals, error
 unions, structs, tuples and arrays of them too), and in stores of what a call, a load or a copy gives: one theorem per called function
 says that its results have only errors of their sets (`<fn>_errs`,
-[PR1732](https://github.com/riventic/air2lean/pull/1732)). A spawn may capture any value of the fragment (structs, optionals,
+[PR1732](https://github.com/riventic/air2lean/pull/1732)). Tagged unions are covered in every value
+that holds one, in loops, in recursive functions and in slices ([PR1740](https://github.com/riventic/air2lean/pull/1740)); not from
+an open interface, with a `noreturn` field or carried as bytes. A spawn may capture any value of the fragment (structs, optionals,
 error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
-operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, untagged unions, tuples, and a complete run of
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

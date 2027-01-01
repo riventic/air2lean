@@ -141,8 +141,8 @@ theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := fragOwn
 theorem spent_zero : spent 0 = emp := fragOwn_zero .spent
 
 /-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
-splits the credits of a step or a call off the credits held, and joins the receipts. -/
-attribute [fsym_plan] credits_add spent_add
+splits the credits of a step or a call off the credits held, and joins the receipts. None is nothing. -/
+attribute [fsym_plan] credits_add spent_add credits_zero spent_zero
 
 /-- **Counted fragments can be dropped**, for every key. -/
 theorem EUpd.fragOwn_drop {k : AKey} {n : Nat} {R : FAssn} : EUpd (fragOwn k n ⋆ R) R :=

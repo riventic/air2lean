@@ -302,14 +302,14 @@ theorem FTTotalTriple.liftLoop_ghost_ex {σ ε : Type} {body : M σ ε} {again :
       (floopNext again inv post n)) (s : σ) :
     FTTotalTriple (FAssn.ex (inv s)) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
       post :=
-  FTTotalTriple.ofSeq (FTotalTriple.liftLoop_ghost_ex inv post step s) (ThreadLocal.liftR _)
+  FTTotalTriple.ofSeq (FLogic.total.liftLoop_ghost_ex inv post step s) (ThreadLocal.liftR _)
 
 theorem FTTotalTriple.liftLoop_measure {σ ε : Type} {body : M σ ε} {again : ε → Bool}
     (I : σ → FAssn) (μ : σ → Nat) (post : ε × σ → FAssn)
     (step : ∀ s, FTotalTriple (I s) (StateT.lift (body.run s) : MemM (ε × σ))
       (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) :
     FTTotalTriple (I s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
-  FTTotalTriple.ofSeq (FTotalTriple.liftLoop_measure I μ post step s) (ThreadLocal.liftR _)
+  FTTotalTriple.ofSeq (FLogic.total.liftLoop_measure I μ post step s) (ThreadLocal.liftR _)
 
 namespace OwnsPtr
 
