@@ -7936,8 +7936,7 @@ theorem addTo_callee : ∀ args, (run program "pointers.addTo" args) = (callGen 
     rw [valOk_int h1]
     generalize v0.toPtr = p0
     generalize (v1.toBV 32) = p1
-    funext m
-    show (run program "pointers.addTo" _).run m = (callGen "pointers.addTo" _).run m
+    refine StateT.ext fun m => ?_
     rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
     simp only [air_sem]
   · simp only [callGen_at_0, h, Bool.false_eq_true, ite_false]
