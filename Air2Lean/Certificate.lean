@@ -3592,10 +3592,11 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
 /-- The alternatives of `closeAlts` at Sema's check of a shift count: where it holds, the semantics' check does. One
 for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
 def shiftAlts (f : Func) (set opt : String) : Array String :=
-  let widths := ((allInsts f.body).filter (shiftCheck? f · == some true)).filterMap fun i => match f.types[i.ty]? with
-    | some (.int _ w) => some w
-    | _ => none
-  (widths.toList.eraseDups.toArray.qsort (· < ·)).map fun w =>
+  let widths : Array Nat := (allInsts f.body).filterMap fun i => do
+    guard (shiftCheck? f i == some true)
+    let .int _ w ← f.types[i.ty]? | none
+    return w
+  (widths.toList.eraseDups.toArray.qsort (fun v w => decide (v < w))).map fun w =>
     let rule (name : String) := s!"{name} (n := {w}) h (by decide)"
     s!"    | (refine ite_congr rfl (fun h => ?_) fun _ => ?_; simp{stepOpt opt} only [{rule "shlChk_lt"}, {rule "shrChk_lt"}, {set}])"
 
