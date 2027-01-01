@@ -3823,8 +3823,8 @@ structure RunMode where
   viewCalls : Bool := false
   /-- The oracle that answers the calls of a function without a view. -/
   answers : String := "gen"
-  /-- The steps of the function's calls for a tagged union (`resultCall`). -/
-  unionCalls : Array DefinedStep := #[]
+  /-- The function's `ResultSteps`. -/
+  results : Array DefinedStep := #[]
 
 /-- The options of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
 rewrite by `rfl`; the kernel then finds it again at each of the nested binds around it, in time
@@ -4226,14 +4226,21 @@ def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func �
   { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret, errs := law == .errs
     rule := law.rule (stem g) ++ String.join ((law.hyps g).map fun h => " " ++ if h.startsWith "e" then errHyp else definedHyp) }
 
-/-- The steps of `f` after which its errors are known to be of their declared sets, by `facts` (`errPlan`). `air`: the name
-of its AIR; `callOf`: `resultCall` of a function by name. -/
-def errSteps (f : Func) (air : String) (callOf : String → Option DefinedStep) (facts : Array ErrFact) : Array DefinedStep :=
-  facts.filterMap fun
-    | .load t => some { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loadErrs{t}", errs := true }
-    | .call n => callOf n
-    | .cancel => some { run := .conc, wraps := [false], rule := "returns_checkCancel", errs := true }
-    | .task _ | .within .. => none
+/-- The steps of `f` but its calls after which its errors are known to be of their declared sets, by `facts` (`errPlan`).
+`air`: the name of its AIR. -/
+def errSteps (f : Func) (air : String) (facts : Array ErrFact) : Array DefinedStep := facts.filterMap fun
+  | .load t => some { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loadErrs{t}", errs := true }
+  | .cancel => some { run := .conc, wraps := [false], rule := "returns_checkCancel", errs := true }
+  | .call _ | .task _ | .within .. => none
+
+/-- The steps after which a certificate knows more of a value than its Lean type says, beside `definedSteps`. -/
+structure ResultSteps where
+  /-- The call of the second function in the first one, if it is one (`resultCall`). -/
+  call : Func → Func → Option DefinedStep
+  /-- The other ones of a function (`errSteps`). -/
+  other : Func → Array DefinedStep
+  /-- All of a function. -/
+  all : Func → Array DefinedStep
 
 /-- The theorems `<fn>_errs` that the certificates of `frag` use, a callee before its callers, and for each function what
 its proofs use (`StructCtx.errFacts`). -/
@@ -5366,7 +5373,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       (if enumSwitch f && !loops.isEmpty then
         #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt simpOpt} only [*, {set}])"]
       else #[]) ++
-      closeAlts f set simpOpt air rm.conc.isSome rm.unionCalls
+      closeAlts f set simpOpt air rm.conc.isSome rm.results
   let items (cvs : Array ViewParam) : Array String :=
     if rm.viewCalls then (definedItems cvs air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
   -- The rewrite at the loop `k`: `simp` proves its hypotheses, but not that the items of a slice are defined.
@@ -5948,8 +5955,7 @@ private structure CompleteEnv where
   answers : CompleteDecl → List String := fun _ => []
   /-- The theorem that the oracle's answers name no cell (`startSelectors`). -/
   cellFree : String := "(Renumber.runOn_cellFree program table)"
-  /-- A call for a tagged union (`resultCall`). -/
-  calledFor : Func → DefinedStep
+  steps : ResultSteps
   /-- The generated term of a constant (`constTerm`). -/
   constant : Func → Val → Option String := fun _ _ => none
 
@@ -6068,8 +6074,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       for params in e.constArgs decl.source callee ++ [" ".intercalate (List.replicate callee.emitted.params.size "_")] do
         let args := argsOf params
         out := out.push s!"      | exact {hyp} {args}"
-        if hasUnion callee.source callee.source.ret then
-          let s := e.calledFor callee.source
+        if let some s := e.steps.call decl.source callee.source then
           out := out.push <| bindPrefix s!"({hyp} {args})" "_" "(fun _ h => h)" ++
             s!"         rintro {if mem then "⟨r, m⟩" else "r"} h; {s.known}\n         {s.finish known})"
         else
@@ -6078,7 +6083,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
             bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)"
               (if callee.unread.isEmpty then "refine" else "refine'") ++
             s!"         rintro {value} _\n         {split})"
-  for s in definedSteps decl.source air do
+  for s in definedSteps decl.source air ++ e.steps.other decl.source do
     out := out.push <| s!"      | (refine bind_le_ok _ _ (fun _ h => h) ?_; " ++
       s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; {s.known}; {s.finish known})"
   pure <| out ++ #[
@@ -6366,7 +6371,7 @@ their generated definitions (`viewGen`, `typedLemmas`), and `<d>_call` in place 
 composes it with the callees' answers (`answersAs`, `execFunc_viewCalls`). A function that a view
 calls (`answered`) has a `<d>_call` too. -/
 def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas : List String)
-    (calls : List Sem.ViewCall) (typedLemmas : List String) (answered : Bool) (definedOf : Func → Array DefinedStep) :
+    (calls : List Sem.ViewCall) (typedLemmas : List String) (answered : Bool) (steps : ResultSteps) :
     Except String (Array String) := do
   let viewCalls := !calls.isEmpty
   let vs ← viewSig f viewCalls
@@ -6397,11 +6402,11 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       if viewCalls then [s!"r{v.idx}"] else []
   if hasLoop f then
     let (loopLines, stepProof) ← loopCert f sh ns gen air d false (callSet ++ ["execFuncV"])
-      { mem := false, views, view := viewTerm, viewCalls, unionCalls := definedOf f }
+      { mem := false, views, view := viewTerm, viewCalls, results := steps.all f }
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
   else
     let items := if viewCalls then (definedItems views air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
-    out := out ++ stmt ++ items ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) (calls := definedOf f) ++ #[""]
+    out := out ++ stmt ++ items ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) (calls := steps.all f) ++ #[""]
   let pf ← viewProof f air d calleeLemmas calls
   unless viewCalls do
     out := out ++ #[
@@ -6704,7 +6709,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
     (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String)
     (theoremOf : Func → String × Bool) (asked : List String) (declGroups : Array DeclGroup)
-    (compiled : Array CompiledGroup) (calledFor : Func → DefinedStep) (definedOf : Func → Array DefinedStep) : Except String ViewsCert := do
+    (compiled : Array CompiledGroup) (steps : ResultSteps) : Except String ViewsCert := do
   let funcs := table ++ views
   let callsOf : Std.HashMap String (List Sem.ViewCall) :=
     .ofList (← views.toList.mapM fun f => do pure (f.name, ← viewCallsOf funcs f))
@@ -6744,7 +6749,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
     let eq := outerEq
     for f in group do
       out := out ++ (← viewCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
-        (gen f) (air f) (stem f) (lemmasOf f) (calls f) (typed f) (answered f) definedOf)
+        (gen f) (air f) (stem f) (lemmasOf f) (calls f) (typed f) (answered f) steps)
     -- The proof that `call` answers a callee's calls, by the callee: `ofAnswer` from its `<d>_answer`.
     let hcall (f : Func) (ofAnswer : String → String → String) : Array String :=
       let cs := ((calls f).map (·.name)).eraseDups
@@ -6769,7 +6774,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
       out := out.push ""
     if recursive && eq then
       let c ← clique group shapes ns { oracle := "o", viewed := true } declGroups compiled
-      out := out ++ (← viewCliqueCert { ns, gen, air, stem, lemmasOf, calledFor, openRun := fun _ => #[] } c typed calls
+      out := out ++ (← viewCliqueCert { ns, gen, air, stem, lemmasOf, steps, openRun := fun _ => #[] } c typed calls
         (outer.toArray.map fun n => (n, ((funcs.find? (·.name == n)).map stem).getD n ++ "_answer")))
     for f in group do
       let d := stem f
@@ -7005,7 +7010,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
     (isMem : Func → Bool) (callsIn : Func → Array String)
     (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
-    (compiled : Array CompiledGroup) (calledFor : Func → DefinedStep) (definedOf : Func → Array DefinedStep) : Except String (Array String) := do
+    (compiled : Array CompiledGroup) (steps : ResultSteps) : Except String (Array String) := do
   let isModel (f : Func) : Bool := models.any (·.func.name == f.name)
   let funcs := table ++ views ++ callers ++ models.map (·.func)
   let callsOf (f : Func) : Array Func := (callsIn f).filterMap fun n => funcs.find? (·.name == n)
@@ -7132,11 +7137,11 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       let sh := (shapes.find? (·.1 == f.name)).map (·.2) |>.getD default
       if hasLoop f then
         let (loopLines, stepProof) ← loopCert f sh ns (gen f) (air f) d true calleeLemmas
-          { mem := isMem f, answers := "callGen", unionCalls := definedOf f }
+          { mem := isMem f, answers := "callGen", results := steps.all f }
         out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
       else
         out := out ++ stmt ++ flatStep f (", ".intercalate (openAir f (air f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}",
-          s!"frame_{d}"] ++ calleeLemmas)) (air := air f) (calls := definedOf f) ++ #[""]
+          s!"frame_{d}"] ++ calleeLemmas)) (air := air f) (calls := steps.all f) ++ #[""]
       out := out ++ #[
         s!"theorem {d}_fix (args : List Value) :",
         s!"    execFunc program callGen {air f} args = callGen {str f.name} args := by",
@@ -7162,7 +7167,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       let c ← clique group shapes ns { oracle := "o", mem := true } declGroups compiled
       let run (f : Func) := s!"(execFunc program o {air f} _).run _"
       let proofs : CompleteEnv := {
-        ns, gen, air, stem, lemmasOf, calledFor
+        ns, gen, air, stem, lemmasOf, steps
         openRun := fun decl => #[
           s!"    refine Lean.Order.PartialOrder.rel_trans (y := {run decl.source}) ?_ (h₁ {str decl.source.name} (by decide) _ lookup_{stem decl.source} _ m)"]
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
@@ -7500,7 +7505,7 @@ has some, called or not). `unread`: the theorems of `unreadCert` about `conc`. `
 def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (models : Array CertModel) (registry : Bool)
     (spawn : CertSpawn) (shapes : Array (String × CertShape)) (ns : String)
     (genName airName declOf : Func → String) (lemmasOf : Func → List String)
-    (definedOf : Func → Array DefinedStep) (errLaws : Array Func) (unread : Array String) : Except String (Array String) := do
+    (steps : ResultSteps) (errLaws : Array Func) (unread : Array String) : Except String (Array String) := do
   if conc.isEmpty then return #[]
   let callsIn := calleesIn program
   let names := conc.map (·.name)
@@ -7552,10 +7557,10 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   out := out ++ cellFreeCert conc "gen" ++ cellFreeCert conc "genC"
   for g in errLaws do
     if names.contains g.name then
-      out := out ++ resultCert .errs g (genName g) (airName g) (declOf g) true (some T) (definedOf g)
+      out := out ++ resultCert .errs g (genName g) (airName g) (declOf g) true (some T) (steps.all g)
   for g in definedOrder (conc ++ frag) conc do
     if names.contains g.name then
-      out := out ++ resultCert .defined g (genName g) (airName g) (declOf g) true (some T) (definedOf g)
+      out := out ++ resultCert .defined g (genName g) (airName g) (declOf g) true (some T) (steps.all g)
   let mut fixes : Array String := #[]
   for f in conc do
     let d := declOf f
@@ -7586,10 +7591,10 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       errNormal f
     let (loops, proof) ← if hasLoop f then
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
-          (factNames ++ lemmasOf f) { mem := true, conc := some T, unionCalls := definedOf f }
+          (factNames ++ lemmasOf f) { mem := true, conc := some T, results := steps.all f }
       else do
         pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ switchRules f ++ ["air_sem", s!"policy_{d}",
-          s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules)) explicitProofs (airName f) (conc := true) (calls := definedOf f)
+          s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules)) explicitProofs (airName f) (conc := true) (calls := steps.all f)
           (tasks := (errLaws.filter fun g => (c.errs f).contains (.task g.name)).toList.map taskRule))
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
@@ -7886,23 +7891,21 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ (← localFacts f (airName f))
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
-  -- The called functions that give a tagged union. Those with sync ops are in `concCert`.
-  let resultOf (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name)
-  let calledFor := resultOf .defined
-  let definedOf (f : Func) :=
-    let (unions, facts) := (unionCalls f, structs.errs f)
-    let errsOf (n : String) := (errLaws.find? (·.name == n)).map (resultOf .errs)
-    (unions.filterMap fun n => (frag.find? (·.name == n)).map fun g =>
-      { calledFor g with also := if facts.contains (.call n) then (errsOf n).map (·.rule) else none }) ++
-    errSteps f (airName f) errsOf (facts.filter fun
-      | .call n => !unions.contains n
-      | _ => true)
+  let callStep (f g : Func) : Option DefinedStep :=
+    let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) g
+    let errs := if (structs.errs f).contains (.call g.name) && errLaws.any (·.name == g.name) then some (of .errs) else none
+    if hasUnion g g.ret then some { of .defined with also := errs.map (·.rule) } else errs
+  let other (f : Func) := errSteps f (airName f) (structs.errs f)
+  let steps : ResultSteps := { call := callStep, other, all := fun f =>
+    let names := unionCalls f ++ (structs.errs f).filterMap fun | .call n => some n | _ => none
+    (names.toList.eraseDups.toArray.filterMap fun n => (frag.find? (·.name == n)).bind (callStep f)) ++ other f }
+  -- The called functions with a theorem about their results. Those with sync ops are in `concCert`.
   for g in definedOrder frag frag do
     unless concFuncs.contains g.name do
-      lines := lines ++ resultCert .defined g (genName g) (airName g) (stem g) (isMem g) none (definedOf g)
+      lines := lines ++ resultCert .defined g (genName g) (airName g) (stem g) (isMem g) none (steps.all g)
   for g in errLaws do
     unless concFuncs.contains g.name do
-      lines := lines ++ resultCert .errs g (genName g) (airName g) (stem g) (isMem g) none (definedOf g)
+      lines := lines ++ resultCert .errs g (genName g) (airName g) (stem g) (isMem g) none (steps.all g)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
@@ -7970,11 +7973,11 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
     let viewed ← if views.isEmpty then pure {} else
-      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled calledFor definedOf
+      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled steps
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag models registry shapes ns genName airName stem
-      reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled calledFor definedOf)
-  let concSection ← concCert program structs conc frag models registry parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf definedOf errLaws concUnread
+      reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled steps)
+  let concSection ← concCert program structs conc frag models registry parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf steps errLaws concUnread
   if frag.isEmpty then
     lines := lines ++ (← viewSection fun _ => ("", false)) ++ concSection
     lines := lines.push s!"end {ns}.AirCert"
@@ -8014,10 +8017,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let sh := (shapes.find? (·.1 == f.name)).map (·.2) |>.getD default
     if hasLoop f then
       let (loopLines, stepProof) ← loopCert f sh ns (genName f) (airName f) d calls calleeLemmas
-        { mem := isMem f, unionCalls := definedOf f }
+        { mem := isMem f, results := steps.all f }
       lines := lines ++ loopLines ++ stmt ++ stepProof ++ #[""]
     else
-      lines := lines ++ stmt ++ flatStep f simpSet (air := airName f) (calls := definedOf f) ++ #[""]
+      lines := lines ++ stmt ++ flatStep f simpSet (air := airName f) (calls := steps.all f) ++ #[""]
     let fix := #[
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
@@ -8075,7 +8078,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"completeHelpers.{decl.emitted.name}_complete" else s!"{declOf decl.source.name}_complete"
   let ordinary := ordinaryMember ns
   let proofs : CompleteEnv := {
-    ns, gen := genName, air := airName, stem := (declOf ·.name), lemmasOf := reductionLemmasOf, calledFor
+    ns, gen := genName, air := airName, stem := (declOf ·.name), lemmasOf := reductionLemmasOf, steps
     openRun := fun decl => #[s!"    rw [runOn_of_lookup (by decide) lookup_{declOf decl.source.name}]"]
     constant := constTerm structs }
   let mut complete : Array (CompleteDecl × String × String) := #[]

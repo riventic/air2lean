@@ -184,6 +184,13 @@ noinline fn shape(n: u32) E!Shape {
     return if (side > 100) .{ .filled = true } else .{ .side = side };
 }
 
+/// A recursive function, whose certificate also says that it has every run of the semantics.
+pub fn repeatedCopy(p: *E, q: *const E, r: *E!u32, n: u32) void {
+    p.* = q.*;
+    r.* = source(n);
+    if (n > 0) repeatedCopy(p, q, r, n - 1);
+}
+
 /// Not certified: the error of the larger set is one of the smaller set in the prongs of its errors only.
 pub fn narrowed(p: *E, e: Wide) void {
     switch (e) {
@@ -251,6 +258,7 @@ comptime {
     _ = &calledWith;
     _ = &calledPair;
     _ = &calledShape;
+    _ = &repeatedCopy;
     _ = &narrowed;
     _ = &calledLoop;
     _ = &unionConstant;
