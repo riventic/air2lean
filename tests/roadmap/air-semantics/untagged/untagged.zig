@@ -147,8 +147,8 @@ pub noinline fn constRecs(i: u1) [2]Rec {
     const r = [2]Rec{ .{ .id = i, .w = .{ .n = 4 }, .o = .{ .u = 5 } }, .{ .id = 6, .w = .{ .f = 1 }, .o = .{ .i = -7 } } };
     return r;
 }
-pub noinline fn constMaybe(p: *?Word, set: bool) ?Word {
-    const r: ?Word = .{ .b = .{ 1, 2, 3, 4 } };
+pub noinline fn constMaybe(p: *?Bits, set: bool) ?Bits {
+    const r: ?Bits = .{ .u = 3 };
     p.* = r;
     return if (set) r else null;
 }
@@ -261,8 +261,8 @@ pub noinline fn chosen(a: Bits) u8 {
 }
 
 /// Refused: the items of a view hold no pointer's bytes, which those of an untagged union can be.
-pub noinline fn viewed(s: []const Word, i: usize) u32 {
-    return s[i].n;
+pub noinline fn viewed(s: []const Word, i: usize) Word {
+    return s[i];
 }
 
 export fn roots() void {

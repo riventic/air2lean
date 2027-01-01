@@ -2532,9 +2532,9 @@ def rawUnionDecls (c : StructCtx) (n layout : String) : Except String (Array Str
     s!"    (float : (v : Value) → (fmt : Zig.FloatFmt) → (x : Zig.Float fmt) → v = .float fmt x → motive) (other : Value → motive) :",
     s!"    evalPure.match_13 (motive := fun _ => motive) ({x}.enc u) bool float other = other ({x}.enc u) := (rfl)",
     -- The selector of a `switch` and one of its items (`Sem.itemEq`).
-    s!"theorem {x}.selector (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → Result Value) (bool : Bool → Result Value)",
-    s!"    (err : String → Result Value) (ptr : Zig.Ptr → Result Value) (agg : Value → Value → Result Value) (other : Value → Result Value) :",
-    s!"    Value.selector.match_1 (motive := fun _ => Result Value) ({x}.enc u) int bool err ptr (fun bs => pure (.bytes bs)) agg other = pure ({x}.enc u) := (rfl)",
+    s!"theorem {x}.selector (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → Zig.Result Value) (bool : Bool → Zig.Result Value)",
+    s!"    (err : String → Zig.Result Value) (ptr : Zig.Ptr → Zig.Result Value) (agg : Value → Value → Zig.Result Value) (other : Value → Zig.Result Value) :",
+    s!"    Value.selector.match_1 (motive := fun _ => Zig.Result Value) ({x}.enc u) int bool err ptr (fun bs => pure (.bytes bs)) agg other = pure ({x}.enc u) := (rfl)",
     s!"theorem {x}.caseHit \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (ptr : Zig.Ptr → motive) (other : Value → motive) :",
     s!"    caseHit.match_3 (motive := fun _ => motive) ({x}.enc u) int ptr other = other ({x}.enc u) := (rfl)",
     s!"theorem {x}.itemEq \{motive : Type} (u v : {x}) (bool : Bool → Bool → motive) (err : String → String → motive)",
@@ -4686,8 +4686,8 @@ partial def rawConstProof (c : StructCtx) (f : Func) (air : String) (v : Val) : 
     let sc ← fieldScalar? f ft
     let back := s!"({(leftInverse? c f ft).getD "(fun _ => rfl)"} {a})"
     let init := s!"(fun a : {sc.lean} => {← rawInitTerm? c f t k "a"})"
-    some <| s!"(constAgg_rawUnion rfl {← sub p}\n    ({air}_rawInit{t}_{k} {sc.enc a} (congrArg {sc.encF} {back}))).trans\n" ++
-      s!"    (congrArg (fun a => pure ({unionName n}.enc ({init} a))) {back})"
+    some <| s!"((constAgg_rawUnion rfl {← sub p}\n    ({air}_rawInit{t}_{k} {sc.enc a} (congrArg {sc.encF} {back}))).trans\n" ++
+      s!"    (congrArg (fun a => pure ({unionName n}.enc ({init} a))) {back}))"
   | _ => none
 
 /-- The generated read of the field `k` of the `extern` or `packed` union type `t`. -/
@@ -4985,10 +4985,11 @@ def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
       (s!"{air}_{n}{t}", s!"theorem {air}_{n}{t} : packable? {a} {t} = some {D} := rfl")
     | none => #[]
   let consts := (allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (packedConsts f)
-  let made := consts.toList.eraseDups.toArray.zipIdx.filterMap fun ((t, n), k) => do
+  let made := consts.toList.eraseDups.toArray.zipIdx.flatMap fun ((t, n), k) => Option.getD (dflt := #[]) do
     let (sc, term) := (← scalar? f t, ← constTerm c f (.int t n))
-    some (s!"{air}_packedConst{k}", s!"theorem {air}_packedConst{k} : packedConst {air} {t} {int n} = pure ({sc.encF} {term}) :=\n" ++
-      s!"  {air}_packed{t}.const rfl rfl")
+    some <| #[("packedConst", air), ("packedConstRaw", s!"{air}.noBody")].map fun (name, a) =>
+      (s!"{air}_{name}{k}", s!"theorem {air}_{name}{k} : packedConst {a} {t} {int n} = pure ({sc.encF} {term}) :=\n" ++
+        s!"  {air}_packed{t}.const rfl rfl")
   let facts := dicts ++ made
   laws ++ facts.map (·.2) ++ if facts.isEmpty then #[] else
     #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map (·.1))}", ""]
