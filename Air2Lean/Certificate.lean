@@ -5059,6 +5059,17 @@ def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}", ""]
 
+/-- The packed union type `t`, named `n`, of its backing integer `x`, which the translator makes as of a field
+(`rawUnionInit`), and the proof that it is the one of the bits of `x`. -/
+def unionOfInt (f : Func) (t : TyId) (n : String) : String × String :=
+  let (bits, size, padFirst) := match packedStore? f t with
+    | some (bits, size, s) => (bits, size, s.padFirst)
+    | none => (0, 0, false)
+  let (init, rule) := if !f.dialect.bigEndian then ("init", "init_int")
+    else if padFirst then (s!"initOf .big {8 * size}", "initOf_int_full") else (s!"initOf .big {bits}", "initOf_int")
+  (s!"pure (⟨Zig.PackedU.{init} {size} x⟩ : {unionName n})",
+    s!"fun x => (Cert.cast_ofDet (fun _ => rfl) rfl x).trans (congrArg (fun b => pure ({rawMk n} b)) ({rule} x).symm)")
+
 /-- What a step of `f` rewrites its `@bitCast`s through the bits by (`Air2Lean/CertPackedCast.lean`): the two
 dictionaries of each (`Sem.packedCast?`), and the cast as the text that the translator writes for the two types
 (`Emit.lean`'s `.bitcast`): `Zig.Packed.bitCast`, `Zig.Packed.toBits?` or `toBits`, or `Zig.Packed.ofBits?`. To an
@@ -5104,16 +5115,7 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
         else match f.types[s]?, f.types[t]? with
         | _, some (.int ..) =>
           if det then (s!"pure {bits}", "Cert.cast_toInt_det (fun _ => rfl) rfl") else ("Zig.Packed.toBits? x", "Cert.cast_toInt rfl")
-        | some (.int ..), some (.union n ..) =>
-          -- The translator makes the union of its backing integer as of a field (`rawUnionInit`).
-          let init := match packedStore? f t with
-            | some (bits, size, s) =>
-              if s.padFirst then s!"Zig.PackedU.initOf .big {8 * size} {size} x"
-              else if f.dialect.bigEndian then s!"Zig.PackedU.initOf .big {bits} {size} x" else s!"Zig.PackedU.init {size} x"
-            | none => "?"
-          let rule := if (packedStore? f t).any (·.2.2.padFirst) then "initOf_int_full" else if f.dialect.bigEndian then "initOf_int" else "init_int"
-          (s!"pure (⟨{init}⟩ : {b.lean})",
-            s!"fun x => (Cert.cast_ofDet (fun _ => rfl) rfl x).trans (congrArg (fun b => pure ({rawMk n} b)) ({rule} x).symm)")
+        | some (.int ..), some (.union n ..) => unionOfInt f t n
         | some (.int ..), _ | some (.enum ..), _ =>
           (s!"Zig.Packed.ofBits? (α := {b.lean}) {bits}", "Cert.cast_ofDet (fun _ => rfl) rfl")
         | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
