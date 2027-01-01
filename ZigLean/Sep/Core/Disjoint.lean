@@ -5,8 +5,9 @@ import ZigLean.Mem.Lemmas
 
 `Mem.LiveDisjoint m`: no two live blocks of `m` share an address, in the sense of
 `Block.clearOf` (the relation that the placement check `Mem.addrFree` applies to a new block, so
-a block of size 0 constrains nothing). Every new block is placed clear of the live ones
-(`Mem.newAddr_addrFree`), so every memory reachable from one without blocks has it. It is part of
+a block of size 0 constrains nothing), unless both are read-only globals: two constants may be one object
+natively, or a part of one (SEM-07), so nothing says that their addresses differ. Every new block is
+placed clear of the live ones (`Mem.newAddr_addrFree`, `Mem.globalPlace_clear`), so every memory reachable from one without blocks has it. It is part of
 the full-state memory invariant `Mem.FSeq` (`ZigLean/Sep/Core/Triple.lean`), and `LDMono m m'`
 (a step keeps it) is part of `Tame`.
 
@@ -18,12 +19,12 @@ The lemmas here are the cases of the memory model's block updates: the blocks un
 
 namespace Zig
 
-/-- Live blocks occupy disjoint address ranges (module doc). A block occupies its live bytes
+/-- Live blocks occupy disjoint address ranges, but for two read-only globals (module doc). A block occupies its live bytes
 `[addr + lo, addr + size)` (`Block.clearOf`, `BlockKind.liveLo`): a thread's stack blocks may
 lie below an OS mapping's first live offset (MM-19). -/
 def Mem.LiveDisjoint (m : Mem) : Prop :=
   ∀ (b b' : BlockId) (blk blk' : Block), b ≠ b' → m.blocks[b]? = some blk →
-    m.blocks[b']? = some blk' → blk'.live →
+    m.blocks[b']? = some blk' → blk'.live → (blk.kind = .constGlobal ∧ blk'.kind = .constGlobal) ∨
       blk.clearOf (blk'.addr + blk'.kind.liveLo) (blk'.bytes.size - blk'.kind.liveLo) = true
 
 
@@ -61,15 +62,16 @@ theorem clearOf_iff {blk : Block} {A n : Nat} :
 
 /-- **Two live blocks share no byte address**: live byte `x` of a live block `b` (at or above
 `BlockKind.mappedLo`) and live byte `x'` of a live block `b' ≠ b` lie at different addresses
-(`Mem.LiveDisjoint`). -/
+(`Mem.LiveDisjoint`), if one of the blocks is not a read-only global (`hk`). -/
 theorem _root_.Zig.Mem.LiveDisjoint.addr_ne {m : Mem} (h : m.LiveDisjoint) {b b' : BlockId}
     {blk blk' : Block} (hbb : b ≠ b') (hb : m.blocks[b]? = some blk) (hb' : m.blocks[b']? = some blk')
     (hl : blk.live = true) (hl' : blk'.live = true) {x x' : Nat} (hx : x < blk.bytes.size)
-    (hx' : x' < blk'.bytes.size) (hlo : blk.kind.mappedLo ≤ x := by simp)
+    (hx' : x' < blk'.bytes.size) (hk : blk.kind ≠ .constGlobal ∨ blk'.kind ≠ .constGlobal)
+    (hlo : blk.kind.mappedLo ≤ x := by simp)
     (hlo' : blk'.kind.mappedLo ≤ x' := by simp) : blk.addr + x ≠ blk'.addr + x' := by
   have hle := blk.kind.liveLo_le
   have hle' := blk'.kind.liveLo_le
-  have := clearOf_iff.mp (h b b' blk blk' hbb hb hb' hl')
+  have := clearOf_iff.mp ((h b b' blk blk' hbb hb hb' hl').resolve_left fun e => hk.elim (· e.1) (· e.2))
   rcases this with h | h | h | h | h <;> simp_all <;> omega
 
 /-- A block that keeps its address, does not grow (at either end) and does not come to life stays
@@ -111,15 +113,16 @@ theorem clearOf_live {o nb : Block} {A n : Nat} (h : o.clearOf A n = true) (hA :
   all_goals right; omega
 
 /-- Each block of `m'` is the block of `m` with the same id, at the same address, no larger (at
-either end), and not newly live. -/
+either end), not newly live, and a read-only global if that one is. -/
 theorem PDMono.shrink {m m' : Mem}
     (h : ∀ (b : BlockId) (blk' : Block), m'.blocks[b]? = some blk' → ∃ blk : Block, m.blocks[b]? = some blk ∧
       (blk'.live = true → blk.live = true) ∧ blk'.addr = blk.addr ∧
-      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo) : PDMono m m' := by
+      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo ∧
+      (blk.kind = .constGlobal → blk'.kind = .constGlobal)) : PDMono m m' := by
   intro hd b b' blk₁' blk₂' hbb h1 h2 hl
-  obtain ⟨blk₁, e1, l1, a1, s1, o1⟩ := h b blk₁' h1
-  obtain ⟨blk₂, e2, l2, a2, s2, o2⟩ := h b' blk₂' h2
-  have := hd b b' blk₁ blk₂ hbb e1 e2 (l2 hl)
+  obtain ⟨blk₁, e1, l1, a1, s1, o1, c1⟩ := h b blk₁' h1
+  obtain ⟨blk₂, e2, l2, a2, s2, o2, c2⟩ := h b' blk₂' h2
+  refine (hd b b' blk₁ blk₂ hbb e1 e2 (l2 hl)).imp (fun h => ⟨c1 h.1, c2 h.2⟩) fun this => ?_
   by_cases hz : blk₂'.bytes.size ≤ blk₂'.kind.liveLo
   · rw [clearOf_iff]; right; left; omega
   exact clearOf_shrink this l1 a1 s1 (by omega) (by omega) o1
@@ -129,7 +132,8 @@ live. -/
 theorem PDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : nb.live = true → blk.live = true) (ha : nb.addr = blk.addr)
     (hs : nb.bytes.size ≤ blk.bytes.size) (h : m'.blocks = m.blocks.set! b nb)
-    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp) :
+    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp)
+    (hk : blk.kind = .constGlobal → nb.kind = .constGlobal := by first | exact id | simp_all) :
     PDMono m m' := by
   refine PDMono.shrink fun b' blk' h' => ?_
   rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at h'
@@ -138,9 +142,9 @@ theorem PDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]
     have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
     simp only [hlt, if_true, Option.some.injEq] at h'
     subst h'
-    exact ⟨blk, hb, hl, ha, hs, hlo⟩
+    exact ⟨blk, hb, hl, ha, hs, hlo, hk⟩
   · simp only [e, if_false] at h'
-    exact ⟨blk', h', id, rfl, Nat.le_refl _, Nat.le_refl _⟩
+    exact ⟨blk', h', id, rfl, Nat.le_refl _, Nat.le_refl _, id⟩
 
 /-- Growing the live block `b` in place to at most `lo + len` bytes, live from `lo` or above,
 where `[addr + lo, addr + lo + len)` is clear of every other block (`Mem.mappingRoom`). -/
@@ -169,41 +173,47 @@ theorem PDMono.grow {m m' : Mem} {b : BlockId} {blk nb : Block} {lo len : Nat}
   · exact absurd (ex.trans ey.symm) hxy
   · simp only [ex, if_true, if_neg ey, Option.some.injEq] at h1 h2
     subst h1
+    right
     by_cases hn : nb.live = true
     · exact clearOf_symm hly hn (hclear y by' ey h2)
     · rw [clearOf_iff]; left; simpa using hn
   · simp only [ey, if_true, if_neg ex, Option.some.injEq] at h1 h2
     subst h2
-    exact hclear x bx ex h1
+    exact .inr (hclear x bx ex h1)
   · simp only [if_neg ex, if_neg ey] at h1 h2
     exact hd x y bx by' hxy h1 h2 hly
 
-/-- Pushing a block that is dead or clear of every live block (`Mem.addrFree`). -/
-theorem PDMono.push {m m' : Mem} {nb : Block}
-    (hf : nb.live = true → m.addrFree nb.addr nb.bytes.size = true)
+/-- Pushing a block that is dead or clear of every live block, but for two read-only globals. -/
+theorem PDMono.push_global {m m' : Mem} {nb : Block}
+    (hf : nb.live = true → ∀ (j : Nat) (x : Block), m.blocks[j]? = some x →
+      (x.kind = .constGlobal ∧ nb.kind = .constGlobal) ∨ x.clearOf nb.addr nb.bytes.size = true)
     (h : m'.blocks = m.blocks.push nb) : PDMono m m' := by
   intro hd b b' blk blk' hbb h1 h2 hl
   rw [h, Array.getElem?_push] at h1 h2
   have hall : ∀ (j : Nat) (x : Block), m.blocks[j]? = some x → nb.live = true →
-      x.clearOf (nb.addr + nb.kind.liveLo) (nb.bytes.size - nb.kind.liveLo) = true := by
-    intro j x hx hn
-    have := hf hn
-    unfold Mem.addrFree at this
-    rw [Array.all_eq_true] at this
-    obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hx
-    exact clearOf_live (this j hi) (by omega) (by omega)
+      (x.kind = .constGlobal ∧ nb.kind = .constGlobal) ∨
+        x.clearOf (nb.addr + nb.kind.liveLo) (nb.bytes.size - nb.kind.liveLo) = true :=
+    fun j x hx hn => (hf hn j x hx).imp_right fun h => clearOf_live h (by omega) (by omega)
   by_cases e1 : b = m.blocks.size <;> by_cases e2 : b' = m.blocks.size
   · exact absurd (e1.trans e2.symm) hbb
   · simp only [e1, if_true, if_neg e2, Option.some.injEq] at h1 h2
     subst h1
     by_cases hn : nb.live = true
-    · exact clearOf_symm hl hn (hall b' blk' h2 hn)
-    · rw [clearOf_iff]; left; simpa using hn
+    · exact (hall b' blk' h2 hn).imp And.symm (clearOf_symm hl hn)
+    · right; rw [clearOf_iff]; left; simpa using hn
   · simp only [e2, if_true, if_neg e1, Option.some.injEq] at h1 h2
     subst h2
     exact hall b blk h1 hl
   · simp only [if_neg e1, if_neg e2] at h1 h2
     exact hd b b' blk blk' hbb h1 h2 hl
+
+/-- Pushing a block that is dead or clear of every live block (`Mem.addrFree`). -/
+theorem PDMono.push {m m' : Mem} {nb : Block}
+    (hf : nb.live = true → m.addrFree nb.addr nb.bytes.size = true)
+    (h : m'.blocks = m.blocks.push nb) : PDMono m m' :=
+  PDMono.push_global (fun hn j x hx => by
+    obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hx
+    exact .inr (Array.all_eq_true.mp (hf hn) j hi)) h
 
 /-- A new block's address is clear of every live block. -/
 theorem _root_.Zig.Mem.newAddr_addrFree (m : Mem) (size align : Nat) :
@@ -218,10 +228,10 @@ theorem _root_.Zig.Mem.newAddr_addrFree (m : Mem) (size align : Nat) :
     have := le_alignUp m.top align
     rw [clearOf_iff]; right; right; right; right; omega
 
-/-- A global's block is placed like any new block. -/
+/-- A global's block is placed like any new block, but that two read-only ones may overlap. -/
 theorem PDMono.addGlobal (m : Mem) (bs : Array Byte) (a : Nat) (k : BlockKind) :
     PDMono m (m.addGlobal bs a k) :=
-  PDMono.push (fun _ => m.globalPlace_addrFree _ _) rfl
+  PDMono.push_global (fun _ _ _ hx => m.globalPlace_clear bs a k hx) rfl
 
 /-- The memory at program start keeps live blocks apart, so `Mem.FSeq`'s `LiveDisjoint` holds of
 every memory reachable from it. -/
@@ -253,8 +263,10 @@ private theorem liveBounded_addGlobal (m : Mem) (bs : Array Byte) (a : Nat) (k :
   rw [Mem.addGlobal_blocks, Array.getElem?_push] at hj
   split at hj
   · cases hj
-    show m.globalPlace bs.size a + bs.size ≤ 2 ^ 63
+    show m.globalPlace bs a k + bs.size ≤ 2 ^ 63
     unfold Mem.globalPlace
+    split
+    · exact Nat.le_trans (Mem.sharedPlace?_ok ‹_›).2.2.2.1 m.place.addrLimit_le
     split
     · exact Mem.roomFor_le ‹_›
     · have hb := (m.firstFit_spec bs.size a).2.2.2
@@ -323,7 +335,8 @@ theorem LDMono.of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : LDMono m m' :
 theorem LDMono.shrink {m m' : Mem}
     (h : ∀ (b : BlockId) (blk' : Block), m'.blocks[b]? = some blk' → ∃ blk : Block, m.blocks[b]? = some blk ∧
       (blk'.live = true → blk.live = true) ∧ blk'.addr = blk.addr ∧
-      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo) :
+      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo ∧
+      (blk.kind = .constGlobal → blk'.kind = .constGlobal)) :
     LDMono m m' := fun hd => by
   refine ⟨PDMono.shrink h hd.1, fun b blk' hb hl => ?_⟩
   obtain ⟨blk, e, l, a, sz, -⟩ := h b blk' hb
@@ -333,7 +346,8 @@ theorem LDMono.shrink {m m' : Mem}
 theorem LDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : nb.live = true → blk.live = true) (ha : nb.addr = blk.addr)
     (hs : nb.bytes.size ≤ blk.bytes.size) (h : m'.blocks = m.blocks.set! b nb)
-    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp) :
+    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp)
+    (hk : blk.kind = .constGlobal → nb.kind = .constGlobal := by first | exact id | simp_all) :
     LDMono m m' := by
   refine LDMono.shrink fun b' blk' h' => ?_
   rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at h'
@@ -342,9 +356,9 @@ theorem LDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]
     have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
     simp only [hlt, if_true, Option.some.injEq] at h'
     subst h'
-    exact ⟨blk, hb, hl, ha, hs, hlo⟩
+    exact ⟨blk, hb, hl, ha, hs, hlo, hk⟩
   · simp only [e, if_false] at h'
-    exact ⟨blk', h', id, rfl, Nat.le_refl _, Nat.le_refl _⟩
+    exact ⟨blk', h', id, rfl, Nat.le_refl _, Nat.le_refl _, id⟩
 
 /-- Growing the live block `b` in place, inside the address space (`hbnd`). -/
 theorem LDMono.grow {m m' : Mem} {b : BlockId} {blk nb : Block} {lo len : Nat}
@@ -385,13 +399,14 @@ theorem LDMono.alloc {m m' : Mem} {kind : BlockKind} {size align : Nat} {nb : Bl
 
 /-- **Two live bytes at different places have different futex keys** (`Mem.keyAt`, premise
 OSF-02), whatever their domains: byte `o` of live block `b` and byte `o'` of live block `b'`,
-in different blocks or at different offsets, lie at different addresses (`Mem.LiveDisjoint`)
+in different blocks (one of them not a read-only global, `hk`: two of those may share an address, and then
+natively the two words have one key) or at different offsets, lie at different addresses (`Mem.LiveDisjoint`)
 below `2 ^ 63` (`Mem.LiveBounded`), so their `usize`s differ. So a protocol tells its word's
 waiters from the waiters at any other live word. -/
 theorem _root_.Zig.Mem.keyAt_ne {m : Mem} (hl : m.LiveLayout) {b b' : BlockId} {blk blk' : Block}
     (hb : m.blocks[b]? = some blk) (hb' : m.blocks[b']? = some blk') (hv : blk.live = true)
     (hv' : blk'.live = true) {o o' : Nat} (hs : o < blk.bytes.size) (hs' : o' < blk'.bytes.size)
-    (hne : b ≠ b' ∨ o ≠ o') (sh sh' : Bool) (ho : blk.kind.mappedLo ≤ o := by simp)
+    (hne : b ≠ b' ∨ o ≠ o') (hk : blk.kind ≠ .constGlobal ∨ blk'.kind ≠ .constGlobal) (sh sh' : Bool) (ho : blk.kind.mappedLo ≤ o := by simp)
     (ho' : blk'.kind.mappedLo ≤ o' := by simp) :
     m.keyAt ⟨some b, o⟩ sh ≠ m.keyAt ⟨some b', o'⟩ sh' := by
   have hB := hl.2 b blk hb hv
@@ -401,7 +416,7 @@ theorem _root_.Zig.Mem.keyAt_ne {m : Mem} (hl : m.LiveLayout) {b b' : BlockId} {
     · subst e; rw [hb] at hb'; cases hb'; rcases hne with h | h
       · exact absurd rfl h
       · omega
-    · exact hl.1.addr_ne e hb hb' hv hv' hs hs' ho ho'
+    · exact hl.1.addr_ne e hb hb' hv hv' hs hs' hk ho ho'
   rw [Mem.keyAt_block hb, Mem.keyAt_block hb']
   simp only [ne_eq, Option.some.injEq, FutexKey.mk.injEq, not_and]
   intro _ h

@@ -3542,14 +3542,14 @@ def globalChecks : List Check := initChecks ++ storePartChecks ++ [
     #[gNamed "s" true tSlice (some (.sliceConst tSlice (gptr tMany 1) (cIdx 4))), gLit tArr (gArr 1 2 3 4)]
     #[⟨0, tSlice, .load (gptr tPSlice 0)⟩, ⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 2 (.inst 1)]
     (.val (u8 4)),
-  -- The named globals come first; two literals share a block exactly when their bytes are equal.
+  -- The named globals come first; two literals share a block exactly when they are one value of one type.
   globalCheck "global.order" #[gLit tU8 (cU8 1), gNamed "g" false tU8 (some (cU8 2))]
     #[ret 0 (gptr tPU8 0)] (.val (.ptr ⟨some 1, 0⟩)),
   globalCheck "global.lit.shared" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 4)]
     #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
   globalCheck "global.lit.distinct" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 5)]
     #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
-  -- Equal bytes of types with other alignments (`[4]u8` and `u32`) are two blocks.
+  -- Equal bytes of two types (`[4]u8` and `u32`) are two blocks.
   globalCheck "global.lit.align" #[gLit tArr (gArr 1 2 3 4), gLit tU32 (.int tU32 0x04030201)]
     #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
   -- A literal that points to one before it: that one is placed first, so the pointer is final.

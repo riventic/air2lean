@@ -339,10 +339,17 @@ theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × 
 
 Which globals of a program get a block of the memory at program start, the order of the blocks
 and their alignment: the one table that the emitter's `mem0` (`Emit.collectGlobals`) and the AIR
-interpreter's (`Sem.withGlobals`) are built on. It is AIR bookkeeping only. The bytes of a block,
-and the equality under which two unnamed constants share one, are each side's own (`key`): the
-emitter's is the Lean term it writes, the interpreter's the bytes it encodes itself, so the
-comparison of the two still checks every byte. -/
+interpreter's (`Sem.withGlobals`) are built on. It is AIR bookkeeping only. The bytes of a block
+are each side's own: the emitter's are a Lean term, the interpreter encodes them itself, so the
+comparison of the two still checks every byte.
+
+**One block for two unnamed constants** claims that their addresses are equal, in every build. That
+holds for one value of one Zig type, which the compiler keeps once (an `InternPool` index, one object),
+and for nothing else: its self-hosted backends write one object per type and value, so equal bytes
+of two types are two objects there (`docs/architecture-audit/2027-01-01-constant-addresses.md`). Two
+blocks claim nothing: the placement may put read-only globals on each other where their bytes
+agree (`Zig.Mem.sharedPlace?`). So the key of a constant (`Func.constKey?`) is its type and its value, and
+where the AIR does not say whether two types are one (`Func.zigTyKey`) they count as two. -/
 
 /-- The block index of a global without a block (`assignGlobalBlocks`): an unnamed constant that
 only debug information names. The emitter writes a pointer constant to it as a placeholder
@@ -382,15 +389,77 @@ partial def Func.usedGlobals (f : Func) : Array Nat :=
         go (used.push g) (next.toList ++ rest)
   go #[] (named.toList ++ (operands.flatMap Val.ptrGlobals).toList)
 
-/-- The global blocks of a program (`assignGlobalBlocks`), with the key `κ` of each unnamed
-constant's block. -/
-structure GlobalBlocks (κ : Type) where
+/-- The Zig type `id` of `f` as a key: equal keys are one Zig type. An AIR file has one id for each type
+of its function, so `f` and `id` name any type; a key without them, which two functions can share, is for
+the types that the AIR tells apart from every other: a declared type is its name (the exporter refuses
+two declarations with one, `docs/air-json.md` §Identity), and an array, vector, optional or tuple is its
+parts. The AIR does not tell apart
+
+* an integer as wide as a C integer or `usize` (`u32` and `c_uint`, `u64` and `usize`, `u8` and a `c_char` of
+  that sign), nor a float as wide as a `c_longdouble`;
+* in 0.17.1, `*T` and `*align(@alignOf(T)) T`;
+* an error set and the inferred one of the same names, nor tuples whose erased comptime fields differ. -/
+partial def Func.zigTyKey (f : Func) (id : TyId) : String :=
+  let own := s!"{f.name.quote}#{id}"
+  let layout := f.layouts[id]?.getD {}
+  match f.types[id]? with
+  | some (.struct name ..) | some (.enum name ..) | some (.union name ..) | some (.opaque name) => name.quote
+  | some .bool => "bool"
+  | some .void => "void"
+  | some (.int signed bits) =>
+    if [16, 32, 64].contains bits || (bits == 8 && f.dialect.cCharSigned?.all (· == signed)) then own
+    else s!"{if signed then "i" else "u"}{bits}"
+  | some (.float bits) => if bits < 64 then s!"f{bits}" else own
+  | some (.array n c sentinel) =>
+    match sentinel, layout.sentinelValue with
+    | false, _ => s!"[{n}]{f.zigTyKey c}"
+    | true, some s => s!"[{n}:{reprStr s}]{f.zigTyKey c}"
+    | true, none => own
+  | some (.vector n c) => s!"<{n}>{f.zigTyKey c}"
+  | some (.optional c) => s!"?{f.zigTyKey c}"
+  | some (.tuple fields) =>
+    if layout.comptimeFields then own else s!"({",".intercalate (fields.map f.zigTyKey).toList})"
+  | _ => own
+
+/-- A constant without its type ids, which mean something in one file only, and with each pointer's block
+(`ids`, of the function's globals) in place of the global. The type of the whole gives the types of the
+parts, so two constants of one type are one value if these are equal. -/
+partial def Val.blockValue (ids : Array Nat) (v : Val) : Val :=
+  let go := Val.blockValue ids
+  match v with
+  | .inst _ | .bool _ | .void | .func .. => v
+  | .int _ n => .int 0 n
+  | .float _ bits => .float 0 bits
+  | .undef _ => .undef 0
+  | .optNull _ => .optNull 0
+  | .optSome _ v => .optSome 0 (go v)
+  | .err _ name => .err 0 name
+  | .errUnionErr _ name => .errUnionErr 0 name
+  | .errUnionOk _ v => .errUnionOk 0 (go v)
+  | .enumTag _ n => .enumTag 0 n
+  | .unionVal _ field v => .unionVal 0 field (go v)
+  | .agg _ elems => .agg 0 (elems.map go)
+  | .ptrConst _ g off => .ptrConst 0 (ids[g]?.getD noGlobalBlock) off
+  | .ptrNull _ => .ptrNull 0
+  | .ptrOther _ kind => .ptrOther 0 kind
+  | .ptrInt _ addr => .ptrInt 0 addr
+  | .sliceConst _ p n => .sliceConst 0 (go p) (go n)
+
+/-- The key of the unnamed constant `g` of `f`, whose globals have the blocks `ids` so far: its Zig type and its
+value. `none` shares no block: a constant without bytes (or of unknown size) is no object, its address is a
+number made from the alignment of the pointer's type, so two of one type can have two addresses. -/
+def Func.constKey? (f : Func) (ids : Array Nat) (g : Global) : Option (String × Val) := do
+  let size ← (← f.layouts[g.ty]?).size
+  let init ← g.init
+  guard (size != 0)
+  some (f.zigTyKey g.ty, init.blockValue ids)
+
+/-- The global blocks of a program (`assignGlobalBlocks`). -/
+structure GlobalBlocks where
   /-- Block `k` is defined by global `defs[k].2` of function `defs[k].1` (indices into the
   program's functions and that function's `globals`): a named global's first occurrence, an
   unnamed constant's first. -/
   defs : Array (Nat × Nat)
-  /-- The key of each unnamed constant's block, block `named + u` for `keys[u]`. -/
-  keys : Array κ
   /-- The number of named globals: they are blocks `0 … named - 1`. -/
   named : Nat
   /-- The block of each global of each function, by function name (`noGlobalBlock`: none). -/
@@ -403,8 +472,7 @@ structure GlobalBlocks (κ : Type) where
 
 /-- The blocks of the globals of `funcs`. A named global is one block, shared by name; the named
 globals come first, in the order they first occur. An unnamed constant (a string literal) shares
-the block of an earlier one with the same key (`key f ids g`: the constant `g` of `f`, whose
-globals have the blocks `ids` so far); one that the program does not use (`Func.usedGlobals`)
+the block of an earlier one with the same key (`Func.constKey?`); one that the program does not use (`Func.usedGlobals`)
 has no block (`noGlobalBlock`). A constant's key sees the blocks of the constants it points into:
 they are placed before it (`Func.constOrder`), except on a cycle (`cyclic`).
 
@@ -413,8 +481,7 @@ alignment, which the export does not record. Each pointer constant into it at an
 alignment divides is a true lower bound (`Val.ptrConstAligns`); the largest one caps the type's
 ABI alignment (`&g` of an `align(1)` global is `*align(1) T`). The smallest one is not a bound:
 `&g.a : *u8` or a coercion to `*align(1) T` of an aligned global claims less. -/
-def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func → Array Nat → Global → κ) :
-    GlobalBlocks κ := Id.run do
+def assignGlobalBlocks (funcs : Array Func) : GlobalBlocks := Id.run do
   let mut named : Array String := #[]
   for f in funcs do
     for g in f.globals do
@@ -424,7 +491,7 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
     (f.name, f.globals.map fun g => (g.name.bind named.idxOf?).getD 0)
   let mut defs : Array (Nat × Nat) := named.filterMap fun n =>
     funcs.zipIdx.findSome? fun (f, k) => (f.globals.findIdx? (·.name == some n)).map (k, ·)
-  let mut keys : Array κ := #[]
+  let mut keys : Array (Option (String × Val)) := #[]
   let mut cyclic : Array (Nat × Nat) := #[]
   for (f, k) in funcs.zipIdx do
     let used := f.usedGlobals
@@ -433,12 +500,12 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
       if f.globals[j]!.name.isNone && !used.contains j then cur := cur.set! j noGlobalBlock
     for (j, early) in f.constOrder used do
       if early then cyclic := cyclic.push (k, j)
-      let kk := key f cur f.globals[j]!
-      match keys.findIdx? (· == kk) with
+      let key := f.constKey? cur f.globals[j]!
+      match key.bind fun _ => keys.findIdx? (· == key) with
       | some u => cur := cur.set! j (named.size + u)
       | none =>
         cur := cur.set! j (named.size + keys.size)
-        keys := keys.push kk
+        keys := keys.push key
         defs := defs.push (k, j)
     ids := ids.set! k (f.name, cur)
   -- A function's block has the alignment of the target's functions (`fnAlign?`), which every
@@ -455,7 +522,7 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
         if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
   for (b, id) in bound.zipIdx do
     if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
-  return { defs, keys, named := named.size, ids, aligns, cyclic }
+  return { defs, named := named.size, ids, aligns, cyclic }
 
 /-- The function whose address is byte 0 of the block `b`, in a program whose globals have their blocks
 (`Sem.withGlobals`): a global of `b` with the function as its initial value. `none` for a block of data. -/

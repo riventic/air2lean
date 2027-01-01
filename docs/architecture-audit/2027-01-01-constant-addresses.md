@@ -1,7 +1,7 @@
 # Soundness finding: the model decides whether two constants have one address
 
-Class: SOUNDNESS (the generated `mem0`, the AIR interpreter's `Sem.withGlobals`, premise SEM-07). Status: open;
-option 3 approved by the maintainer on 2027-01-01, not implemented yet. Found while the two sides' keys of unnamed constants were to be made one rule (V02).
+Class: SOUNDNESS (the generated `mem0`, the AIR interpreter's `Sem.withGlobals`, premise SEM-07). Status: resolved
+by option 3, approved by the maintainer on 2027-01-01 (§Resolution). Found while the two sides' keys of unnamed constants were to be made one rule (V02).
 
 ## Finding
 
@@ -76,5 +76,24 @@ does claim equality, which the last row refutes even at one type.
    `Mem.LiveDisjoint` with `Mem.keyAt_ne`, whose users would show that one of the two blocks is writable. Its two parts
    land together: the key alone makes row 2 false for LLVM, the reference profile.
 
-Until then the two tables differ for a program with such constants, and its certificates have no blocks
-(`Certificate.withBlocks`): every function that uses a constant's address is refused.
+## Resolution
+
+Option 3, both parts. The table and the section on the two keys describe the state before.
+
+- **Key** (`Func.constKey?`, `Air2Lean/Program.lean`; the emitter and the interpreter have this one rule): the Zig type and the
+  value. Not the bytes: in Zig 0.14.1 two values of one type with equal bytes are two objects in a Debug build of the
+  self-hosted backend (`extern union { a: u32, b: u32 }` by `.a` and by `.b`). Equal values have equal bytes, so this
+  only separates more. The AIR does not tell `u64` from `usize`, `i32` from `c_int`, or an inferred error set
+  from the explicit one, and that backend writes two objects for them; such a type counts as the type of its own
+  function only (`Func.zigTyKey`).
+- **Placement** (`Mem.sharedPlace?`, `ZigLean/Mem/Basic.lean`): a read-only global at program start may lie on other
+  read-only globals where the bytes of both may agree. `Mem.addrFree` is unchanged, and every other block has it.
+  A function is a read-only block of one undefined byte, so two functions may have one address, as LLVM gives two of
+  one body in ReleaseSafe. The old rule excluded that too.
+- **Statements** that were false for such a build now ask that one of the two blocks is no read-only global:
+  `Mem.LiveDisjoint`, `LiveDisjoint.addr_ne`, `Mem.keyAt_ne`, `Holds.apart`, `FTriple.apart`, `Holds.owned_length_le`,
+  `MemFacts.bytes_apart`, `MemFacts.bytes_total` and the pointer comparison `ptrEqAddr_live` (`OneMutable`).
+
+`tests/roadmap/constant-addresses` has each row of the table and the cases above: native.txt the native results, model.txt
+the model's under three placements. The check requires every native result to be the model's under one of them, and the
+mutants of the key and of the placement fail.

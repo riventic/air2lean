@@ -68,11 +68,12 @@ global: a `Vector (BitVec 8) 4` for the array and a `BitVec 32` for the integer.
 constants get two blocks, each at its own type's alignment, and there is no second finding on
 the emitter's side. The emitter shares a block only between constants whose terms are equal,
 and those have the same Lean type. Zig types that the emitter writes as the same Lean type
-(`u32` and `i32`, `[4]u8` and `[4]i8`) have the same ABI alignment. The interpreter's key is now the type's alignment and the bytes
-(`global.lit.align`, mutant `global-lit-key-align-ignored`). Constants of different types with
+(`u32` and `i32`, `[4]u8` and `[4]i8`) have the same ABI alignment. The interpreter's key was then made the type's alignment and the bytes
+(`global.lit.align`). Constants of different types with
 the same alignment and bytes can still share a block in the interpreter but not in the emitter.
 Then later blocks have other numbers on the two sides, and a comparison of addresses shows it as
 a disagreement. That is not a silent difference.
 
 Correction (2027-01-01): a shared block is itself a claim, that the two addresses are equal, and it is false for some
-builds, as is the claim of two blocks. See [the address of a constant](2027-01-01-constant-addresses.md).
+builds, as was the claim of two blocks. Both sides now have one key, the Zig type and the value (`Func.constKey?`),
+and two constants may overlap. See [the address of a constant](2027-01-01-constant-addresses.md).

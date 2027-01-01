@@ -33,11 +33,11 @@ def functions (dir : System.FilePath) : IO (Array Func) := do
     pure f
   pure (((names.map (· ++ ".json")).zip funcs).qsort (·.1 < ·.1) |>.map (·.2))
 
-/-- Compare both sides of the program `stem` in DIR; print the summary. -/
+/-- Compare both sides of the program `stem` in DIR under the placement `σ`; print the summary. -/
 def compareStart (dir : System.FilePath) (stem : String) (rows : List Row) (m₀ : Zig.Mem)
-    (tls : List (Zig.BlockId × Array Zig.Byte × Nat)) : IO UInt32 := do
+    (tls : List (Zig.BlockId × Array Zig.Byte × Nat)) (σ : Zig.Placement := .fresh) : IO UInt32 := do
   let s ← IO.ofExcept (Sem.withGlobals { funcs := ← functions dir })
-  let some start := s.mem .fresh | throw (IO.userError "the program has an `extern` global")
+  let some start := s.mem σ | throw (IO.userError "the program has an `extern` global")
   let some h := (if h : s.prog.models.isEmpty then some (PLift.up h) else none)
     | throw (IO.userError "the program has a registry model")
   let _ : Sem.Models s.prog := .empty (Array.isEmpty_iff.1 h.down)

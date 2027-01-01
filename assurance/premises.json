@@ -143,7 +143,7 @@
     "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean.",
     "UndefWords.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of words.zig of each version and pointer width into UndefWords/Gen.lean.",
     "UndefValues.Gen": "tests/roadmap/undef-values/check.sh translates the committed AIR of values.zig of each version into UndefValues/Gen.lean.",
-    "Global.Gen": "tests/roadmap/global-init/check.sh translates the committed AIR of parts.zig, tls.zig and escape.zig of each version into Global/Gen.lean."
+    "Global.Gen": "tests/roadmap/global-init/check.sh translates the committed AIR of parts.zig, tls.zig and escape.zig of each version into Global/Gen.lean, tests/roadmap/constant-addresses/check.sh that of constants.zig."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {

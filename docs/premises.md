@@ -1357,7 +1357,14 @@ their numbers are not used again.
   proposal only if it satisfies what Zig guarantees (`Mem.placeOk`): nonzero, a multiple of the
   block's declared alignment, ending inside the user address space (`Placement.addrLimit`), and
   disjoint from every live block of nonzero size; adjacency, any order and reuse of a dead
-  block's address are allowed. Otherwise the block goes after every block (`Mem.top`). The
+  block's address are allowed. Otherwise the block goes after every block (`Mem.top`).
+  One exception: a read-only global (a `const`, an unnamed constant, a function) may lie on other
+  read-only globals where the bytes of both may agree (`Mem.sharedPlace?`, `Byte.mayAgree`), because
+  Zig does not say that two constants are two objects and LLVM merges them, also a constant with a part of
+  another. So nothing is claimed of two constants: neither that their addresses differ nor that they are
+  equal, unless they are one value of one Zig type, which the compiler keeps once (`Func.constKey?`: one
+  block; none is shared at size zero). A writable global, a stack, heap or mapped block is disjoint from
+  every other block, read-only ones too. The
   address space ends at `Placement.addrLimit`, at most `2^63` for every placement (every modelled
   64-bit target has its user space in the lower half; `2^47` by default): no block of any kind
   is placed above it (O-H). An allocation that has no room below it fails as for an exhausted
@@ -1382,7 +1389,9 @@ their numbers are not used again.
   blocks (`Mem.mappingRoom`).
 - Derived from: `ZigLean.Mem.Basic`; implied by SEM-02.
 - Sources: [address-placement.md](address-placement.md),
-  `tests/roadmap/architecture-audit/memory-model`.
+  `tests/roadmap/architecture-audit/memory-model`; for constants
+  [the note](architecture-audit/2027-01-01-constant-addresses.md) and its native results,
+  `tests/roadmap/constant-addresses`.
 
 <a id="stk-01"></a>
 ### STK-01 — The native stack holds every call chain

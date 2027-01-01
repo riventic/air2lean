@@ -2258,10 +2258,39 @@ theorem Mem.firstFit_spec (m : Mem) (size align : Nat) :
   have := fitWeight_le_sum m (fun b => size + b.bytes.size + align) (alignUp 4096 align)
   exact ⟨h1, h2, by unfold Mem.firstFit; omega, by unfold Mem.firstFit; omega⟩
 
-/-- A global's address is clear of every live block. -/
-theorem Mem.globalPlace_addrFree (m : Mem) (size align : Nat) :
-    m.addrFree (m.globalPlace size align) size = true := by
+/-- The address of a read-only global that the placement chose, possibly on others (`Mem.sharedPlace?`). -/
+theorem Mem.sharedPlace?_ok {m : Mem} {bs : Array Byte} {align : Nat} {k : BlockKind} {A : Nat}
+    (h : m.sharedPlace? bs align k = some A) : k = .constGlobal ∧ 0 < A ∧ A % align = 0 ∧
+      A + bs.size ≤ m.place.addrLimit ∧ m.blocks.all (·.admitsConst A bs) = true ∧
+      m.reservesFree A bs.size = true := by
+  cases k <;> simp only [Mem.sharedPlace?, reduceCtorEq] at h
+  split at h
+  · split at h
+    · cases h
+      have := ‹(_ && _) = true›
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+      exact ⟨rfl, this.1.1.1.1, this.1.1.1.2, this.1.1.2, this.1.2, this.2⟩
+    · cases h
+  · cases h
+
+/-- A block that admits a read-only global at `A` does not constrain the range, or is read-only itself. -/
+theorem Block.clearOf_of_admitsConst {blk : Block} {A : Nat} {bs : Array Byte} (h : blk.admitsConst A bs = true) :
+    blk.kind = .constGlobal ∨ blk.clearOf A bs.size = true := by
+  simp only [Block.admitsConst, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.elim .inr fun h => .inl h.1
+
+/-- **A global's address is clear of every live block**, but that two read-only globals may share addresses. -/
+theorem Mem.globalPlace_clear (m : Mem) (bs : Array Byte) (align : Nat) (k : BlockKind) {b : Nat} {blk : Block}
+    (hb : m.blocks[b]? = some blk) :
+    (blk.kind = .constGlobal ∧ k = .constGlobal) ∨ blk.clearOf (m.globalPlace bs align k) bs.size = true := by
+  obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hb
   unfold Mem.globalPlace; split
+  · obtain ⟨hk, -, -, -, h, -⟩ := Mem.sharedPlace?_ok ‹_›
+    exact (Block.clearOf_of_admitsConst (Array.all_eq_true.mp h b hi)).imp (⟨·, hk⟩) id
+  right
+  suffices h : m.addrFree (if m.roomFor bs.size align then m.newAddr bs.size align else m.firstFit bs.size align)
+      bs.size = true from Array.all_eq_true.mp h b hi
+  split
   · unfold Mem.newAddr; split
     · exact (Mem.placed?_ok ‹_›).2.2.2
     · unfold Mem.addrFree
@@ -2270,23 +2299,28 @@ theorem Mem.globalPlace_addrFree (m : Mem) (size align : Nat) :
       have := Mem.lt_top (m := m) (b := i) (Array.getElem?_eq_getElem hi)
       have := le_alignUp m.top align
       simp [Block.clearOf]; omega
-  · exact (m.firstFit_spec size align).1
+  · exact (m.firstFit_spec bs.size align).1
 
-theorem Mem.globalPlace_mod (m : Mem) (size align : Nat) (ha : 0 < align) :
-    m.globalPlace size align % align = 0 := by
+theorem Mem.globalPlace_mod (m : Mem) (bs : Array Byte) (align : Nat) (k : BlockKind) (ha : 0 < align) :
+    m.globalPlace bs align k % align = 0 := by
   unfold Mem.globalPlace; split
-  · exact m.newAddr_mod size align ha
-  · exact (m.firstFit_spec size align).2.1 ha
+  · exact (Mem.sharedPlace?_ok ‹_›).2.2.1
+  split
+  · exact m.newAddr_mod bs.size align ha
+  · exact (m.firstFit_spec bs.size align).2.1 ha
 
 /-- A global is never at address 0 (`Mem.newAddr_pos`; the first fit starts at 4096). -/
-theorem Mem.globalPlace_pos (m : Mem) (size align : Nat) : 0 < m.globalPlace size align := by
+theorem Mem.globalPlace_pos (m : Mem) (bs : Array Byte) (align : Nat) (k : BlockKind) :
+    0 < m.globalPlace bs align k := by
   unfold Mem.globalPlace; split
-  · exact m.newAddr_pos size align
-  · have := (m.firstFit_spec size align).2.2.1; omega
+  · exact (Mem.sharedPlace?_ok ‹_›).2.1
+  split
+  · exact m.newAddr_pos bs.size align
+  · have := (m.firstFit_spec bs.size align).2.2.1; omega
 
 theorem Mem.addGlobal_blocks (m : Mem) (bs : Array Byte) (a : Nat) (k : BlockKind) :
     (m.addGlobal bs a k).blocks =
-      m.blocks.push { bytes := bs, align := a, kind := k, live := true, addr := m.globalPlace bs.size a } :=
+      m.blocks.push { bytes := bs, align := a, kind := k, live := true, addr := m.globalPlace bs a k } :=
   rfl
 
 private theorem foldl_addGlobal (gs : List (Array Byte × Nat × BlockKind)) (m : Mem) :
@@ -2309,8 +2343,8 @@ private theorem foldl_addGlobal (gs : List (Array Byte × Nat × BlockKind)) (m 
     · rw [hold i (by omega)]; simp [Mem.addGlobal_blocks, Array.getElem?_push, Nat.ne_of_lt hi]
     · cases j with
       | zero =>
-        refine ⟨m.globalPlace bs.size a, m.globalPlace_pos bs.size a,
-          fun ha => m.globalPlace_mod bs.size a ha, ?_⟩
+        refine ⟨m.globalPlace bs a k, m.globalPlace_pos bs a k,
+          fun ha => m.globalPlace_mod bs a k ha, ?_⟩
         rw [Nat.add_zero, hold m.blocks.size (by omega)]
         simp [Mem.addGlobal_blocks]
       | succ j =>

@@ -7763,20 +7763,6 @@
       },
       "entry_sha256": "96d64411ce08603b200e02cf687f588776bf65ebcd72be4d5a2769e43a706e7d"
     },
-    "tests/roadmap/air-semantics/start_mutations.py#global-lit-key-align-ignored": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/start_mutations.py"
-      },
-      "entry_sha256": "39c4bf73455edbac968441d9c21e0a5eb2d8f9153c7b825d8acb0b56b29fc150"
-    },
-    "tests/roadmap/air-semantics/start_mutations.py#global-lit-key-bytes-ignored": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/start_mutations.py"
-      },
-      "entry_sha256": "47978b8f2681fcf9e7a989bc9032780440ebc0646b057bd51d55ff53903aa04c"
-    },
     "tests/roadmap/air-semantics/start_mutations.py#global-nan-bits-dropped": {
       "killed_by": {
         "kind": "check",

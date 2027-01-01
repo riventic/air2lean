@@ -62,7 +62,7 @@ A memory holds `r` with frame `rF` (`Holds`) when two things are true:
   with its address).
 
 The memory invariant is `Mem.FSeq := Mem.Seq ∧ ShapesWF (shapes m) ∧ Mem.LiveDisjoint m`: every
-atomic location has a byte, no two overlap, and no two live blocks share an address (stage 3,
+atomic location has a byte, no two overlap, and no two live blocks share an address, but for two read-only globals (stage 3,
 below). `locIdx` only creates a location where none overlaps (after retiring the overlapping
 ones), and every new block is placed clear of the live ones (`Mem.ofGlobals_liveDisjoint` for the
 start), so every reachable memory satisfies this.
@@ -211,7 +211,7 @@ about unrelated state, timing, or correspondence with compiled binaries.
 | `Triple` | `Tame.load`, `loadBytes`, `alloc`, `ptrAddr`, `pure'`, `bind` | these primitives keep the layout, every block's address and the other knowledge, from any memory (a store or a `free` does so only outside the `errno` cell) |
 | `Triple` | `FTriple.know_intro`, `FTriple.ptrAddr`, `ptrAddr_none`, `ptrFromAddr_run`, `FTriple.ptrFromAddr` | knowledge from ownership; `@intFromPtr` of live or freed pointers; `@ptrFromInt` changes nothing and never fails (an ambiguous address gives a pointer without provenance: O4 fix, `docs/address-reuse.md`) |
 | `Disjoint` | `Mem.LiveDisjoint`, `LDMono.set`/`push`/`grow`, `Mem.newAddr_addrFree` | live blocks have disjoint address ranges (`Block.clearOf`); every block update of the memory model keeps it |
-| `Triple` | `Holds.apart`, `FTriple.apart` | owned bytes of two different blocks lie in disjoint address ranges (`LiveDisjoint` is part of `FSeq`) |
+| `Triple` | `Holds.apart`, `FTriple.apart` | owned bytes of two different blocks, one of them no read-only global, lie in disjoint address ranges (`LiveDisjoint` is part of `FSeq`) |
 | `Ghost` | `Upd.alloc`/`issue`/`retire`/`reassign`/`bump`, `gfrag_mem`, `FTriple.upd`/`upd_post`/`mem`, `Upd.frame` | epoch ledgers of named grants (§Ghost state): frame-preserving updates; a token of the current epoch names a grant the authority records |
 | `Atomic` | `locIdx_post`, `locIdx_noErr_single`, `holds_after`, `FTriple.untag` | `locIdx` in one thread, any layout: no error, the new location only over the bytes, overlapping ones retired, newest message = the bytes; the frame's constraints stay true |
 | `Atomic` | `FTriple.atomicLoad` | `{apts p v} atomicLoadAt 0 ord 8 p {w. ⟪w = v⟫ ⋆ apts p v}`, any order |
@@ -425,7 +425,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
     separating conjunction; `Holds.bshareW`, `Owns.within` in the arena), `EUpd.ex`/`exAll`/
     `lift`/`withFact`, `EUpd.pweaken` (a grant share's bound), `pshare_iff`, `EUpd.relabel` (a
     region's cells with another size label and a kind of the same normal form: labels carry no
-    information), `Mem.LiveDisjoint.addr_ne` (two live blocks share no byte address), `Junk` (one
+    information), `Mem.LiveDisjoint.addr_ne` (two live blocks share no byte address, if one of them is no read-only global), `Junk` (one
     definition for every allocator), `sepN` (an indexed separating conjunction).
 * **Native OS mapping rules** (step 5, `ZigLean/Sep/Os/Mmap.lean`): one general step
   `Holds.reblock` (a block's extent changes under its `bext`; the resource gives up exactly the

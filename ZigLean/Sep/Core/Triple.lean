@@ -31,7 +31,8 @@ namespace Zig
 open FAssn Conc
 
 /-- The memory invariant of `FTriple`: one thread (`Mem.Seq`), a well-formed atomic layout, and
-live blocks at disjoint addresses (`Mem.LiveDisjoint`, stage 3 of `docs/sep-full-state.md`). -/
+live blocks at disjoint addresses (`Mem.LiveDisjoint`, stage 3 of `docs/sep-full-state.md`; two
+read-only globals may overlap). -/
 def _root_.Zig.Mem.FSeq (m : Mem) : Prop := m.Seq ∧ ShapesWF (shapes m) ∧ m.LiveLayout
 
 /-! ### `Mem.FSeq` of a concrete memory is decidable
@@ -41,7 +42,7 @@ memory in which a refutation applies a triple (`AllocArena.ArenaObstruction.not_
 
 theorem _root_.Zig.Mem.liveDisjoint_iff (m : Mem) : m.LiveDisjoint ↔
     ∀ i (hi : i < m.blocks.size) j (hj : j < m.blocks.size), i ≠ j → m.blocks[j].live = true →
-      m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.liveLo)
+      (m.blocks[i].kind = .constGlobal ∧ m.blocks[j].kind = .constGlobal) ∨ m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.liveLo)
         (m.blocks[j].bytes.size - m.blocks[j].kind.liveLo) = true := by
   constructor
   · intro h i hi j hj hne hl
@@ -1248,21 +1249,23 @@ of `b` and `x'` and `y'` of `b'` puts byte `x` of `b` before byte `y'` of `b'` o
 `b'` before byte `y` of `b` (from ownership and `Mem.LiveDisjoint`, part of `Mem.FSeq`: the live
 bytes of two blocks are apart; a block may lie below an OS mapping's live bytes, MM-19). Taking
 the last and the first owned byte of each gives the owned ranges; whole blocks need their extents
-(`bext`). -/
+(`bext`). One of the blocks is not a read-only global (`hk`): two of those may lie on each other. -/
 theorem Holds.apart {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
     {b b' : BlockId} {x y x' y' : Nat} {fc gc fc' gc' : FCell} (hbb : b ≠ b')
     (h1 : r.heap (b, x) = some fc) (hy : r.heap (b, y) = some gc)
-    (h2 : r.heap (b', x') = some fc') (hy' : r.heap (b', y') = some gc') :
+    (h2 : r.heap (b', x') = some fc') (hy' : r.heap (b', y') = some gc')
+    (hk : fc.cell.kind ≠ .constGlobal ∨ fc'.cell.kind ≠ .constGlobal) :
     fc.cell.addr + x < fc'.cell.addr + y' ∨ fc'.cell.addr + x' < fc.cell.addr + y := by
-  obtain ⟨blk, hb, hl, hx, -, ha, -⟩ := hh.block h1
-  obtain ⟨blk', hb', hl', hx', -, ha', -⟩ := hh.block h2
+  obtain ⟨blk, hb, hl, hx, -, ha, hn⟩ := hh.block h1
+  obtain ⟨blk', hb', hl', hx', -, ha', hn'⟩ := hh.block h2
   obtain ⟨blk₁, hb₁, -, hy₁, hlo, -, -⟩ := hh.block hy
   obtain ⟨blk₁', hb₁', -, hy₁', hlo', -, -⟩ := hh.block hy'
   rw [hb] at hb₁; cases hb₁
   rw [hb'] at hb₁'; cases hb₁'
   have hle := blk.kind.liveLo_le
   have hle' := blk'.kind.liveLo_le
-  have := clearOf_iff.mp (hs.2.2.1 b b' blk blk' hbb hb hb' hl')
+  have := clearOf_iff.mp ((hs.2.2.1 b b' blk blk' hbb hb hb' hl').resolve_left fun e =>
+    hk.elim (norm_ne_constGlobal hn.symm · e.1) (norm_ne_constGlobal hn'.symm · e.2))
   rw [ha, ha']
   rcases this with h | h | h | h | h
   · simp_all
@@ -1270,15 +1273,15 @@ theorem Holds.apart {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
 
 /-- **The `apart` rule**: owning bytes `x` and `y` of `b` (address `A`) and `x'` and `y'` of `b'`
 (address `A'`) gives the fact that byte `x` lies before byte `y'` or byte `x'` before byte `y`
-(`Holds.apart`). -/
+(`Holds.apart`), if `b` is not a read-only global. -/
 theorem FTriple.apart {α : Type} {P : FAssn} {c : MemM α} {Q : α → FAssn} {b b' : BlockId}
     {A x y A' x' y' : Nat} (hbb : b ≠ b')
-    (hc : ∀ r, P r → (∃ fc, r.heap (b, x) = some fc ∧ fc.cell.addr = A) ∧
+    (hc : ∀ r, P r → (∃ fc, r.heap (b, x) = some fc ∧ fc.cell.addr = A ∧ fc.cell.kind ≠ .constGlobal) ∧
       (∃ fc, r.heap (b, y) = some fc) ∧ (∃ fc, r.heap (b', x') = some fc ∧ fc.cell.addr = A') ∧
       ∃ fc, r.heap (b', y') = some fc)
     (ht : FTriple (⟪A + x < A' + y' ∨ A' + x' < A + y⟫ ⋆ P) c Q) : FTriple P c Q := by
   intro m r rF hh hp hs
-  obtain ⟨⟨fc, h1, rfl⟩, ⟨gc, hy⟩, ⟨fc', h2, rfl⟩, ⟨gc', hy'⟩⟩ := hc r hp
-  exact ht m r rF hh (sep_lift.mpr ⟨hh.apart hs hbb h1 hy h2 hy', hp⟩) hs
+  obtain ⟨⟨fc, h1, rfl, hk⟩, ⟨gc, hy⟩, ⟨fc', h2, rfl⟩, ⟨gc', hy'⟩⟩ := hc r hp
+  exact ht m r rF hh (sep_lift.mpr ⟨hh.apart hs hbb h1 hy h2 hy' (.inl hk), hp⟩) hs
 
 end Zig

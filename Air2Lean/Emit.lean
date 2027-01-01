@@ -5419,21 +5419,20 @@ def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := no
       (placeholder "an `undefined` part without a place")
 
 /-- The globals of the program, and the block of each global of each function (by function
-name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An
-unnamed constant with the same initial bytes term as another one shares its block. An `extern`
+name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An `extern`
 global gets an `ExternInit` field named after it (`prefix_` stripped), in block order. -/
 def collectGlobals (funcs : Array Func) (mkFc : Func → Array Nat → FCtx) (prefix_ : String := "") :
     Array ProgGlobal × Array (String × Array Nat) := Id.run do
-  let gb := assignGlobalBlocks funcs fun f ids g => (mkFc f ids).globalBytes g
+  let gb := assignGlobalBlocks funcs
   let mut out : Array ProgGlobal := #[]
   let mut fields : Array String := typeCoreNames.push "mk"
   for ((k, j), id) in gb.defs.zipIdx do
     let some f := funcs[k]? | continue
     let some g := f.globals[j]? | continue
     let align := gb.aligns[id]!
+    let fc := mkFc f gb.ids[k]!.2
     match g.name with
     | some n =>
-      let fc := mkFc f gb.ids[k]!.2
       let externField := if g.isExtern then
         some (freshName (plainName (mangleName prefix_ n)) fields) else none
       if let some field := externField then fields := fields.push field
@@ -5441,7 +5440,7 @@ def collectGlobals (funcs : Array Func) (mkFc : Func → Array Nat → FCtx) (pr
                         externField := externField.map (·, emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)),
                         externPtr := g.isExtern && tyHoldsPtr f.types g.ty,
                         tls := g.threadlocal }
-    | none => out := out.push { label := "a constant", bytes := gb.keys[id - gb.named]!, align }
+    | none => out := out.push { label := "a constant", bytes := fc.globalBytes g, align }
   return (out, gb.ids)
 
 /-- `errorTable`: code `i + 1` is `errorTable[i]` (`Zig.intFromErrorIn`, `Zig.errorFromIntIn`). -/
