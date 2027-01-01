@@ -7402,7 +7402,9 @@ def knownSource? (ats : Array Expr) (a : Expr) : TacticM (Option (Nat × Expr ×
 /-- The strongest post `fun ys => ∃ xs, ⟪φs⟫ ⋆ (⟪y₁ = a₁⟫ ⋆ … ⋆ (⟪yₙ = aₙ⟫ ⋆ P))` of the state
 `P` at the arguments `as` (the result last), with the walk's locals (those of the context not in
 `outer` nor in `keep`: the data `xs` existentially, the facts `φs` as facts, in their order), and
-the proof of `EUpd P (post as)` with the locals as witnesses. Throws if a local cannot be
+the proof of `EUpd P (post as)` with the locals as witnesses. An argument that is a proof has no
+equation, as any two are equal: a substitution may revert the theorem's own auxiliary declaration, which the
+post must not name. Throws if a local cannot be
 abstracted (a sort above `Type`, a fact whose proof the state names). -/
 def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : Array Expr) :
     MetaM (Expr × Expr) := do
@@ -7410,12 +7412,13 @@ def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : 
     if d.isImplementationDetail || outer.contains d.fvarId || keep.contains d.fvarId ||
       d.type.isAppOfArity ``JoinRest 1 then acc
     else acc.push d
+  let proofArgs ← as.mapM isProof
   -- the bodies of the post at the arguments `ys`, outermost first (the last is
   -- `⟪y₁ = a₁⟫ ⋆ … ⋆ P`)
   let bodies (ys : Array Expr) : MetaM (Array Expr) := do
     let mut b := P
-    for (y, a) in (ys.zip as).reverse do
-      b := mkSep (mkApp (mkConst liftN) (← mkEq y a)) b
+    for ((y, a), isPf) in ((ys.zip as).zip proofArgs).reverse do
+      unless isPf do b := mkSep (mkApp (mkConst liftN) (← mkEq y a)) b
     let mut out := #[b]
     for d in locals.reverse do
       if ← isProp d.type then
@@ -7439,8 +7442,8 @@ def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : 
     return (← mkLambdaFVars ys bs[0]!, Fs)
   -- `∀ r, P r → post as r`: the locals as witnesses, the facts by their hypotheses
   let mut pf ← mkAppOptM ``imp_refl #[P]
-  for a in as.reverse do
-    pf ← mkAppM ``imp_lift #[← mkEqRefl a, pf]
+  for (a, isPf) in (as.zip proofArgs).reverse do
+    unless isPf do pf ← mkAppM ``imp_lift #[← mkEqRefl a, pf]
   for i' in [0:locals.size] do
     let i := locals.size - 1 - i'
     let d := locals[i]!
@@ -10409,11 +10412,14 @@ def finishExits (root : Expr) (only : Option MVarId := none) (infer := true) :
   let notes ← (← caches).exits.get
   if notes.isEmpty then return []
   let live ← getMVars root
+  -- (`only`, or the unknowns it is assigned through, as `exitPosts`: a substitution in the walk reverted
+  -- a variable of its context, `?E := ?E' b`)
+  let only ← only.mapM fun E => getMVars (mkMVar E)
   let mut keep := #[]
   let mut groups : Array (MVarId × Array ExitNote) := #[]
   let mut left := []
   for n in notes do
-    if only.any (· != n.post) then keep := keep.push n; continue
+    if only.any (!·.contains n.post) then keep := keep.push n; continue
     unless live.contains n.proof do continue
     if !infer then
       Report.record n.proof [n.proof] "exit_post_not_inferred" "postcondition"
@@ -12824,15 +12830,17 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           return gs
         let stopped := !(← stepLeft.get).isEmpty
         let early ← finishExits (mkMVar step) (only := E) (infer := !stopped)
-        if stopped || (!(← E.isAssigned) && !early.isEmpty) then
+        -- (`?E`, or what it is assigned through, `finishExits`)
+        let unknowns ← getMVars (mkMVar E)
+        if stopped || (!unknowns.isEmpty && !early.isEmpty) then
           Report.stopMessage m!"fsym: the exit post of the loop is not inferred (its step's \
             walk {if stopped then "stopped" else "has exits whose join does not fit"}){indentExpr x}"
           return early ++ (← Report.leave g [k] "exit_post_not_inferred" "rule_continuation" (some x))
-        unless ← E.isAssigned do
-          E.assign (← withLCtx (← E.getDecl).lctx (← E.getDecl).localInstances do
-            let ty ← instantiateMVars (← E.getType)
-            let .forallE _ β _ _ := ty | throwError "fsym: exit post type {ty}"
-            withLocalDeclD `r β fun r => mkLambdaFVars #[r] (mkApp (mkConst liftN) (mkConst ``False)))
+        for U in unknowns do
+          U.assign (← withLCtx (← U.getDecl).lctx (← U.getDecl).localInstances do
+            forallTelescope (← instantiateMVars (← U.getType)) fun rs res => do
+              unless res.isConstOf ``Zig.FAssn do throwError "fsym: exit post type {res}"
+              mkLambdaFVars rs (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
         return early ++ (← settled h (walk h user extra stepBudget)))
     | .error why =>

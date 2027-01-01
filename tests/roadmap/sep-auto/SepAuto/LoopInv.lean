@@ -281,6 +281,51 @@ theorem cdown_loop {Tgt : Type} (R : FAssn) (s : Nat) :
     CTriple (Tgt := Tgt) (R ⋆ plain) ((Zig.loop cdown fun b : Bool => b).run s) (fun _ => R ⋆ plain) := by
   fsym
 
+/-- A step that substitutes a parameter of the body (the function pointer of a call, decided by its test)
+reverts it in the unknown exit post's context, which is then assigned through a new unknown. -/
+def choose (f : Ptr) : MM Nat Bool := do
+  callM Zig.tick
+  if f == (⟨some 1, 0⟩ : Ptr) then pure false
+  else
+    let n ← get
+    if n == 0 then pure false
+    else
+      set (n - 1)
+      pure true
+
+set_option linter.unusedVariables false in
+@[fsym_inv] def choose.inv (f : Ptr) (s : Nat) : FAssn := plain
+
+theorem choose_loop (f : Ptr) (s : Nat) :
+    FTriple plain ((Zig.loop (choose f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
+  fsym
+
+section
+
+variable {s : Nat}
+
+/-- The same under section variables: the substitution also reverts the theorem's own auxiliary declaration. -/
+theorem choose_loop' {f : Ptr} :
+    FTriple plain ((Zig.loop (choose f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
+  fsym
+
+end
+
+/-- The same where no path leaves the loop: its exit post is `⟪False⟫`. -/
+def stay (f : Ptr) : MM Nat Bool := do
+  callM Zig.tick
+  if f == (⟨some 1, 0⟩ : Ptr) then pure true
+  else
+    set 0
+    pure true
+
+set_option linter.unusedVariables false in
+@[fsym_inv] def stay.inv (f : Ptr) (s : Nat) : FAssn := plain
+
+theorem stay_loop (f : Ptr) (s : Nat) :
+    FTriple plain ((Zig.loop (stay f) fun b : Bool => b).run s) (fun _ => ⟪False⟫) := by
+  fsym
+
 /-- Registrations that are not a loop body's invariant are rejected when they are added. -/
 def notALoop : Nat := 0
 

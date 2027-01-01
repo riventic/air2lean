@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Semantic mutants of the retained E02 translations (`Callbacks/Gen.lean`, `Callbacks/Async.lean`),
+"""Semantic mutants of the retained E02 translations (`Callbacks/Gen.lean`, `Callbacks/Async.lean`, `Callbacks/Observers.lean`),
 of A01's `asm-effects/AsmEnv/Gen.lean` and of M04's `interfaces/Interfaces/{Sentinel,Wide,Grow,Raw,Kinds}.lean`.
 
 `generate ROOT OUT` writes, per mutant of the fixture ROOT (`callbacks`, `asm-env`, `sentinel`), a mutated
@@ -26,6 +26,20 @@ MUTANTS = {
         "unknown_admitted": ("Callbacks/Gen.lean", "Callbacks/Proofs.lean",
             [("def evaluate", "else throw .illegal)", "else pure true)")],
             {"evaluate_eq"}, {"evaluate_spec"}),
+        # A callback that writes another block than its context's (P09: the contract's frame).
+        "callback_writes_other_block": ("Callbacks/Gen.lean", "Callbacks/Proofs.lean",
+            [("def sumVisit", "Zig.store (α := BitVec 32) 4 p0", "Zig.store (α := BitVec 32) 4 ⟨some 0, 0⟩")],
+            {"sumVisit_eq"}, {"sumVisit_holds"}),
+        # The observer loop goes on after an answer that asks to stop: the library's invariant of a loop
+        # of contracted calls says that no answer so far did (P09).
+        "observer_ignores_answer": ("Callbacks/Observers.lean", "Callbacks/ObserverProofs.lean",
+            [("def firstRefused.loop", "(!i", "(false && i")],
+            {"firstRefused_calls"}, {"firstRefused_spec"}),
+        # The loop writes a block of its own before the call (P09).
+        "observer_writes": ("Callbacks/Observers.lean", "Callbacks/ObserverProofs.lean",
+            [("def reloaded.loop", "  Zig.callM Zig.tick\n",
+              "  Zig.callM Zig.tick\n  Zig.callM (Zig.store (α := BitVec 32) 4 p2 (0 : BitVec 32))\n")],
+            {"reloaded_calls"}, {"reloaded_spec"}),
         # The asynchronous call without its footprint claim (EXT-04).
         "claim_dropped": ("Callbacks/Async.lean", "Callbacks/AsyncProofs.lean",
             [("def air2lean_model_0 ", "Zig.External.claim p0 .write *> ", "")],
