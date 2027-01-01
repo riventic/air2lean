@@ -2929,7 +2929,7 @@ def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
 
 /-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
 is concurrent. -/
-def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit := do
+def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
@@ -3459,7 +3459,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
         | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) errSrc >>= fun cs => do
-            localsReason f sh (concFuncs.contains f.name)
+            localsReason f sh
             if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(startCells f).isEmpty then
               throw <| (if (selectorTys f).isEmpty then "a register local allocated in or after a loop" else "a labelled switch") ++
                 " in a function with a call that no function of the program answers"

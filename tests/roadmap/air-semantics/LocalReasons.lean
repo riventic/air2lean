@@ -41,7 +41,7 @@ def reason (pair : Bool) (body : List Inst) : Option String :=
   let loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, #[]) else none
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping := #[], byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], loops, dispatches := #[] }
-  match Certificate.localsReason f shape false with
+  match Certificate.localsReason f shape with
   | .ok () => none
   | .error e => some e
 
