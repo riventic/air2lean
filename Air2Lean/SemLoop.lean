@@ -45,7 +45,7 @@ theorem loop_kept_of (hadm : ∀ (f : ε × σ → ε × σ) (k : M (ε × σ)),
     conv => lhs; rw [← hb s]
     rw [bind_map_left]
     refine bind_congr fun r => ?_
-    by_cases h : a r.1 = true <;> simp only [mapRes, id, h, Bool.false_eq_true, ↓reduceIte, StateT.run_pure]
+    by_cases h : a r.1 = true <;> simp only [id, h, Bool.false_eq_true, ↓reduceIte, StateT.run_pure]
   have start (f : ε → StateT σ M ε) (s : σ) :
       (atKept ρ b >>= f).run (ρ s) = (b >>= f).run (ρ s) := by
     show b.run (ρ (ρ s)) >>= (fun r => (f r.1).run r.2) = b.run (ρ s) >>= fun r => (f r.1).run r.2
