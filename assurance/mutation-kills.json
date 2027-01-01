@@ -8468,77 +8468,77 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "add6f568323f8126df2def2a43ccc2c7f2bfc4e483fbd11d286b3156ad98ff70"
+      "entry_sha256": "17ce78721bf67f4c3abd24b8fe20235b0059a9a8d2c6d4db0b404446409a03ae"
     },
     "tests/roadmap/air-semantics/width_certificates.py#narrow-clear-other-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "1d1bdc1259e82e0b6af27ceb60639d582b49469e0dc30812df4a6e8890eca6ea"
+      "entry_sha256": "ff9920ed8af5a3512bac0228caaaff800848959a2d46a412e733c49e9753bed5"
     },
     "tests/roadmap/air-semantics/width_certificates.py#narrow-copy-length-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "128ebb80a86c915b043bf3c7ae4a6ad402739f528e4e69e5119401265f903b3c"
+      "entry_sha256": "a1bb7d6f5c9665687123da73c6af745be0c581f3c5701edecb047104cd62c441"
     },
     "tests/roadmap/air-semantics/width_certificates.py#narrow-copy-other-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "2ac839de1b719f09d84dd5e9733c8acd963884aee63b0d80435f8676220b2ec3"
+      "entry_sha256": "ad4b6ca9173ea320dabf3d3c3abe9ea5a4f9b1f91e9c087d565da70f0be86b3c"
     },
     "tests/roadmap/air-semantics/width_certificates.py#narrow-other-stored-slice": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "501e69f33405c04ece366af5144e0aa79c023ca29e8aae38c1230522364ae9d0"
+      "entry_sha256": "c8931aebeab4e46d95d7e7807b3441e2ff1ba1ddd0c77095a7e7214e4fc4561f"
     },
     "tests/roadmap/air-semantics/width_certificates.py#narrow-slice-other-length": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "f1807443d46d517e543cb1206fbfeb1bac58513b975cd7908efb1ad6671c57a3"
+      "entry_sha256": "43e40f6071d3771b2c6268cc3e61e73605d3d243f9dbdbb5553c920ca54c4062"
     },
     "tests/roadmap/air-semantics/width_certificates.py#width-index-added": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "b67ea6b550e680e2bacfe24074d41c4b752ae34fab3f50a064e3322381eb6be5"
+      "entry_sha256": "0516cf39419526708f30de87acc14c921c4e65139c71a1e303cc42a472e889dc"
     },
     "tests/roadmap/air-semantics/width_certificates.py#width-index-unsigned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "ca5f124feba920bdddaba76234086ea359188ed29d88d913b1650189b4d2bc27"
+      "entry_sha256": "023804f5a2e5f5d3d2a09bfd7efd3af31e4dd68dde4b96f9a75a371d3aa6e728"
     },
     "tests/roadmap/air-semantics/width_certificates.py#width-other-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "e8da273a028da54573ce50c664a088cfd2cb4854cf10939ba6e3b0a0497edc99"
+      "entry_sha256": "74866b901ccc2bd192de104fe7019171d593ec545e37a6342311bdb4c3418a59"
     },
     "tests/roadmap/air-semantics/width_certificates.py#width-other-item": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "087a5181d68d08b459ce5f51c3e42be3297509a72f2faec73e611503a7b8c5fe"
+      "entry_sha256": "2b2f38f66f4c2cc5d5cde06a7dbf21f5b97252b82694665cc3543eea8f520a2c"
     },
     "tests/roadmap/air-semantics/width_certificates.py#width-other-size": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/width_certificates.py"
       },
-      "entry_sha256": "1a3bfaee2602130e943c132124cd1e43801d2eff8127895b0a8d9425d872a16b"
+      "entry_sha256": "7d678c6f4e7cf7af036e0e1741fc9c4294cc48c7badd4b7770cfd4aa4f6598ce"
     },
     "tests/roadmap/alloc-arena/mutants.py#alloc-arena": {
       "killed_by": {
