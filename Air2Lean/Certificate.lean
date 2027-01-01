@@ -5363,12 +5363,17 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     -- As in `flatStep`: `split` takes the left side's `match` first. The exits of a loop are of the left side.
     (if enumSwitch f && loops.isEmpty then #["  all_goals refine Eq.symm ?_"] else #[]) ++
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++
-      (loops.toArray.map fun (n, nfree, va) =>
-        (let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
-         if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
-         else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
-        s!"       rintro {pat} ⟨ha, hk⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
+      (if loops.isEmpty then #[] else
+        -- Each lemma by its loop first: without `with_reducible`, `refine` compares the bodies of two loops.
+        let at (n, nfree, va) :=
+          let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
+          if rm.conc.isSome then s!"refine bind_congr_returns ({exits}) ?_"
+          else s!"refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_"
+        let each (sep mode : String) := String.join (loops.map fun l => s!"{sep}{mode}{at l}")
+        let bind := if loops.length == 1 then each "" "" else s!"(first{each " | " "with_reducible "}{each " | " ""})"
+        #[s!"    | ({bind}\n" ++
+          s!"       rintro {pat} ⟨ha, hk⟩\n" ++
+          "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)"]) ++
       -- After a loop the sides stay as they are: an enum's `match` is of the right side, and `split` must take it before
       -- the left side's comparisons of tags.
       (if enumSwitch f && !loops.isEmpty then
