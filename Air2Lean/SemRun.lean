@@ -97,58 +97,70 @@ theorem afterRes_throw (e : Zig.Error) (k : α → M β) :
     afterRes (throw e) k = BodyMonad.mem (StateT.lift (throw e)) := LawfulBody.throw_bind e k
 theorem afterRes_stuck (k : α → M β) : afterRes stuck k = BodyMonad.mem (StateT.lift stuck) := LawfulBody.stuck_bind k
 
+/-- `execBody` on a frame, with a congruence rule for the instructions only. -/
+def bodyAt (l : List Inst) (c : Ctx M) (env : Env) (fr : Frame) : M (Exit × Frame) := (execBody c l env).run fr
+
+/-- `execSwitch` on a frame, with a congruence rule for the cases only. -/
+def switchAt (l : List SwitchCase) (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) : M (Exit × Frame) :=
+  (execSwitch c x l el env).run fr
+
+@[congr] theorem bodyAt_congr {l l' : List Inst} (h : l = l') (c : Ctx M) (env : Env) (fr : Frame) :
+    bodyAt l c env fr = bodyAt l' c env fr := h ▸ rfl
+@[congr] theorem switchAt_congr {l l' : List SwitchCase} (h : l = l') (c : Ctx M) (x : Value) (el : Array Inst) (env : Env)
+    (fr : Frame) : switchAt l c x el env fr = switchAt l' c x el env fr := h ▸ rfl
+
 /-- The instruction `i`, then `rest`, on the frame `fr` (`execInst`, by `run_execInst`). An instruction that no
 `rest` follows is as `execInst` has it. -/
 def execAt (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) : M (Exit × Frame) :=
   match i.op with
   | .arg index =>
     match c.args[index]? with
-    | some v => (execBody c rest (env.set i.id i.ty v)).run fr
+    | some v => bodyAt rest c (env.set i.id i.ty v) fr
     | none => afterRes stuck fun e => pure (e, fr)
-  | .block body => after ((execBody c body.toList env).run fr) fun e fr =>
+  | .block body => after (bodyAt body.toList c env fr) fun e fr =>
     match e with
-    | .br t v => if t = i.id then (execBody c rest (env.set i.id i.ty v)).run fr else pure (e, fr)
+    | .br t v => if t = i.id then bodyAt rest c (env.set i.id i.ty v) fr else pure (e, fr)
     | _ => pure (e, fr)
   | .condBr cv th el => afterRes (operand c.func env cv) fun v => afterRes v.asBool fun b =>
-    if b then (execBody c th.toList env).run fr else (execBody c el.toList env).run fr
-  | .switchBr v cases el => afterRes (selectorOf c.func env v) fun x => (execSwitch c x cases.toList el env).run fr
+    if b then bodyAt th.toList c env fr else bodyAt el.toList c env fr
+  | .switchBr v cases el => afterRes (selectorOf c.func env v) fun x => switchAt cases.toList c x el env fr
   | .alloc =>
     if regAlloc c.func i.id i.ty then
-      (execBody c rest (env.set i.id i.ty (.cell i.id i.ty []))).run (fr.setCell i.id none)
+      bodyAt rest c (env.set i.id i.ty (.cell i.id i.ty [])) (fr.setCell i.id none)
     else match allocVal? c.func c.slots i with
-      | some v => (execBody c rest (env.set i.id i.ty v)).run fr
+      | some v => bodyAt rest c (env.set i.id i.ty v) fr
       | none => afterRes stuck fun e => pure (e, fr)
   | .load p => afterRes (operand c.func env p) fun w => after ((loadAt c env i.id i.ty p w).run fr) fun v fr =>
-    (execBody c rest (env.set i.id i.ty v)).run fr
+    bodyAt rest c (env.set i.id i.ty v) fr
   | .store p v => afterRes (operand c.func env p) fun w =>
     match w with
     | .cell k pt path => afterRes (cellVal c.func env v) fun x => afterRes (cellWrite c.func pt (fr.cells k) x path) fun w =>
-      (execBody c rest (env.set i.id i.ty .void)).run (fr.setCell k w)
+      bodyAt rest c (env.set i.id i.ty .void) (fr.setCell k w)
     | .refNew => afterRes (refStore c.func env p v) fun w =>
       (execBody c rest ((env.hold p (some w)).set i.id i.ty .void)).run fr
     | _ => after ((onEnv c.prog.toProgramEnv c.func env ⟨i.id, i.ty, .store p v⟩
           (liftMem (evalMem c.func env ⟨i.id, i.ty, .store p v⟩))).run fr) fun _ fr =>
-        (execBody c rest (env.set i.id i.ty .void)).run fr
-  | .line _ | .dbg _ _ => (execBody c rest env).run fr
+        bodyAt rest c (env.set i.id i.ty .void) fr
+  | .line _ | .dbg _ _ => bodyAt rest c env fr
   | .«try» v errBody => afterRes (errUnionOperand c.func env v) fun x =>
     match x with
-    | .errOk x => (execBody c rest (env.set i.id i.ty x)).run fr
-    | .errErr _ => (execBody c errBody.toList env).run fr
+    | .errOk x => bodyAt rest c (env.set i.id i.ty x) fr
+    | .errErr _ => bodyAt errBody.toList c env fr
     | _ => afterRes stuck fun e => pure (e, fr)
   | .tryPtr p errBody => afterMem (evalMem c.func env ⟨i.id, i.ty, .tryPtr p errBody⟩) fun x =>
     match x with
-    | .errOk x => (execBody c rest (env.set i.id i.ty x)).run fr
-    | .errErr _ => (execBody c errBody.toList env).run fr
+    | .errOk x => bodyAt rest c (env.set i.id i.ty x) fr
+    | .errErr _ => bodyAt errBody.toList c env fr
     | _ => afterRes stuck fun e => pure (e, fr)
   | .call (.func name _ worker) args =>
     match panicOf? name with
     | some e => afterRes (throw e) fun e => pure (e, fr)
-    | none => after ((callValue c env name worker args).run fr) fun v fr => (execBody c rest (env.set i.id i.ty v)).run fr
+    | none => after ((callValue c env name worker args).run fr) fun v fr => bodyAt rest c (env.set i.id i.ty v) fr
   | .call callee args => after ((callPtr c env callee args).run fr) fun v fr =>
-    (execBody c rest (env.set i.id i.ty v)).run fr
+    bodyAt rest c (env.set i.id i.ty v) fr
   | .loop _ | .br .. | .«repeat» _ | .ret _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch ..
   | .sliceElemVal .. => (execInst c i rest env).run fr
-  | _ => after ((evalStep c.prog.toProgramEnv c.func env i).run fr) fun v fr => (execBody c rest (env.set i.id i.ty v)).run fr
+  | _ => after ((evalStep c.prog.toProgramEnv c.func env i).run fr) fun v fr => bodyAt rest c (env.set i.id i.ty v) fr
 
 theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftMem x >>= k).run fr = afterMem x fun a => (k a).run fr := liftMem_bind_run x k fr
@@ -165,21 +177,34 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
   obtain ⟨id, ty, op⟩ := i
   sorry
 
-theorem run_execBody (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
-    (execBody c (i :: rest) env).run fr = execAt c i rest env fr := by
-  rw [execBody, run_execInst]
+theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
+    (execBody c l env).run fr = bodyAt l c env fr := rfl
+theorem bodyAt_nil (c : Ctx M) (env : Env) (fr : Frame) : bodyAt [] c env fr = afterRes stuck fun e => pure (e, fr) := by
+  rw [bodyAt, execBody, run_liftR]
+theorem bodyAt_cons (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
+    bodyAt (i :: rest) c env fr = execAt c i rest env fr := by
+  rw [bodyAt, execBody, run_execInst]
 
-theorem run_execSwitch (c : Ctx M) (x : Value) (sc : SwitchCase) (more : List SwitchCase) (el : Array Inst) (env : Env)
-    (fr : Frame) : (execSwitch c x (sc :: more) el env).run fr = afterMem (caseHit c.func env x sc) fun hit =>
-      if hit then (execBody c sc.body.toList env).run fr else (execSwitch c x more el env).run fr := by
-  rw [execSwitch, run_liftMem_bind]
+theorem run_execSwitch (c : Ctx M) (x : Value) (l : List SwitchCase) (el : Array Inst) (env : Env) (fr : Frame) :
+    (execSwitch c x l el env).run fr = switchAt l c x el env fr := rfl
+theorem switchAt_nil (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) :
+    switchAt [] c x el env fr = bodyAt el.toList c env fr := by rw [switchAt, execSwitch]; rfl
+theorem switchAt_cons (c : Ctx M) (x : Value) (sc : SwitchCase) (more : List SwitchCase) (el : Array Inst) (env : Env)
+    (fr : Frame) : switchAt (sc :: more) c x el env fr = afterMem (caseHit c.func env x sc) fun hit =>
+      if hit then bodyAt sc.body.toList c env fr else switchAt more c x el env fr := by
+  rw [switchAt, execSwitch, run_liftMem_bind]
   congr 1; funext b; cases b <;> rfl
-theorem run_execSwitch_nil (c : Ctx M) (x : Value) (el : Array Inst) (env : Env) (fr : Frame) :
-    (execSwitch c x [] el env).run fr = (execBody c el.toList env).run fr := by rw [execSwitch]
 
 end
 
-attribute [air_sem ↓] run_execBody execAt run_execSwitch run_execSwitch_nil
+/-- `StateT.run x s` with the `match` at the head of `x` reduced: `simp` would visit the arm that it selects without `s`. -/
+dsimproc ↓ [air_sem] reduceRun (StateT.run _ _) := fun e => do
+  let .reduced x' ← Lean.Meta.withReducible (Lean.Meta.reduceMatcher? e.appFn!.appArg!) | return .continue
+  return .visit (.app (.app e.appFn!.appFn! x') e.appArg!)
+
+attribute [air_sem ↓] run_bind_after
+attribute [air_sem ↓] run_execBody execAt run_execSwitch
+attribute [air_sem] bodyAt_nil bodyAt_cons switchAt_nil switchAt_cons
 attribute [air_sem high] after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
   afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
 attribute [air_sem low] after_eq afterMem_eq afterRes_eq
