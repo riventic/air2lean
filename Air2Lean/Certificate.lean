@@ -5299,11 +5299,16 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   if mem then s!"(fun r => ({s.ret.enc "r.1"}, r.2)) <$> ({head} {args}).run m"
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
-/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for a vector or a slice of a 32-bit target, nor for an argument that is an encoding by a hypothesis of `hyps`
-(`typedCert`; `↓`: before the simp set unfolds the encoding), after the tactics `first`. -/
+/-- Do the arguments of `f` decode by computation? Not those of a type of `lawTys`, nor a vector or a slice of a 32-bit
+target. -/
+def computes (f : Func) : Bool :=
+  (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f)
+
+/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes`, else by the
+simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`; `↓`: before the simp set
+unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
-  if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f) then "rfl"
+  if computes f then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
@@ -5665,7 +5670,7 @@ def openStem (index : Nat) : String := s!"air2lean_open_{index}"
 /-- The registry models that the certified functions call: the oracle `Sem.Models.ext` of the program from the
 generated definitions, stuck for any other name, and for each model the equation `<d>_call` for all arguments
 (a stuck run satisfies an inequality trivially, `Air2Lean/SemModels.lean`). -/
-def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Array String := Id.run do
+def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Except String (Array String) := do
   if models.isEmpty then return #[
     "/-- No certified function calls a registry model, and every such call is stuck. -/",
     "def models : Oracle := fun _ _ => StateT.lift stuck", "instance : Models program := ⟨models⟩", ""]
@@ -5678,6 +5683,9 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
     let res (args : String) := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args}"
     out := out ++ #[s!"/-- The signature of the registry model `{f.name}`, in the types of its first caller. -/",
       s!"def {air f} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
+      -- `simp` decodes the arguments over the signature, whose AIR is that of a folded function.
+      (if computes f then #[] else (← airFields f (air f)) ++
+        #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f (air f))}", ""]) ++
       typedCert f (air f) d
         { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
           readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.argNames }
@@ -6468,7 +6476,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let asm := if blocks.isEmpty then "" else ", asm := .table asmRows"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}{asm}, models := {bindings} }\n"
   unless blocks.isEmpty do lines := lines ++ AsmCert.rowFacts printDialect ns blocks
-  lines := if registry then lines ++ modelsCert models genName airName stem else
+  lines := if registry then lines ++ (← modelsCert models genName airName stem) else
     lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
   -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone. In a program
   -- whose functions call a model, `fragment` leaves out those that need it.
