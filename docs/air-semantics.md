@@ -510,7 +510,8 @@ each optional and error union around the union.
 **From another value.** The payload of a defined value is defined: that of an optional or error union by `optPayload_ok`
 and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`. An item that a function reads through a
 viewed slice is defined because the caller read it from memory (`readSlice_range`); the view's theorems have this as the
-hypothesis `ho<i>`. All of these rules are in `Air2Lean/SemDefined.lean`.
+hypothesis `ho<i>`. A function of slices may pass it on to one with a union parameter: `viewGen_<g>` has the hypothesis
+`u<i>`. All of these rules are in `Air2Lean/SemDefined.lean`.
 
 A `switch` on an enum or a union's tag is a `match` on constructors in the generated code and a comparison
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
@@ -871,7 +872,7 @@ says nothing where the program has no behaviour.
 
 Outside stay a caller without memory, a concurrent caller (`Near` relates memories, not the trees of sync
 ops, and another thread can observe the reads), a caller where it or a callee has a parameter of a declared error set
-(the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
+or a tagged union (the calls are answered only at arguments of the parameters' types, which the Lean type does not
 say), and a callee of slices that returns a pointer.
 
 #### Recursive cliques
