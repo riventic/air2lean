@@ -70,6 +70,10 @@ instance : Zig.Enc array_list_Aligned_u32_null :=
   -- 0: a constant
   (Zig.Enc.encode ((#v[] : Vector (BitVec 32) 0) : Vector (BitVec 32) 0), 4, .constGlobal),
   -- 1: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 32) 0) : Vector (BitVec 32) 0), 4, .constGlobal),
+  -- 2: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 32) 0) : Vector (BitVec 32) 0), 4, .constGlobal),
+  -- 3: a constant
   (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
@@ -191,7 +195,7 @@ def mem_sliceAsBytes__anon_aaa6efc5c520 (p0 : Zig.Slice) : Zig.MemM (Zig.Slice) 
           pure (.br5 false))) : Zig.MM mem_sliceAsBytes__anon_aaa6efc5c520Locals mem_sliceAsBytes__anon_aaa6efc5c520Exit) with
       | .br5 v5 => (do
         if v5 then (do
-          pure (.ret (⟨(⟨some 1, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)))
+          pure (.ret (⟨(⟨some 3, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)))
         else (do
           pure .br1))
       | e => pure e) : Zig.MM mem_sliceAsBytes__anon_aaa6efc5c520Locals mem_sliceAsBytes__anon_aaa6efc5c520Exit) with
@@ -380,7 +384,7 @@ def mem_bytesAsSlice__anon_15c06f9c2e5f (p0 : Zig.Slice) : Zig.MemM (Zig.Slice) 
           pure (.br5 false))) : Zig.MM mem_bytesAsSlice__anon_15c06f9c2e5fLocals mem_bytesAsSlice__anon_15c06f9c2e5fExit) with
       | .br5 v5 => (do
         if v5 then (do
-          pure (.ret (⟨(⟨some 0, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)))
+          pure (.ret (⟨(⟨some 2, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)))
         else (do
           pure .br1))
       | e => pure e) : Zig.MM mem_bytesAsSlice__anon_15c06f9c2e5fLocals mem_bytesAsSlice__anon_15c06f9c2e5fExit) with
@@ -1508,7 +1512,7 @@ def evens [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) : Zig.ConcM Tgt (Except Zi
   let s2 ← Zig.allocStack 24 8
   let e ← ((do
     let i2 ← pure (← get).list
-    let _i3 ← Zig.store (α := array_list_Aligned_u32_null) 8 i2 ({ items := (⟨(⟨some 0, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), capacity := (0 : BitVec 64) } : array_list_Aligned_u32_null)
+    let _i3 ← Zig.store (α := array_list_Aligned_u32_null) 8 i2 ({ items := (⟨(⟨some 1, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), capacity := (0 : BitVec 64) } : array_list_Aligned_u32_null)
     let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← pure p1.len
     match ← ((do

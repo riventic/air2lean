@@ -544,7 +544,7 @@ theorem FTotalTriple.munmapPrefix' (os : Os.Target) {p : Ptr} {b : BlockId} {A S
   rw [show nb.bytes.size = S from hsz] at hpost
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩,
     hs.2.1, LDMono.set (nb := nb) hb (fun _ => hl) rfl (Nat.le_refl _) rfl
-      (by simp only [nb, hK, BlockKind.liveLo]; omega) hs.2.2⟩
+      (by simp only [nb, hK, BlockKind.liveLo]; omega) (by simp [hK]) hs.2.2⟩
   exact ⟨(), _, _, hrun, (hh'.retire hs'.2.1 _ _ _).freed _, hpost,
     (Mem.FSeq.retire hs' _ _ _).freed _⟩
 
