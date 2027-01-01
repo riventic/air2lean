@@ -303,10 +303,10 @@ def halves(parts, first, last, owners):
     return min(places)[2]
 
 
-def cuts(parts, owners):
-    """The first parts of a certificate: ranges of its commands, each of at most `PART_SIZE` characters or one command."""
+def cuts(parts, owners, size):
+    """The first parts of a certificate: ranges of its commands, each of at most `size` characters or one command."""
     def cut(first, last):
-        if last - first < 2 or sum(len(c.text) for c in parts[first:last]) <= PART_SIZE:
+        if last - first < 2 or sum(len(c.text) for c in parts[first:last]) <= size:
             return [(first, last)]
         middle = halves(parts, first, last, owners)
         return cut(first, middle) + cut(middle, last)
@@ -373,7 +373,7 @@ def lean(directory, limit_mib, *args):
     return run.returncode, errors, rest, stopped, round(time.monotonic() - started, 1)
 
 
-def elaborate(directory, output, limit_mib=MEMORY_MIB):
+def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
     """Elaborate the unit in `directory` and write its result; none when another process killed Lean, or when it
     needs more than a `limit_mib` below `MEMORY_MIB` (`elaborate_all` then repeats it with that)."""
     def peak():
@@ -384,7 +384,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB):
     status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
     result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=0, gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
-        status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, result)
+        status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, part_size, result)
     result.update(status=status, stopped=stopped, mib=peak())
     if stopped and 'MiB' in stopped and limit_mib < MEMORY_MIB:
         return 0
@@ -397,12 +397,12 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB):
     return 0
 
 
-def elaborate_parts(directory, text, limit_mib, result):
+def elaborate_parts(directory, text, limit_mib, part_size, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
     in any part. Each part goes on from the modules that are there, so what is left out is in no later one."""
     parts, functions = commands(text), dict(stems(text))
     owners = [owner(functions, c.name) for c in parts]
-    todo, previous, worst = cuts(parts, owners)[::-1], '', 0
+    todo, previous, worst = cuts(parts, owners, part_size)[::-1], '', 0
     while todo:
         first, last = todo.pop()
         name = f"{PARTS}{result['parts']}"
@@ -518,8 +518,8 @@ def lean_env():
     return dict(os.environ, LEAN_PATH=os.pathsep.join(paths), AIR2LEAN_LEAN_BIN=f"{lake('lean', '--print-prefix')}/bin/lean")
 
 
-def command_of(directory, output, limit_mib=MEMORY_MIB):
-    return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output), str(limit_mib)]
+def command_of(directory, output, *limits):
+    return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output), *map(str, limits)]
 
 
 def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
@@ -641,7 +641,7 @@ def in_shard(key, index, count):
 
 def main(argv=None):
     if argv is None and sys.argv[1:2] == ['elaborate']:
-        return elaborate(Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]))
+        return elaborate(Path(sys.argv[2]), Path(sys.argv[3]), *map(int, sys.argv[4:]))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=('run', 'report', 'update'))
     parser.add_argument('--translator', type=Path, default=ROOT / '.lake/build/bin/air2lean')

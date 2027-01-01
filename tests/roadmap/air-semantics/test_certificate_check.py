@@ -2,6 +2,7 @@
 """Unit tests of certificate_check.py: no translator, no Lean (test_lean.py `check_runner` runs both on a
 good and a broken certificate)."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -29,12 +30,13 @@ CERT = '\n'.join([
 NAMES = [name for _, name in check.theorems(CERT)]
 
 
-def result(bad=(), missing=(), errors=(), status=None, module=(), axioms=True, stopped=None):
+def result(bad=(), missing=(), errors=(), status=None, module=(), axioms=True, stopped=None,
+           left_out=None):
     reported = {f'Census.AirCert.{n}': ['propext', *(['sorryAx'] if n in bad else [])] for n in NAMES
                 if n not in missing}
     status = int(bool(errors or module)) if status is None else status
     return dict(status=status, stopped=stopped, module=list(module), errors=[list(e) for e in errors],
-                axioms=reported if axioms else None)
+                axioms=reported if axioms else None, left_out=left_out or {})
 
 
 class Verdict(unittest.TestCase):
@@ -68,11 +70,160 @@ class Verdict(unittest.TestCase):
                     result(errors=[(7, 'x')]), result(stopped='more than 1 s')):
             self.assertTrue(all(check.verdict(CERT, bad).values()), bad)
 
+    def test_a_theorem_above_the_limits(self):
+        got = check.verdict(CERT, result(missing=('f_step',), bad=('f_run',), left_out={'f_step': 'more than 1 s'}))
+        self.assertEqual(got, {'m.f': ['f_step (more than 1 s)', 'f_run'], 'm.f_g': []})
+
+    def test_a_missing_theorem_with_an_attribute(self):
+        cert = CERT.replace('theorem f_run', '@[local simp] theorem f_run')
+        self.assertEqual(check.verdict(cert, result(missing=('f_run',)))['m.f'], ['f_run'])
+
     def test_no_final_theorem(self):
         cert = CERT.replace('theorem f_run', 'theorem f_other')
         bad = result()
         bad['axioms']['Census.AirCert.f_other'] = []
         self.assertEqual(check.verdict(cert, bad), {'m.f': ['(no final theorem)'], 'm.f_g': []})
+
+
+PARTED = """-- Generated.
+import Air2Lean.Sem
+import CertGen
+set_option maxRecDepth 1000
+
+noncomputable section
+namespace Census.AirCert
+open Air2Lean
+/-! Certified:
+theorem words of a comment -/
+set_option maxRecDepth 2000 in
+/-- A quoted function. -/
+noncomputable def source_0 : _root_.Air2Lean.Func :=
+(@_root_.Air2Lean.Func.mk
+"theorem")
+
+attribute [local air_sem] source_0
+section
+variable [Ext]
+theorem f_step : a := by
+  simp
+@[local air_sem] theorem f_at (x : Nat) : a := rfl
+private theorem completeHelpers.f.loop_1_complete : a := rfl
+end
+instance : Models program := .empty rfl
+seal f in
+theorem g_step : a := rfl
+theorem g_run : a := g_step
+end Census.AirCert
+"""
+OWNERS = {'m.f': 'f', 'm.g': 'g'}
+
+
+class Parts(unittest.TestCase):
+    def setUp(self):
+        self.parts = check.commands(PARTED)
+        self.owners = [check.owner(OWNERS, command.name) for command in self.parts]
+
+    def test_commands(self):
+        self.assertEqual('\n'.join(command.text for command in self.parts), PARTED)
+        self.assertEqual([(c.keyword, c.name) for c in self.parts[4:-1]], [
+            ('namespace', 'Census.AirCert'), ('open', 'Air2Lean'), ('def', 'source_0'), ('attribute', 'source_0'),
+            ('section', ''), ('variable', ''), ('theorem', 'f_step'), ('theorem', 'f_at'),
+            ('theorem', 'completeHelpers.f.loop_1_complete'), ('end', ''), ('instance', ''), ('theorem', 'g_step'),
+            ('theorem', 'g_run')])
+        self.assertEqual(self.owners[10:13] + self.owners[15:17], ['m.f'] * 3 + ['m.g'] * 2)
+        for command in self.parts:
+            self.assertEqual(PARTED.split('\n')[command.line - 1], command.text.split('\n')[0])
+
+    def test_a_text_without_a_command(self):
+        for text in ('', '/-- a comment -/\n', 'simp\n'):
+            with self.assertRaisesRegex(census.Error, 'begins no command'):
+                check.commands(text)
+
+    def test_the_cuts_are_the_whole_and_small(self):
+        for size in (1, 60, 200, 10 ** 6):
+            cuts = check.cuts(self.parts, self.owners, size)
+            self.assertEqual([2, *(last for _, last in cuts)], [*(first for first, _ in cuts), len(self.parts)])
+            for first, last in cuts:
+                self.assertTrue(last - first == 1 or sum(len(c.text) for c in self.parts[first:last]) <= size)
+        self.assertEqual(len(check.cuts(self.parts, self.owners, 10 ** 6)), 1)
+
+    def test_a_cut_at_a_function(self):
+        def parts(*names):
+            return [check.Command(n, 'x' * 10, '', 'theorem', name) for n, name in enumerate(names)]
+        for names, place in ((('f_1', 'f_2', 'f_3', 'g_1', 'g_2', 'g_3', 'g_4', 'g_5'), 3),
+                             (('f_1',) + ('g_1',) * 7, 4), (('f_1',) * 4, 2), (('f_1', 'g_1'), 1)):
+            commands = parts(*names)
+            self.assertEqual(check.halves(commands, 0, len(names), [check.owner(OWNERS, c.name) for c in commands]), place)
+
+    def part(self, name, previous, end=''):
+        first = next(i for i, c in enumerate(self.parts) if c.name == name)
+        text, lines = check.part_text(self.parts, first, first + 1, previous, end)
+        self.assertEqual(len(lines), text.count('\n') + 1)
+        return [line for line in text.split('\n') if line], text, lines
+
+    def test_what_a_later_part_repeats(self):
+        common = ['-- Generated.', 'import Air2Lean.Sem', 'import CertGen', 'import CertPart3', 'set_option maxRecDepth 1000',
+                  'noncomputable section', 'namespace Census.AirCert', 'open Air2Lean', 'attribute [local air_sem] source_0']
+        lines, _, _ = self.part('completeHelpers.f.loop_1_complete', 'CertPart3')
+        self.assertEqual(lines, common + ['section', 'variable [Ext]', 'attribute [local air_sem] f_at',
+                                          'theorem completeHelpers.f.loop_1_complete : a := rfl'])
+        lines, _, _ = self.part('g_step', 'CertPart3', 'the end')
+        self.assertEqual(lines, common + ['seal f in', 'theorem g_step : a := rfl', 'the end'])
+
+    def test_the_lines_of_the_certificate(self):
+        _, text, lines = self.part('g_step', 'CertPart3', 'the end')
+        whole = PARTED.split('\n')
+        for line, source in zip(text.split('\n'), lines):
+            if line not in ('import CertPart3', 'the end'):
+                self.assertEqual(line, whole[source - 1])
+
+    def run_parts(self, above, limit=check.MEMORY_MIB, lost=()):
+        """`elaborate_parts` with a stand-in for Lean that is stopped at a part with a text of `above`, and reports the
+        theorems that it reaches through the imports."""
+        modules, runs = {}, []
+
+        def lean(directory, limit_mib, _, path):
+            text = path.read_text()
+            runs.append(text)
+            if any(name in text for name in above):
+                return -9, [], [], f'more than {limit_mib} MiB', 1
+            previous = re.search(r'^import (CertPart\d+)$', text, re.M)
+            if previous and previous[1] not in modules:
+                return 1, [[1, 'no such module']], [], None, 1
+            reached = {**(modules[previous[1]] if previous else {}),
+                       **{f'Census.AirCert.{name}': [] for _, name in check.theorems(text)}}
+            if path.stem not in lost:
+                modules[path.stem] = reached
+            return 0, [], [check.MARKER + json.dumps(reached)] if text.endswith(check.AUDIT) else [], None, 1
+        record = result() | {'errors': [], 'axioms': None, 'parts': 0, 'cert_s': 0}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(check, 'lean', lean):
+            record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, limit, 100, record)
+        return record, runs
+
+    def test_every_part_is_audited(self):
+        record, runs = self.run_parts(())
+        self.assertGreater(len(runs), 3)
+        self.assertEqual(check.verdict(CERT, record), {'m.f': [], 'm.f_g': []})
+
+    def test_a_part_that_is_lost(self):
+        record, runs = self.run_parts((), lost=('CertPart1',))
+        self.assertTrue(all(check.verdict(CERT, record).values()))
+
+    def test_a_theorem_alone_above_the_limit(self):
+        for name, function in (('theorem f_run ', 'm.f'), ('theorem f_g_eq ', 'm.f_g')):  # within, and the last one
+            record, _ = self.run_parts((name,))
+            self.assertEqual(list(record['left_out']), [name.split()[1]])
+            found = check.verdict(CERT, record)
+            self.assertEqual([f for f, bad in found.items() if bad], [function])
+            self.assertIn('more than 12000 MiB', found[function][0])
+
+    def test_a_definition_alone_above_the_limit(self):
+        record, _ = self.run_parts(('def helper',))
+        self.assertTrue(all('stopped' in bad[0] for bad in check.verdict(CERT, record).values()))
+
+    def test_a_smaller_limit_leaves_nothing_out(self):
+        record, _ = self.run_parts(('theorem f_run ',), 100)
+        self.assertEqual((record['stopped'], record['left_out']), ('more than 100 MiB', {}))
 
 
 class Output(unittest.TestCase):
@@ -169,6 +320,8 @@ class Models(unittest.TestCase):
             self.assertEqual(check.model_modules(check.files_of(unit), [one, two]), [('shared.Base', two), ('Model', one)])
             before = key()
             self.assertEqual(key(), before)
+            with mock.patch.object(check, 'PART_SIZE', 1):
+                self.assertNotEqual(key(), before)
             (two / 'shared/Base.lean').write_text('import Lean\ndef other := 0\n')
             self.assertNotEqual(key(), before)
             with self.assertRaisesRegex(census.Error, 'shared.Base, which has 0 sources'):
