@@ -1006,7 +1006,10 @@ def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
   | .ptrNull _ => "a null pointer"
   | .ptrOther .. => "a pointer constant without a base"
   | .ptrInt .. => "an address constant"
+  | .sliceConst _ (.ptrConst _ g _) _ =>
+    if ((f.globals[g]?).bind Global.block).isSome then "a slice constant" else "a slice of a global without a block"
   | .sliceConst .. => "a slice constant"
+  | .int t _ => if f.types[t]? matches some (.struct ..) | some (.union ..) then "a constant of a packed type without a rule" else "another constant"
   | .func .. => "a function"
   | .agg t _ => if (f.types[t]? matches some (.vector ..)) then "a vector constant" else "an aggregate constant"
   | .unionVal .. => "a union constant"
@@ -1195,7 +1198,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   -- A cast between an array and a vector of its items (`Air2Lean/SemLaneCast.lean`).
   let laneCast (s t : TyId) : Bool := Sem.laneCastTys f s t && (scalar? f s).isSome && (scalar? f t).isSome
   -- A `?*T`, as an operand of a comparison.
-  let optPtr (v : Val) : Bool := (v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).any (Sem.plainOptPtr f)
+  let optPtr (v : Val) : Bool := (v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).any (Sem.optPtrTy f)
   let cellTy (p : Val) (t : TyId) : Bool := memTy f t || (isReg p && (scalar? f t).isSome)
   -- The translator stores a constant with a NaN by its exact bits (`FCtx.nanConstBytes?`).
   let nanFree (v : Val) : Except String Unit :=
