@@ -36,8 +36,8 @@ MUTANTS = {
     # The result is no defined value, so a caller may not use that it is one.
     'union-result-undefined': (('stored_defined', 'stored_step'), 'pure (Side.right p1)', 'pure (Side.undef_right p1 [])'),
     'union-results-swapped': ('again', 'pick i2 i3 i4', 'pick i3 i2 i4'),
-    'union-result-other-field': ('useMaybe', '(Side.get_right v1)', '(Side.get_left v1)'),
-    'union-payload-other-error': ('useTried', '(.error i3)', '(.error "Other")'),
+    'union-result-other-field': (('useMaybe_step', 'useMaybe_complete'), '(Side.get_right v1)', '(Side.get_left v1)'),
+    'union-payload-other-error': (('useTried_step', 'useTried_complete'), '(.error i3)', '(.error "Other")'),
     'union-item-other-place': ('itemAt', '(p0.elem 8 p1)', '(p0.elem 4 p1)'),
     'union-result-concurrent': ('useShared', 'callRC (Side.get_left i1)', 'callRC (Side.get_right i1)'),
 }
