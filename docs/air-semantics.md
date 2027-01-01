@@ -2429,11 +2429,15 @@ environment; a part that did not run or did not write its module has no report t
 
 A part above 12000 MiB or 1800 s is stopped and cut at the command that it had reached: what is before it, the command
 alone, and the rest. A theorem that alone is above the limits is left out: its function fails with that reason, and so
-does each function with a theorem that uses it. A definition that is above them fails the whole certificate.
+does each function with a theorem that uses it. A definition that is above them fails the whole certificate. The first
+pass over the certificates gives each process less, so that more run at once; what needs more goes on from its finished
+parts in a pass with twice that, and then with 12000 MiB.
 
 Equal certificates are elaborated once, and a result is kept in `.lake/certificate-check` under the hash of
 the certificate, its module and the library sources that they import: a change of `Certificate.lean` alone
-repeats only the certificates that it changes, one of `Sem.lean` repeats all.
+repeats only the certificates that it changes, one of `Sem.lean` repeats all. The key does not depend on the host: each
+host runs shards of its own (`--shard`) into its state directory, and `update` reads a directory with the files of all.
+A stopped run starts again at the certificates without a result.
 
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
