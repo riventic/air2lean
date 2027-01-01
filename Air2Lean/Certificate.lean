@@ -5339,7 +5339,7 @@ def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String
 /-- The oracle `name` of the type `oracle`, in the monad `monad`: a definition for each name of `arms`, over `args`, and
 `other` for any other name (`Sem.answer`). `<name>_at_<i>` is the equation of the name at place `i`, for `simp`. -/
 private def answersCert (name oracle monad doc other : String) (arms : Array (String × String)) : Array String :=
-  let deep := PolicyCert.listBudget arms.size
+  let deep := PolicyCert.depth arms.size
   let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
   #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
     s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup :=\n  names_of (names := {list (str ·.1) arms}) rfl (by decide +kernel)\n",
@@ -7704,7 +7704,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    PolicyCert.listBudget program.funcs.size ++ "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
+    PolicyCert.depth program.funcs.size ++ "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC :=",
     "  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)",
@@ -8124,7 +8124,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "/-- The generated program satisfies every certified function's AIR equation. -/",
     "theorem gen_fixpoint : Fixpoint program gen table :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    PolicyCert.listBudget program.funcs.size ++ "/-- The AIR semantics restricted to the certified names, using the complete original",
+    PolicyCert.depth program.funcs.size ++ "/-- The AIR semantics restricted to the certified names, using the complete original",
     "program's lookup and cost policy, is below the",
     "generated program: every terminating AIR behaviour is the generated definition's. -/",
     s!"theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",

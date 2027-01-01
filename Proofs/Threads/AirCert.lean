@@ -20458,14 +20458,12 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
-set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
       ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
@@ -21229,7 +21227,6 @@ theorem writeFlag_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_atomic_Value_threads_Phase_init] at hp; cases hp; exact atomic_Value_threads_Phase_init_fix args ha), (by intro f args hp ha; rw [lookup_atomic_Value_u32_init] at hp; cases hp; exact atomic_Value_u32_init_fix args ha), (by intro f args hp ha; rw [lookup_writeFlag] at hp; cases hp; exact writeFlag_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -21318,7 +21315,6 @@ def concTable : Table := [
   "threads.swapFlag",
   "threads.xchgRace"]
 
-set_option maxHeartbeats 400000 in
 def genCArms : List (String × (List Value → Zig.ConcM Threads.Tgt Value)) := [
   ("threads.bump", fun args =>
     (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr)),
@@ -21341,7 +21337,6 @@ def genCArms : List (String × (List Value → Zig.ConcM Threads.Tgt Value)) := 
   ("threads.writeFlag", fun args =>
     Zig.ConcM.liftMem (gen "threads.writeFlag" args))]
 
-set_option maxHeartbeats 400000 in
 theorem genC_names : (genCArms.map (·.1)).Nodup :=
   names_of (names := ["threads.bump", "threads.claim", "threads.claimOnce", "threads.disjoint", "threads.race", "threads.swapFlag", "threads.xchgRace", "atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.writeFlag"]) rfl (by decide +kernel)
 
@@ -21349,43 +21344,33 @@ theorem genC_names : (genCArms.map (·.1)).Nodup :=
 sync op runs with no stop. -/
 def genC : Oracle (Zig.ConcM Threads.Tgt) := answer (fun name args => Zig.ConcM.liftMem (gen name args)) genCArms
 
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_0 (args : List Value) : genC "threads.bump" args =
     (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 0 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_1 (args : List Value) : genC "threads.claim" args =
     (fun _ => Value.void) <$> Threads.claim ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 1 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_2 (args : List Value) : genC "threads.claimOnce" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce  :=
   answer_at genC_names 2 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_3 (args : List Value) : genC "threads.disjoint" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
   answer_at genC_names 3 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_4 (args : List Value) : genC "threads.race" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
   answer_at genC_names 4 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_5 (args : List Value) : genC "threads.swapFlag" args =
     (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr) :=
   answer_at genC_names 5 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_6 (args : List Value) : genC "threads.xchgRace" args =
     (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
   answer_at genC_names 6 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_7 (args : List Value) : genC "atomic.Value(threads.Phase).init" args =
     Zig.ConcM.liftMem (gen "atomic.Value(threads.Phase).init" args) :=
   answer_at genC_names 7 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_8 (args : List Value) : genC "atomic.Value(u32).init" args =
     Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args) :=
   answer_at genC_names 8 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem genC_at_9 (args : List Value) : genC "threads.writeFlag" args =
     Zig.ConcM.liftMem (gen "threads.writeFlag" args) :=
   answer_at genC_names 9 rfl args
@@ -21827,7 +21812,6 @@ theorem xchgRace_fix (args : List Value)
 theorem genC_fixpoint : FixpointC program genC concTable :=
   ⟨(by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_claim] at hp; cases hp; exact claim_fix args ha), (by intro f args hp ha; rw [lookup_claimOnce] at hp; cases hp; exact claimOnce_fix args ha), (by intro f args hp ha; rw [lookup_disjoint] at hp; cases hp; exact disjoint_fix args ha), (by intro f args hp ha; rw [lookup_race] at hp; cases hp; exact race_fix args ha), (by intro f args hp ha; rw [lookup_swapFlag] at hp; cases hp; exact swapFlag_fix args ha), (by intro f args hp ha; rw [lookup_xchgRace] at hp; cases hp; exact xchgRace_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC :=
@@ -22594,7 +22578,6 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
-set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -22767,11 +22750,9 @@ theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air
     ⟨4, true, true, false, false, [9, 12, 12, 0, 0, 0], [5, 5], [9, 12, 5, 12, 5, 0, 0, 0]⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, trivial⟩
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
       ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),

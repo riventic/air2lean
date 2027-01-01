@@ -33493,14 +33493,12 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
-set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -33973,7 +33971,6 @@ theorem debug_assert_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_debug_assert] at hp; cases hp; exact debug_assert_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -35007,7 +35004,6 @@ theorem groupCounter_fix (args : List Value)
 theorem genC_fixpoint : FixpointC program genC concTable :=
   ⟨(by intro f args hp ha; rw [lookup_Io_Mutex_lock] at hp; cases hp; exact Io_Mutex_lock_fix args ha), (by intro f args hp ha; rw [lookup_Io_Mutex_lockUncancelable] at hp; cases hp; exact Io_Mutex_lockUncancelable_fix args ha), (by intro f args hp ha; rw [lookup_Io_Mutex_tryLock] at hp; cases hp; exact Io_Mutex_tryLock_fix args ha), (by intro f args hp ha; rw [lookup_Io_Mutex_unlock] at hp; cases hp; exact Io_Mutex_unlock_fix args ha), (by intro f args hp ha; rw [lookup_add] at hp; cases hp; exact add_fix args ha), (by intro f args hp ha; rw [lookup_groupConcurrent] at hp; cases hp; exact groupConcurrent_fix args ha), (by intro f args hp ha; rw [lookup_groupCounter] at hp; cases hp; exact groupCounter_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt program table concTable) genC :=
@@ -35501,7 +35497,6 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
-set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -35632,11 +35627,9 @@ theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2
     ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, trivial⟩
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),

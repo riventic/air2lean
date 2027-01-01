@@ -7046,14 +7046,12 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
-set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),
@@ -7456,7 +7454,6 @@ def table : Table := [
   "pointers.setOptJob",
   "pointers.swap"]
 
-set_option maxHeartbeats 400000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("pointers.addTo", fun args =>
     (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)),
@@ -7479,50 +7476,39 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("pointers.swap", fun args =>
     (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr))]
 
-set_option maxHeartbeats 400000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["pointers.addTo", "pointers.bumpOpt", "pointers.copyJob", "pointers.delay", "pointers.dueOf", "pointers.maxPtr", "pointers.same", "pointers.setOpt", "pointers.setOptJob", "pointers.swap"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "pointers.addTo" args =
     (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
   answer_at gen_names 0 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "pointers.bumpOpt" args =
     (fun _ => Value.void) <$> Pointers.bumpOpt ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 1 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "pointers.copyJob" args =
     (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
   answer_at gen_names 2 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "pointers.delay" args =
     (fun _ => Value.void) <$> Pointers.delay ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
   answer_at gen_names 3 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "pointers.dueOf" args =
     (fun v => (Value.ptr v)) <$> Pointers.dueOf ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 4 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "pointers.maxPtr" args =
     (fun v => (Value.ofOpt (fun x => (Value.ptr x)) v)) <$> Pointers.maxPtr (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 0 .void)) (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 1 .void)) :=
   answer_at gen_names 5 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "pointers.same" args =
     (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
   answer_at gen_names 6 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "pointers.setOpt" args =
     (fun _ => Value.void) <$> Pointers.setOpt ((args.getD 0 .void).toPtr) (Value.toOpt (fun x => (Value.toBV 32 x)) (args.getD 1 .void)) :=
   answer_at gen_names 7 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "pointers.setOptJob" args =
     (fun _ => Value.void) <$> Pointers.setOptJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
   answer_at gen_names 8 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "pointers.swap" args =
     (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
   answer_at gen_names 9 rfl args
@@ -7755,7 +7741,6 @@ theorem swap_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_bumpOpt] at hp; cases hp; exact bumpOpt_fix args ha), (by intro f args hp ha; rw [lookup_copyJob] at hp; cases hp; exact copyJob_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_maxPtr] at hp; cases hp; exact maxPtr_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_setOpt] at hp; cases hp; exact setOpt_fix args ha), (by intro f args hp ha; rw [lookup_setOptJob] at hp; cases hp; exact setOptJob_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -8461,7 +8446,6 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
-set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -8642,11 +8626,9 @@ theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air
     ⟨1, true, false, false, false, [], [], []⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),

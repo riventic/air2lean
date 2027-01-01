@@ -18988,14 +18988,13 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
-set_option maxHeartbeats 600000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, policies_row_12, policies_row_13, policies_row_14, policies_row_15, policies_row_16, policies_row_17, policies_row_18, policies_row_19, policies_row_20, policies_row_21, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 600000 in
+set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),
       ("slices.bump", { loop := true, entry := false, frame := false }),
@@ -19773,7 +19772,6 @@ def table : Table := [
   "slices.subZ",
   "slices.sumZ"]
 
-set_option maxHeartbeats 600000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("slices.at", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)),
@@ -19812,82 +19810,63 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("slices.sumZ", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr))]
 
-set_option maxHeartbeats 600000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumZ"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "slices.at" args =
     (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
   answer_at gen_names 0 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "slices.bump" args =
     (fun v => (Value.int false 32 v)) <$> Slices.bump  :=
   answer_at gen_names 1 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "slices.bumpAt" args =
     (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
   answer_at gen_names 2 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "slices.clear" args =
     (fun _ => Value.void) <$> Slices.clear ((args.getD 0 .void).toSlice) :=
   answer_at gen_names 3 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "slices.colorName" args =
     (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2)) :=
   answer_at gen_names 4 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "slices.copy" args =
     (fun _ => Value.void) <$> Slices.copy ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toSlice) :=
   answer_at gen_names 5 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "slices.copyWithin" args =
     (fun _ => Value.void) <$> Slices.copyWithin ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) ((args.getD 3 .void).toBV 64) :=
   answer_at gen_names 6 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "slices.factorial" args =
     StateT.lift ((fun v => (Value.int false 16 v)) <$> Slices.factorial ((args.getD 0 .void).toBV 64)) :=
   answer_at gen_names 7 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "slices.failName" args =
     (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8) :=
   answer_at gen_names 8 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "slices.fill" args =
     (fun _ => Value.void) <$> Slices.fill ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 8) :=
   answer_at gen_names 9 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_10 (args : List Value) : gen "slices.indexOfScalar" args =
     (fun v => (Value.ofOpt (fun x => (Value.int false 64 x)) v)) <$> Slices.indexOfScalar ((args.getD 0 .void).toBV 8) :=
   answer_at gen_names 10 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_11 (args : List Value) : gen "slices.lenOr" args =
     (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void)) :=
   answer_at gen_names 11 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_12 (args : List Value) : gen "slices.localArr" args =
     (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64) :=
   answer_at gen_names 12 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_13 (args : List Value) : gen "slices.prevItem" args =
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 13 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_14 (args : List Value) : gen "slices.second" args =
     (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 14 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_15 (args : List Value) : gen "slices.sentinelArr" args =
     (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64) :=
   answer_at gen_names 15 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_16 (args : List Value) : gen "slices.subZ" args =
     (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) :=
   answer_at gen_names 16 rfl args
-set_option maxHeartbeats 600000 in
 @[local air_sem] theorem gen_at_17 (args : List Value) : gen "slices.sumZ" args =
     (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 17 rfl args
@@ -20545,7 +20524,6 @@ theorem sumZ_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_clear] at hp; cases hp; exact clear_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_copy] at hp; cases hp; exact copy_fix args ha), (by intro f args hp ha; rw [lookup_copyWithin] at hp; cases hp; exact copyWithin_fix args ha), (by intro f args hp ha; rw [lookup_factorial] at hp; cases hp; exact factorial_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_fill] at hp; cases hp; exact fill_fix args ha), (by intro f args hp ha; rw [lookup_indexOfScalar] at hp; cases hp; exact indexOfScalar_fix args ha), (by intro f args hp ha; rw [lookup_lenOr] at hp; cases hp; exact lenOr_fix args ha), (by intro f args hp ha; rw [lookup_localArr] at hp; cases hp; exact localArr_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sentinelArr] at hp; cases hp; exact sentinelArr_fix args ha), (by intro f args hp ha; rw [lookup_subZ] at hp; cases hp; exact subZ_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
 
-set_option maxHeartbeats 600000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -21820,7 +21798,6 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
-set_option maxHeartbeats 600000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -22203,11 +22180,10 @@ theorem rawPolicies_table : _root_.Air2Lean.Eval.policies policies_codes.length 
       ⟨true, false, false⟩] :=
   _root_.Air2Lean.Eval.policies_of (by decide +kernel)
 
-set_option maxHeartbeats 600000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList rawPolicies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, rawPolicies_row_12, rawPolicies_row_13, rawPolicies_row_14, rawPolicies_row_15, rawPolicies_row_16, rawPolicies_row_17, rawPolicies_row_18, rawPolicies_row_19, rawPolicies_row_20, rawPolicies_row_21, trivial⟩
 
-set_option maxHeartbeats 600000 in
+set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),
       ("slices.bump", { loop := true, entry := false, frame := false }),

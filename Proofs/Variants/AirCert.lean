@@ -10403,14 +10403,12 @@ theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length pol
 
 theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
 
-set_option maxHeartbeats 400000 in
 theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
   ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
 
 theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
   _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
@@ -11109,7 +11107,6 @@ def table : Table := [
   "variants.radius",
   "variants.severity"]
 
-set_option maxHeartbeats 400000 in
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("variants.advance", fun args =>
     StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32))),
@@ -11132,50 +11129,39 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
   ("variants.severity", fun args =>
     StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))))]
 
-set_option maxHeartbeats 400000 in
 theorem gen_names : (genArms.map (·.1)).Nodup :=
   names_of (names := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_0 (args : List Value) : gen "variants.advance" args =
     StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32)) :=
   answer_at gen_names 0 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_1 (args : List Value) : gen "variants.area" args =
     StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void))) :=
   answer_at gen_names 1 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_2 (args : List Value) : gen "variants.codeOf" args =
     StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8)) :=
   answer_at gen_names 2 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_3 (args : List Value) : gen "variants.isRound" args =
     StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void))) :=
   answer_at gen_names 3 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_4 (args : List Value) : gen "variants.isUrgent" args =
     StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
   answer_at gen_names 4 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_5 (args : List Value) : gen "variants.lightOf" args =
     StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8)) :=
   answer_at gen_names 5 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_6 (args : List Value) : gen "variants.next" args =
     StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8))) :=
   answer_at gen_names 6 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_7 (args : List Value) : gen "variants.prioValue" args =
     StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
   answer_at gen_names 7 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_8 (args : List Value) : gen "variants.radius" args =
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void))) :=
   answer_at gen_names 8 rfl args
-set_option maxHeartbeats 400000 in
 @[local air_sem] theorem gen_at_9 (args : List Value) : gen "variants.severity" args =
     StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))) :=
   answer_at gen_names 9 rfl args
@@ -11517,7 +11503,6 @@ theorem severity_fix (args : List Value)
 theorem gen_fixpoint : Fixpoint program gen table :=
   ⟨(by intro f args hp ha; rw [lookup_advance] at hp; cases hp; exact advance_fix args ha), (by intro f args hp ha; rw [lookup_area] at hp; cases hp; exact area_fix args ha), (by intro f args hp ha; rw [lookup_codeOf] at hp; cases hp; exact codeOf_fix args ha), (by intro f args hp ha; rw [lookup_isRound] at hp; cases hp; exact isRound_fix args ha), (by intro f args hp ha; rw [lookup_isUrgent] at hp; cases hp; exact isUrgent_fix args ha), (by intro f args hp ha; rw [lookup_lightOf] at hp; cases hp; exact lightOf_fix args ha), (by intro f args hp ha; rw [lookup_next] at hp; cases hp; exact next_fix args ha), (by intro f args hp ha; rw [lookup_prioValue] at hp; cases hp; exact prioValue_fix args ha), (by intro f args hp ha; rw [lookup_radius] at hp; cases hp; exact radius_fix args ha), (by intro f args hp ha; rw [lookup_severity] at hp; cases hp; exact severity_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
@@ -12336,7 +12321,6 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 
 instance : Models rawProgram := .empty rfl
 
-set_option maxHeartbeats 400000 in
 /-- The two programs differ in the bodies of their functions only. -/
 theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
 
@@ -12510,11 +12494,9 @@ theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air
     ⟨10, false, false, false, false, [0], [], [0]⟩ :=
   _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
   ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
 
-set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),

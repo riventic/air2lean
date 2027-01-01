@@ -293,7 +293,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   lines := lines ++ #["/-- The exported program. -/",
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", "",
     s!"instance : Models rawProgram := {if registry then "⟨models⟩" else ".empty rfl"}", "",
-    s!"{PolicyCert.listBudget raw.funcs.size}/-- The two programs differ in the bodies of their functions only. -/",
+    s!"{PolicyCert.depth raw.funcs.size}/-- The two programs differ in the bodies of their functions only. -/",
     "theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl", "",
     s!"theorem rawAlike : Alike rawProgram program :=\n  .of_shells rawShells rfl {if registry then "(.inr ⟨by decide +kernel, rfl⟩)" else "(.inl rfl)"}", ""]
   -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
