@@ -27,8 +27,8 @@ CHECKED = [
     (('../golden', [f'{v}/layout/air' for v in VERSIONS], 'layout', ['asVolatile']), {}),
     (('air-semantics', [f'fixtures/optionals/{v}/x86_64-linux' for v in ('0.14.1', '0.17.1')], 'optionals',
       ['isFive', 'otherKind', 'sameError', 'sameFlag', 'sameNested', 'sameWord']), {
-        'optional-eq-of-itself': ('sameWord', '(p0 == p1)', '(p0 == p0)'),
-        'optional-eq-other-constant': ('isFive', '(some 5#24)', '(some 4#24)')}),
+        'optional-eq-of-itself': ('otherKind', '(p0 != p1)', '(p0 != p0)'),
+        'optional-eq-other-constant': ('isFive', '(some (5 : BitVec 24))', '(some (4 : BitVec 24))')}),
     (('null-pointers', [f'air/{v}' for v in VERSIONS], 'nullpointers', ['optEq']), {}),
 ]
 # (fixture, export, function, its reason).
