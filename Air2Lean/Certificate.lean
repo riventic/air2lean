@@ -4237,9 +4237,7 @@ def errSteps (f : Func) (air : String) (facts : Array ErrFact) : Array DefinedSt
 structure ResultSteps where
   /-- The call of the second function in the first one, if it is one (`resultCall`). -/
   call : Func → Func → Option DefinedStep
-  /-- The other ones of a function (`errSteps`). -/
-  other : Func → Array DefinedStep
-  /-- All of a function. -/
+  /-- All of a function: its calls and the other ones (`errSteps`). -/
   all : Func → Array DefinedStep
 
 /-- The theorems `<fn>_errs` that the certificates of `frag` use, a callee before its callers, and for each function what
@@ -7896,10 +7894,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) g
     let errs := if (structs.errs f).contains (.call g.name) && errLaws.any (·.name == g.name) then some (of .errs) else none
     if hasUnion g g.ret then some { of .defined with also := errs.map (·.rule) } else errs
-  let other (f : Func) := errSteps f (airName f) (structs.errs f)
-  let steps : ResultSteps := { call := callStep, other, all := fun f =>
+  let steps : ResultSteps := { call := callStep, all := fun f =>
     let names := unionCalls f ++ (structs.errs f).filterMap fun | .call n => some n | _ => none
-    (names.toList.eraseDups.toArray.filterMap fun n => (frag.find? (·.name == n)).bind (callStep f)) ++ other f }
+    (names.toList.eraseDups.toArray.filterMap fun n => (frag.find? (·.name == n)).bind (callStep f)) ++ errSteps f (airName f) (structs.errs f) }
   -- The called functions with a theorem about their results. Those with sync ops are in `concCert`.
   for g in definedOrder frag frag do
     unless concFuncs.contains g.name do
