@@ -78,8 +78,7 @@ STANDARD_AXIOMS = frozenset(('Classical.choice', 'Quot.sound', 'propext'))
 # file's own are, not looked up in what Lean exported for them.
 AUDIT = f'''
 open Lean in
-def certificatePart (env : Environment) (name : Name) : Bool :=
-  (env.getModuleIdxFor? name).all fun index => (`{PARTS}).isPrefixOf env.header.moduleNames[index]!
+def certificatePart (module : Name) : Bool := module.toString.startsWith "{PARTS}"
 
 open Lean in
 partial def certificateAudit (env : Environment) (todo : Array Name) (seen axioms : NameSet) : MetaM (NameSet × NameSet) := do
@@ -88,7 +87,7 @@ partial def certificateAudit (env : Environment) (todo : Array Name) (seen axiom
   let todo := todo.pop
   if seen.contains name then return ← certificateAudit env todo seen axioms
   let seen := seen.insert name
-  unless certificatePart env name do
+  unless (env.getModuleIdxFor? name).all (certificatePart env.header.moduleNames[·]!) do
     return ← certificateAudit env todo seen ((← collectAxioms name).foldl .insert axioms)
   let some info := env.checked.get.find? name | certificateAudit env todo seen axioms
   let axioms := if info matches .axiomInfo _ then axioms.insert name else axioms
@@ -104,7 +103,7 @@ run_meta do
   let mut found : Array (String × Json) := #[]
   let mut names := env.constants.map₂.toList.toArray.map (·.1)
   for name in env.header.moduleNames, data in env.header.moduleData do
-    if (`{PARTS}).isPrefixOf name then names := names ++ data.constNames
+    if certificatePart name then names := names ++ data.constNames
   for name in names do
     if (env.checked.get.find? name) matches some (.thmInfo _) then
       let (reached, used) ← certificateAudit env #[name] seen axioms
