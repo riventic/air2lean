@@ -2489,7 +2489,8 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
   ", ".intercalate <| "Value.noPtr" ::
     (if encs.isEmpty && !has (· matches .optional _) then [] else ["noPtr_ofOpt"]) ++ encs ++
     (if has (· matches .union ..) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
-    (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++ (if has (· matches .vector ..) then ["noPtr_ofVec"] else []) ++
+    (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++
+    (if has (· matches .vector ..) then ["noPtr_ofVec"] else []) ++
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
 /-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
@@ -6537,33 +6538,32 @@ target. -/
 def computes (f : Func) : Bool :=
   (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f)
 
-/-- The parameters of `f` that are enums or vectors. Decoding one does not compute (an exhaustive enum's tag has a name
+/-- Is the type `t` of an argument an enum or a vector? Decoding one does not compute (an exhaustive enum's tag has a name
 for each of its values, which no variable reduces to), and a call passes the value of a constant, not the encoding of one. -/
-def valueParams (f : Func) : Array (Nat × TyId) :=
-  f.params.zipIdx.filterMap fun (t, i) => if isEnumTy f t || (Sem.vecTy? f t).isSome then some (i, t) else none
+def byValue (f : Func) (t : TyId) : Bool := isEnumTy f t || (Sem.vecTy? f t).isSome
 
 /-- The law of the type `t` of `f`, of the kind `sc`, below `Sem.argsOk`. -/
 def typedAt (c : StructCtx) (f : Func) (air : String) (t : TyId) (sc : Scalar) : String :=
   s!"((fun n : Nat => {typedTerm c f air (typeDepth f t) t}) {argFuel f t} : Typed {air} _ {t} {sc.encF} {sc.decF})"
 
-/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes` and has no
-`valueParams`, else by the simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
-before the simp set unfolds the encoding), after the tactics `first`. -/
+/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes` and no
+argument is `byValue`, else by the simp set and the hypotheses `hyps`, by each of which an argument is an encoding
+(`typedCert`, as every tagged union there; `↓`: before the simp set unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
-  if computes f && (valueParams f).isEmpty then "rfl"
+  if computes f && !f.params.any (byValue f) then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
-/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys`, an enum or a vector is any value `w<i>`
+/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` or `byValue` is any value `w<i>`
 that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
 an aggregate of values, not `enc` of a structure. A slice of a 32-bit target is any with a length of 32 bits (`h<i>`):
 the one that a call passes is a `wideSlice` or, after a slicing, the pair of its parts. -/
 def typedCert (c : StructCtx) (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let s := sig f
-  let values := valueParams f
-  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains || values.any (·.1 == i)
+  let value (i : Nat) := (f.params[i]?).any (byValue f)
+  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains || value i
   let encodes (i : Nat) (sc : Scalar) := s!"{sc.enc (sc.decT s!"w{i}")} = w{i}"
   let narrow (i : Nat) := (f.params[i]?).any (slice32 f)
-  let params := if values.isEmpty && !f.params.any (fun t => (lawTys f).contains t || slice32 f t) then vs.params else
+  let params := if !f.params.any (fun t => (lawTys f).contains t || byValue f t || slice32 f t) then vs.params else
     " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
       else if narrow i then s!"(p{i} : Zig.Slice) (h{i} : p{i}.len.toNat < 4294967296)"
@@ -6573,14 +6573,14 @@ def typedCert (c : StructCtx) (f : Func) (air d : String) (vs : ViewSig) : Array
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let fits := (s.ps.toList.filter fun (i, _) => narrow i).map fun (i, _) => s!"h{i}"
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
-  let facts := values.toList.filterMap fun (i, t) => (s.ps.find? (·.1 == i)).map fun (_, sc) =>
-    (i, s!"\n  have k{i} : {argTest air t s!"w{i}"} := {typedAt c f air t sc}.ok_of h{i}")
-  let haves := String.join (facts.map (·.2))
+  let values := s.ps.toList.filter fun (i, _) => value i
+  let typed := String.join (values.map fun (i, sc) =>
+    let t := f.params.getD i 0
+    s!"\n  have k{i} : {argTest air t s!"w{i}"} := {typedAt c f air t sc}.ok_of h{i}")
   let proof := if computes f && !values.isEmpty then
-      s!"by{haves}\n  exact show argsOk {air} {list toString f.params} [{args}] = true from " ++ s.ps.foldr (init := "rfl") fun (i, _) rest =>
-        s!"argsOk_cons_of {if values.any (·.1 == i) then s!"k{i}" else "rfl"} ({rest})"
-    else byDecode f (hyps.map (fun (i, _) => s!"h{i}") ++ facts.map (fun (i, _) => s!"k{i}")) (s!"typed_{d}" :: fits)
-      (haves ++ asEqs)
+      s!"by{typed}\n  exact show argsOk {air} {list toString f.params} [{args}] = true from " ++
+        s.ps.foldr (init := "rfl") fun (i, _) rest => s!"argsOk_cons_of {if value i then s!"k{i}" else "rfl"} ({rest})"
+    else byDecode f (hyps.map (fun (i, _) => s!"h{i}") ++ values.map (fun (i, _) => s!"k{i}")) (s!"typed_{d}" :: fits) (typed ++ asEqs)
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
     s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {proof}", ""]
 
@@ -7845,7 +7845,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => !(coercions f).isEmpty then "\nimport Air2Lean.CertCoerce" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
-      (if valued.any fun f => hasAggregates f || !(valueParams f).isEmpty then "\nimport Air2Lean.SemStruct" else "") ++
+      (if valued.any fun f => hasAggregates f || f.params.any (byValue f) then "\nimport Air2Lean.SemStruct" else "") ++
       (if valued.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
       (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion\nimport Air2Lean.SemDefined" else "") ++
       (if valued.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
