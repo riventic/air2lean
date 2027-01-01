@@ -7,7 +7,9 @@ import Air2Lean.CertCallees
 import Air2Lean.CertAnswers
 import Air2Lean.SemStruct
 import Air2Lean.SemStored
+import Air2Lean.SemFloat
 import Air2Lean.SemVec
+import Air2Lean.SemVecLane
 import Proofs.Vectors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -18,18 +20,17 @@ namespace Vectors.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `vectors.addTo`, `vectors.andLanes`, `vectors.checkedAdd`, `vectors.interleave`, `vectors.maxLane`, `vectors.minLane`, `vectors.orLanes`, `vectors.pick`, `vectors.reverse`, `vectors.sMod`, `vectors.sRem`, `vectors.satAdd`, `vectors.splatAdd`, `vectors.twiceInMem`, `vectors.uDotWrap`, `vectors.uMinLane`, `vectors.vAbs`, `vectors.vBits`, `vectors.vLess`, `vectors.vMinMax`, `vectors.vNarrow`, `vectors.vShift`, `vectors.xorLanes`
+/-! Certified: `vectors.addTo`, `vectors.andLanes`, `vectors.checkedAdd`, `vectors.interleave`, `vectors.maxLane`, `vectors.minLane`, `vectors.orLanes`, `vectors.pick`, `vectors.reverse`, `vectors.sMod`, `vectors.sRem`, `vectors.satAdd`, `vectors.splatAdd`, `vectors.twiceInMem`, `vectors.uDotWrap`, `vectors.uMinLane`, `vectors.vAbs`, `vectors.vBits`, `vectors.vLess`, `vectors.vMinMax`, `vectors.vNarrow`, `vectors.vShift`, `vectors.vToFloat`, `vectors.xorLanes`
 
 Outside the certificate fragment:
 
-* `vectors.fDot`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
-* `vectors.fMax`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
-* `vectors.fMin`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
+* `vectors.fDot`: inst 3: a reduction outside the fragment
+* `vectors.fMax`: inst 1: a reduction outside the fragment
+* `vectors.fMin`: inst 1: a reduction outside the fragment
 * `vectors.vDiv`: inst 2: a vector operand outside the fragment
 * `vectors.vMod`: inst 2: a vector operand outside the fragment
 * `vectors.vNeg`: inst 1: a vector operand outside the fragment
 * `vectors.vOverflow`: inst 2: an overflow builtin on vectors
-* `vectors.vToFloat`: a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void, or a struct or tagged union of these, or an optional or error union of one
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
@@ -11775,6 +11776,17 @@ theorem policy_vShift : program.ticked "vectors.vShift" = false := congrArg _roo
 theorem entry_vShift : program.entryTicked "vectors.vShift" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_vShift
 theorem frame_vShift : program.framed "vectors.vShift" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_vShift
 
+/-- The decoded canonical AIR of `vectors.vToFloat` in the original program. -/
+def air_vToFloat : _root_.Air2Lean.Func := source_29
+
+theorem lookup_vToFloat : program.lookup "vectors.vToFloat" = some air_vToFloat :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 29 rfl rfl
+theorem tick_vToFloat : program.tickPolicy "vectors.vToFloat" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 29 rfl
+theorem policy_vToFloat : program.ticked "vectors.vToFloat" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_vToFloat
+theorem entry_vToFloat : program.entryTicked "vectors.vToFloat" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_vToFloat
+theorem frame_vToFloat : program.framed "vectors.vToFloat" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_vToFloat
+
 /-- The decoded canonical AIR of `vectors.xorLanes` in the original program. -/
 def air_xorLanes : _root_.Air2Lean.Func := source_30
 
@@ -12538,6 +12550,47 @@ attribute [local air_sem] air_vShift_v2 air_vShift_w2 air_vShift_k2 air_vShift_v
 theorem air_vShift_slots : slotsOf air_vShift = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vShift_slots
 
+theorem air_vToFloat_name : air_vToFloat.name = "vectors.vToFloat" := rfl
+theorem air_vToFloat_dialect : air_vToFloat.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vToFloat_body : air_vToFloat.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.floatFromInt (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_vToFloat_types : air_vToFloat.types = #[(.vector 4 4), (.vector 4 5), .void, .noreturn, (.int true 32), (.float 32)] := rfl
+theorem air_vToFloat_layouts : air_vToFloat.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vToFloat_params : air_vToFloat.params = #[0] := rfl
+theorem air_vToFloat_abiCalls : air_vToFloat.abiCalls = #[] := (rfl)
+theorem air_vToFloat_ioModel : air_vToFloat.ioModel = .std := rfl
+attribute [local air_sem] air_vToFloat_name air_vToFloat_dialect air_vToFloat_body air_vToFloat_types air_vToFloat_layouts air_vToFloat_params air_vToFloat_abiCalls air_vToFloat_ioModel
+
+
+theorem air_vToFloat_rt : floatRt air_vToFloat = false := by decide +kernel
+theorem air_vToFloat_aarch64 : (air_vToFloat.dialect.floatRules == .aarch64) = false := by decide +kernel
+theorem air_vToFloat_legacyRt : (air_vToFloat.dialect.version.compilerRt == .legacy) = false := by decide +kernel
+theorem air_vToFloat_rt017 : (air_vToFloat.dialect.version.compilerRt == .v017) = false := by decide +kernel
+attribute [local air_sem ↓] air_vToFloat_rt air_vToFloat_aarch64 air_vToFloat_legacyRt air_vToFloat_rt017
+
+theorem air_vToFloat_typed0 (n : Nat) :
+    Typed air_vToFloat (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vToFloat) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vToFloat) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
+theorem air_vToFloat_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vToFloat (air_vToFloat.types.size + 1) 0 w = true :=
+  (air_vToFloat_typed0 5).ok_of h
+def air_vToFloat_k1 (env : Env) : Zig.Result Value := evalPure air_vToFloat env ⟨1, 5, (.floatFromInt (.inst 0))⟩
+theorem air_vToFloat_v1 (env : Env) : evalLanes air_vToFloat env ⟨1, 1, (.floatFromInt (.inst 0))⟩ =
+    laneStep 4 [laneOperand air_vToFloat env 4 (.inst 0)] air_vToFloat_k1 :=
+  evalLanes_step (vs := [(.inst 0)]) (op' := (.floatFromInt (.inst 0))) (c := 5) rfl rfl
+theorem air_vToFloat_w1 (va : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32))] air_vToFloat_k1 =
+      Value.ofVec (Value.float Zig.FloatFmt.f32) <$> va.mapM (fun a => (Value.toFloat Zig.FloatFmt.f32) <$> air_vToFloat_k1 (laneEnv [(4, [(Value.int true 32) a])] 0)) :=
+  laneStep_map (Value.toFloat Zig.FloatFmt.f32) fun a => by simp only [air_vToFloat_k1, air_sem]
+attribute [local air_sem ↓] air_vToFloat_ok0
+attribute [local air_sem] air_vToFloat_v1 air_vToFloat_w1 air_vToFloat_k1
+
+theorem air_vToFloat_slots : slotsOf air_vToFloat = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vToFloat_slots
+
 theorem air_xorLanes_name : air_xorLanes.name = "vectors.xorLanes" := rfl
 theorem air_xorLanes_dialect : air_xorLanes.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_xorLanes_body : air_xorLanes.body =
@@ -12564,7 +12617,7 @@ attribute [local air_sem ↓] air_xorLanes_ok0
 theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_xorLanes_slots
 
-theorem plain_0 : plain .std ["vectors.addTo"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["vectors.addTo"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 theorem callee_1 : panicOf? "vectors.addTo" = none := (plain_at plain_0 0 rfl).1
 theorem bound_1 : boundStdFn? "vectors.addTo" .std = none := (plain_at plain_0 0 rfl).2
@@ -12592,6 +12645,7 @@ def table : Table := [
   "vectors.vMinMax",
   "vectors.vNarrow",
   "vectors.vShift",
+  "vectors.vToFloat",
   "vectors.xorLanes"]
 
 def genArms : List (String × (List Value → Zig.MemM Value)) := [
@@ -12637,11 +12691,13 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
     StateT.lift ((fun v => (Value.ofVec (Value.int true 16) v)) <$> Vectors.vNarrow (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))),
   ("vectors.vShift", fun args =>
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vShift (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))),
+  ("vectors.vToFloat", fun args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.float Zig.FloatFmt.f32) v)) <$> Vectors.vToFloat (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))),
   ("vectors.xorLanes", fun args =>
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))))]
 
 theorem gen_names : (genArms.map (·.1)).Nodup :=
-  names_of (names := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.xorLanes"]) rfl (by decide +kernel)
+  names_of (names := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.vToFloat", "vectors.xorLanes"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
@@ -12709,9 +12765,12 @@ def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 @[local air_sem] theorem gen_at_20 (args : List Value) : gen "vectors.vShift" args =
     StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vShift (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))) :=
   answer_at gen_names 20 rfl args
-@[local air_sem] theorem gen_at_21 (args : List Value) : gen "vectors.xorLanes" args =
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
+@[local air_sem] theorem gen_at_21 (args : List Value) : gen "vectors.vToFloat" args =
+    StateT.lift ((fun v => (Value.ofVec (Value.float Zig.FloatFmt.f32) v)) <$> Vectors.vToFloat (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 21 rfl args
+@[local air_sem] theorem gen_at_22 (args : List Value) : gen "vectors.xorLanes" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
+  answer_at gen_names 22 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `vectors.addTo`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -13176,6 +13235,26 @@ theorem vShift_fix (args : List Value)
   simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
+/-- `vectors.vToFloat`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vToFloat_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vToFloat [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.float Zig.FloatFmt.f32) v), m)) <$> Vectors.vToFloat p0 := by
+  conv => rhs; rw [Vectors.vToFloat]
+  simp (maxSteps := 2000000) only [air_sem, policy_vToFloat, entry_vToFloat, frame_vToFloat, source_29]
+
+theorem vToFloat_fix (args : List Value)
+    (h : argsOk air_vToFloat air_vToFloat.params.toList args = true) :
+    execFunc program gen air_vToFloat args = gen "vectors.vToFloat" args := by
+  replace h : argsOk air_vToFloat [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vToFloat (air_vToFloat.types.size + 1) 0 v0 = true := h0
+  rw [(air_vToFloat_typed0 5).inv _ h0]
+  refine StateT.ext fun m => ?_
+  rw [vToFloat_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [air_sem]
+
+set_option maxHeartbeats 400000 in
 /-- `vectors.xorLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem xorLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_xorLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -13197,7 +13276,7 @@ theorem xorLanes_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_vToFloat] at hp; cases hp; exact vToFloat_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -13457,6 +13536,18 @@ theorem vShift_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4
       ((runOn program table "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
   rel_of_eq (vShift_run p0 p1 m).symm
 
+/-- `vectors.vToFloat` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vToFloat_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vToFloat" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.float Zig.FloatFmt.f32) v), m)) <$> Vectors.vToFloat p0 := by
+  rw [runOn_of_lookup (by decide) lookup_vToFloat]
+  exact vToFloat_step _ p0 m
+
+theorem vToFloat_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.float Zig.FloatFmt.f32) v), m)) <$> Vectors.vToFloat p0)
+      ((runOn program table "vectors.vToFloat" [(Value.ofVec (Value.int true 32) p0)]).run m) :=
+  rel_of_eq (vToFloat_run p0 m).symm
+
 /-- `vectors.xorLanes` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem xorLanes_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (runOn program table "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -13472,7 +13563,7 @@ theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
     Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
-  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vNarrow, source_25, lookup_vShift, source_28, lookup_xorLanes, source_30]
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vNarrow, source_25, lookup_vShift, source_28, lookup_vToFloat, source_29, lookup_xorLanes, source_30]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
 theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : typed_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = true := by
@@ -13613,6 +13704,7 @@ def callers : Table := [
 * `vectors.vMinMax` raw: an equality
 * `vectors.vNarrow` raw: an equality
 * `vectors.vShift` raw: an equality
+* `vectors.vToFloat` raw: an equality
 * `vectors.xorLanes` raw: an equality
 -/
 
@@ -14046,6 +14138,9 @@ def rawSteps_25 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 
 /-- The steps from `raw_28` to `source_28`. -/
 def rawSteps_28 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 7 (.node .nil 3 2 (.node .nil 4 8 .nil))) 5 9 (.node (.node .nil 6 3 (.node .nil 7 10 .nil)) 8 4 (.node (.node .nil 9 5 .nil) 10 11 (.node .nil 11 6 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 6 (.node .nil 4 8 .nil))) 5 9 (.node (.node .nil 6 11 (.node .nil 7 2 .nil)) 8 4 (.node (.node .nil 9 5 .nil) 10 7 (.node .nil 11 10 .nil)))) 12)]
 
+/-- The steps from `raw_29` to `source_29`. -/
+def rawSteps_29 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
 /-- The steps from `raw_30` to `source_30`. -/
 def rawSteps_30 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
 
@@ -14097,9 +14192,9 @@ theorem raw_steps_0 :
     Walk.everyBody (callsTo false []) raw_15.body.toList = true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-set_option maxHeartbeats 992000 in
-set_option cbv.maxSteps 1580000 in
-set_option maxRecDepth 11400 in
+set_option maxHeartbeats 1032000 in
+set_option cbv.maxSteps 1680000 in
+set_option maxRecDepth 11900 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_1 :
     Walk.everyBody (callsTo false ["vectors.addTo"]) source_16.body.toList = true ∧
@@ -14129,10 +14224,13 @@ theorem raw_steps_1 :
     Walk.everyBody (callsTo false []) source_28.body.toList = true ∧
     Step.chain .eq rawSteps_28 raw_28 = Step.chain .eq [] source_28 ∧
     Walk.everyBody (callsTo false []) raw_28.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_29.body.toList = true ∧
+    Step.chain .eq rawSteps_29 raw_29 = Step.chain .eq [] source_29 ∧
+    Walk.everyBody (callsTo false []) raw_29.body.toList = true ∧
     Walk.everyBody (callsTo false []) source_30.body.toList = true ∧
     Step.chain .eq rawSteps_30 raw_30 = Step.chain .eq [] source_30 ∧
     Walk.everyBody (callsTo false []) raw_30.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
   Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
@@ -14200,8 +14298,11 @@ theorem raw_bound_25 : Bound .eq raw_25 source_25 :=
 theorem raw_bound_28 : Bound .eq raw_28 source_28 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
+theorem raw_bound_29 : Bound .eq raw_29 source_29 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
   refs_of_shells rawShells
@@ -14460,25 +14561,29 @@ theorem rawLookup_28 : rawProgram.lookup "vectors.vShift" = some raw_28 :=
   _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 28 rfl rfl
 theorem rawTick_28 : rawProgram.tickPolicy "vectors.vShift" = ⟨false, false, false⟩ :=
   _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 28 rfl
+theorem rawLookup_29 : rawProgram.lookup "vectors.vToFloat" = some raw_29 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 29 rfl rfl
+theorem rawTick_29 : rawProgram.tickPolicy "vectors.vToFloat" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 29 rfl
 theorem rawLookup_30 : rawProgram.lookup "vectors.xorLanes" = some raw_30 :=
   _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 30 rfl rfl
 theorem rawTick_30 : rawProgram.tickPolicy "vectors.xorLanes" = ⟨false, false, false⟩ :=
   _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 30 rfl
 
-def rawNames_eq : Table := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.twiceInMem", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.xorLanes"]
+def rawNames_eq : Table := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.twiceInMem", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.vToFloat", "vectors.xorLanes"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addTo, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_andLanes, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_checkedAdd, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_interleave, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_maxLane, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_minLane, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_orLanes, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_pick, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_reverse, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_sMod, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_sRem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rawLookup_14, lookup_satAdd, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_splatAdd, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_twiceInMem, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_uDotWrap, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_uMinLane, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_vAbs, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_vBits, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rawLookup_22, lookup_vLess, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rawLookup_23, lookup_vMinMax, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rawLookup_25, lookup_vNarrow, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rawLookup_28, lookup_vShift, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_30, source_30, rawLookup_30, lookup_xorLanes, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_addTo.symm, ⟨rawTick_1.trans tick_andLanes.symm, ⟨rawTick_2.trans tick_checkedAdd.symm, ⟨rawTick_6.trans tick_interleave.symm, ⟨rawTick_7.trans tick_maxLane.symm, ⟨rawTick_8.trans tick_minLane.symm, ⟨rawTick_9.trans tick_orLanes.symm, ⟨rawTick_10.trans tick_pick.symm, ⟨rawTick_11.trans tick_reverse.symm, ⟨rawTick_12.trans tick_sMod.symm, ⟨rawTick_13.trans tick_sRem.symm, ⟨rawTick_14.trans tick_satAdd.symm, ⟨rawTick_15.trans tick_splatAdd.symm, ⟨rawTick_16.trans tick_twiceInMem.symm, ⟨rawTick_17.trans tick_uDotWrap.symm, ⟨rawTick_18.trans tick_uMinLane.symm, ⟨rawTick_19.trans tick_vAbs.symm, ⟨rawTick_20.trans tick_vBits.symm, ⟨rawTick_22.trans tick_vLess.symm, ⟨rawTick_23.trans tick_vMinMax.symm, ⟨rawTick_25.trans tick_vNarrow.symm, ⟨rawTick_28.trans tick_vShift.symm, ⟨rawTick_30.trans tick_xorLanes.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rawLookup_12, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rawLookup_13, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_14, false, _, rawLookup_14, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rawLookup_15, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rawLookup_16, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rawLookup_20, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_22, false, _, rawLookup_22, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_23, false, _, rawLookup_23, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_25, false, _, rawLookup_25, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_28, false, _, rawLookup_28, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_30, false, _, rawLookup_30, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_twiceInMem, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addTo, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_andLanes, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_checkedAdd, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_interleave, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_maxLane, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_minLane, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_orLanes, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_pick, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_reverse, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_sMod, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_sRem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rawLookup_14, lookup_satAdd, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_splatAdd, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_twiceInMem, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_uDotWrap, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_uMinLane, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_vAbs, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_vBits, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rawLookup_22, lookup_vLess, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rawLookup_23, lookup_vMinMax, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rawLookup_25, lookup_vNarrow, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rawLookup_28, lookup_vShift, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_29, source_29, rawLookup_29, lookup_vToFloat, raw_bound_29.mono (by decide)⟩, ⟨⟨raw_30, source_30, rawLookup_30, lookup_xorLanes, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_addTo.symm, ⟨rawTick_1.trans tick_andLanes.symm, ⟨rawTick_2.trans tick_checkedAdd.symm, ⟨rawTick_6.trans tick_interleave.symm, ⟨rawTick_7.trans tick_maxLane.symm, ⟨rawTick_8.trans tick_minLane.symm, ⟨rawTick_9.trans tick_orLanes.symm, ⟨rawTick_10.trans tick_pick.symm, ⟨rawTick_11.trans tick_reverse.symm, ⟨rawTick_12.trans tick_sMod.symm, ⟨rawTick_13.trans tick_sRem.symm, ⟨rawTick_14.trans tick_satAdd.symm, ⟨rawTick_15.trans tick_splatAdd.symm, ⟨rawTick_16.trans tick_twiceInMem.symm, ⟨rawTick_17.trans tick_uDotWrap.symm, ⟨rawTick_18.trans tick_uMinLane.symm, ⟨rawTick_19.trans tick_vAbs.symm, ⟨rawTick_20.trans tick_vBits.symm, ⟨rawTick_22.trans tick_vLess.symm, ⟨rawTick_23.trans tick_vMinMax.symm, ⟨rawTick_25.trans tick_vNarrow.symm, ⟨rawTick_28.trans tick_vShift.symm, ⟨rawTick_29.trans tick_vToFloat.symm, ⟨rawTick_30.trans tick_xorLanes.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rawLookup_12, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rawLookup_13, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_14, false, _, rawLookup_14, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rawLookup_15, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rawLookup_16, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rawLookup_20, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_22, false, _, rawLookup_22, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_23, false, _, rawLookup_23, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_25, false, _, rawLookup_25, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_28, false, _, rawLookup_28, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_29, false, _, rawLookup_29, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_30, false, _, rawLookup_30, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_twiceInMem, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_29, false, _, lookup_vToFloat, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_addTo, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_andLanes, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_checkedAdd, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_interleave, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_maxLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_minLane, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_orLanes, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_pick, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_reverse, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_sMod, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_sRem, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_satAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_splatAdd, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_uDotWrap, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_uMinLane, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_vAbs, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_vBits, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, lookup_vLess, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, lookup_vMinMax, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, lookup_vNarrow, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, lookup_vShift, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_29, false, _, lookup_vToFloat, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, lookup_xorLanes, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `vectors.addTo`, as exported. -/
 theorem addTo_raw (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
@@ -14719,6 +14824,17 @@ theorem vShift_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m 
     rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vShift_run p0 p1 m
   rw [raw_run_eq (n := "vectors.vShift") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.vToFloat`, as exported. -/
+theorem vToFloat_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vToFloat" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.float Zig.FloatFmt.f32) v), m)) <$> Vectors.vToFloat p0 := by
+  have h : (run program "vectors.vToFloat" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.float Zig.FloatFmt.f32) v), m)) <$> Vectors.vToFloat p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact vToFloat_run p0 m
+  rw [raw_run_eq (n := "vectors.vToFloat") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
   exact h
 
 /-- `vectors.xorLanes`, as exported. -/

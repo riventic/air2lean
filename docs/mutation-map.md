@@ -157,14 +157,18 @@ These runners also report kills of mutants that are not edits of a retained tran
   certificate must fail, first at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/copy_certificates.py` (V02): a changed local of a copied slice in the generated code of
   `sliceContainsSlice` of `FixedBufferAllocator`; its certificate must fail at the step theorem.
-- `tests/roadmap/air-semantics/width_certificates.py` (V02): changes of the generated item pointers and bounds checks at
-  32-bit pointers (`tests/roadmap/pointer-width`, `tests/roadmap/extern-abi`): an unsigned for a signed index, the
-  other direction, another item size, another count. The certificate must fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/width_certificates.py` (V02): changes of the generated item pointers, bounds checks, slices and
+  copies at 32-bit pointers (`tests/roadmap/pointer-width`, `tests/roadmap/extern-abi`,
+  `tests/roadmap/air-semantics/narrow`): an unsigned for a signed index, the other direction, another item size, another
+  count, no check of the lengths of an `@memcpy`, another slice. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/const_certificates.py` (V02): the generated code of constant operands: an `undefined`
   pointer without its word, two words in the other order; in a store by bytes a defined byte for an `undefined` one,
   fewer undefined bytes, another value or lane, and the canonical NaN for the constant's own, also in a `@memset`; in
   a constant carried as bytes the same and another error. The certificate must fail
   at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/cast_certificates.py` (V02): changes of the generated casts of arrays, `extern` structs
+  and slices: another order of the items, defined padding, another byte order, other bits of a NaN, no check of the
+  alignment, an error lost in a coercion. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.

@@ -1,0 +1,939 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "arch8",
+  "features": [],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "union_results.useSharedMaybe",
+ "module": "root",
+ "src": {
+  "file": "union_results.zig",
+  "module": "union_results",
+  "decl_line": 209
+ },
+ "params": [
+  0,
+  1
+ ],
+ "noalias": [],
+ "ret": 2,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "bitcast",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 6,
+   "tag": "block",
+   "ty": 6,
+   "body": [
+    {
+     "id": 7,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 2,
+     "column": 26
+    },
+    {
+     "id": 8,
+     "tag": "call",
+     "ty": 7,
+     "callee": {
+      "ty": 8,
+      "func": "union_results.sharedMaybe",
+      "module": "root",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "tag": "is_non_null",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 8
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "tag": "cond_br",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 9
+      }
+     ],
+     "then": [
+      {
+       "id": 10,
+       "tag": "optional_payload",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 8
+        }
+       ]
+      },
+      {
+       "id": 11,
+       "tag": "br",
+       "ty": 10,
+       "target": 6,
+       "args": [
+        {
+         "inst": 10
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 12,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 2,
+       "column": 43
+      },
+      {
+       "id": 13,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 11,
+        "func": "union_results.loaded",
+        "module": "root",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 1
+        }
+       ]
+      },
+      {
+       "id": 14,
+       "tag": "br",
+       "ty": 10,
+       "target": 6,
+       "args": [
+        {
+         "inst": 13
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "alloc",
+   "ty": 12
+  },
+  {
+   "id": 17,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 16
+    },
+    {
+     "inst": 6
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "bitcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_var_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 6
+    }
+   ],
+   "name": "s"
+  },
+  {
+   "id": 20,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 12
+  },
+  {
+   "id": 21,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 12
+  },
+  {
+   "id": 23,
+   "tag": "dbg_inline_block",
+   "ty": 4,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 24
+   },
+   "body": [
+    {
+     "id": 24,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 21
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 25,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "ty": 2,
+       "val": "1"
+      }
+     ],
+     "name": "value"
+    },
+    {
+     "id": 26,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "ty": 13,
+       "enum": "3"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 27,
+     "tag": "alloc",
+     "ty": 3
+    },
+    {
+     "id": 28,
+     "tag": "store_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 27
+      },
+      {
+       "inst": 21
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "tag": "bitcast",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 27
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 2,
+     "column": 34
+    },
+    {
+     "id": 31,
+     "tag": "load",
+     "ty": 0,
+     "args": [
+      {
+       "inst": 29
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "tag": "struct_field_ptr_index_0",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 31
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "tag": "atomic_store_release",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 32
+      },
+      {
+       "ty": 2,
+       "val": "1"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "tag": "br",
+     "ty": 10,
+     "target": 23,
+     "args": [
+      {
+       "ty": 4,
+       "val": "{}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 16
+  },
+  {
+   "id": 36,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 37,
+     "tag": "get_union_tag",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 6
+      }
+     ]
+    },
+    {
+     "id": 38,
+     "tag": "cmp_eq",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 37
+      },
+      {
+       "ty": 15,
+       "enum": "0"
+      }
+     ]
+    },
+    {
+     "id": 58,
+     "tag": "cond_br",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 38
+      }
+     ],
+     "then": [
+      {
+       "id": 39,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 4,
+       "column": 29
+      },
+      {
+       "id": 40,
+       "tag": "load",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 18
+        }
+       ]
+      },
+      {
+       "id": 41,
+       "tag": "get_union_tag",
+       "ty": 15,
+       "args": [
+        {
+         "inst": 40
+        }
+       ]
+      },
+      {
+       "id": 42,
+       "tag": "cmp_eq",
+       "ty": 9,
+       "args": [
+        {
+         "inst": 41
+        },
+        {
+         "ty": 15,
+         "enum": "0"
+        }
+       ]
+      },
+      {
+       "id": 47,
+       "tag": "block",
+       "ty": 4,
+       "body": [
+        {
+         "id": 48,
+         "tag": "cond_br",
+         "ty": 10,
+         "args": [
+          {
+           "inst": 42
+          }
+         ],
+         "then": [
+          {
+           "id": 49,
+           "tag": "br",
+           "ty": 10,
+           "target": 47,
+           "args": [
+            {
+             "ty": 4,
+             "val": "{}"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "id": 45,
+           "tag": "call",
+           "ty": 10,
+           "callee": {
+            "ty": 16,
+            "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_25929",
+            "module": "std",
+            "instance_key": "a4712296385faf297270cb835b55d6dca2ded07fa7963a6f500ef169bff1804d",
+            "noreturn": true
+           },
+           "args": [
+            {
+             "inst": 41
+            },
+            {
+             "ty": 15,
+             "enum": "0"
+            }
+           ]
+          },
+          {
+           "id": 46,
+           "tag": "unreach",
+           "ty": 10
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 50,
+       "tag": "struct_field_ptr_index_0",
+       "ty": 17,
+       "args": [
+        {
+         "inst": 18
+        }
+       ]
+      },
+      {
+       "id": 51,
+       "tag": "load",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 50
+        }
+       ]
+      },
+      {
+       "id": 52,
+       "tag": "br",
+       "ty": 10,
+       "target": 36,
+       "args": [
+        {
+         "inst": 51
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 53,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 4,
+       "column": 50
+      },
+      {
+       "id": 54,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 18,
+        "func": "union_results.make",
+        "module": "root",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "ty": 2,
+         "val": "4"
+        }
+       ]
+      },
+      {
+       "id": 55,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 4,
+       "column": 45
+      },
+      {
+       "id": 56,
+       "tag": "call",
+       "ty": 2,
+       "callee": {
+        "ty": 19,
+        "func": "union_results.value",
+        "module": "root",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 54
+        }
+       ]
+      },
+      {
+       "id": 57,
+       "tag": "br",
+       "ty": 10,
+       "target": 36,
+       "args": [
+        {
+         "inst": 56
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 59,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 60,
+   "tag": "ret_safe",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 36
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 20,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "union",
+   "name": "union_results.Side",
+   "module": "root",
+   "layout": "auto",
+   "tag": 15,
+   "fields": [
+    {
+     "name": "left",
+     "ty": 2
+    },
+    {
+     "name": "right",
+     "ty": 2
+    },
+    {
+     "name": "none",
+     "ty": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 6,
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*atomic.Value(u32)) ?union_results.Side"
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*const union_results.Side) union_results.Side"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "builtin.AtomicOrder",
+   "module": "std",
+   "tag": 21,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unordered",
+     "value": "0"
+    },
+    {
+     "name": "monotonic",
+     "value": "1"
+    },
+    {
+     "name": "acquire",
+     "value": "2"
+    },
+    {
+     "name": "release",
+     "value": "3"
+    },
+    {
+     "name": "acq_rel",
+     "value": "4"
+    },
+    {
+     "name": "seq_cst",
+     "value": "5"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(union_results.Side).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 22,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "left",
+     "value": "0"
+    },
+    {
+     "name": "right",
+     "value": "1"
+    },
+    {
+     "name": "none",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (@typeInfo(union_results.Side).@\"union\".tag_type.?, @typeInfo(union_results.Side).@\"union\".tag_type.?) noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 2,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (u32) union_results.Side"
+  },
+  {
+   "k": "other",
+   "name": "fn (union_results.Side) u32"
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(u32)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 2,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 11,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 16,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 18,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

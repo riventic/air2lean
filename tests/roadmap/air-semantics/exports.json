@@ -142,6 +142,139 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     },
     {
+      "out": "fixtures/shift_counts/{version}/x86_64-linux",
+      "source": "shift_counts/shift_counts.zig",
+      "filter": "shift_counts.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/shift_counts/{version}/s390x-linux",
+      "source": "shift_counts/shift_counts.zig",
+      "filter": "shift_counts.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/shift_counts/{version}/wasm32-freestanding",
+      "source": "shift_counts/shift_counts.zig",
+      "filter": "shift_counts.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/union_results/{version}/x86_64-linux",
+      "source": "union_results/union_results.zig",
+      "filter": "union_results.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/union_results/{version}/s390x-linux",
+      "source": "union_results/union_results.zig",
+      "filter": "union_results.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/union_results/{version}/wasm32-freestanding",
+      "source": "union_results/union_results.zig",
+      "filter": "union_results.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/tuples/{version}/x86_64-linux",
+      "source": "tuples/tuples.zig",
+      "filter": "tuples.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/tuples/{version}/s390x-linux",
+      "source": "tuples/tuples.zig",
+      "filter": "tuples.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/tuples/{version}/wasm32-freestanding",
+      "source": "tuples/tuples.zig",
+      "filter": "tuples.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/lanes/{version}/x86_64-linux",
+      "source": "lanes/lanes.zig",
+      "filter": "lanes.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/lanes/{version}/s390x-linux",
+      "source": "lanes/lanes.zig",
+      "filter": "lanes.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/lanes/{version}/wasm32-freestanding",
+      "source": "lanes/lanes.zig",
+      "filter": "lanes.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/equal/{version}/x86_64-linux",
+      "source": "equal/equal.zig",
+      "filter": "equal.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/equal/{version}/s390x-linux",
+      "source": "equal/equal.zig",
+      "filter": "equal.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/equal/{version}/wasm32-freestanding",
+      "source": "equal/equal.zig",
+      "filter": "equal.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/lane_index/{version}/x86_64-linux",
+      "source": "lane_index/lane_index.zig",
+      "filter": "lane_index.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/lane_index/{version}/s390x-linux",
+      "source": "lane_index/lane_index.zig",
+      "filter": "lane_index.",
+      "versions": ["0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/handles/{version}/x86_64-linux",
+      "source": "handles/handles.zig",
+      "filter": "handles.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/handles/{version}/s390x-linux",
+      "source": "handles/handles.zig",
+      "filter": "handles.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
       "out": "fixtures/constants/{version}/x86_64-linux",
       "source": "constants/constants.zig",
       "filter": "constants.",
@@ -300,6 +433,20 @@
       "filter": "spawntls.",
       "versions": ["0.17.1", "0.16.0", "0.15.2"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/slices/{version}/wasm32-freestanding",
+      "source": "constants/slices.zig",
+      "filter": "slices.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/narrow/{version}/wasm32-freestanding",
+      "source": "narrow/narrow.zig",
+      "filter": "narrow.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
 }

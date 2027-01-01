@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 382 rows, 96 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 384 rows, 98 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -120,6 +120,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 | [certificate-literal-lane-cast](#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | V02, coordinator (2026-12-31) | - | None: nothing works around it. |
+| [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
+| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
 
@@ -3774,7 +3776,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), but for a result with an error of a declared set.
+Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), also for a result with an error of a declared set (PR #1732) but of a task with a loop or with such an error among its parameters (row cert-declared-error-sources).
 
 Request: The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).
 
@@ -4461,3 +4463,25 @@ Progress: Not started. Measured at adccb8c720 (PR #1699): 21 of 22 functions of 
 Request: Lean rejects the certificate of `wide_align.u192Lanes` (tests/roadmap/big-endian/wide_align.zig, Zig 0.16.0, s390x-linux). Reproduce, with the translator built: `python3 scripts/build-guard.py --rss-mib 4000 -- python3 -B tests/roadmap/air-semantics/certificate_check.py run --only tests/roadmap/big-endian/air/0.16.0/wide_align/s390x-linux --jobs 1` (76 s, 2512 MiB). Error, at `theorem wide_align_u192Lanes_step`: `unsolved goals`, with context `call : Oracle`, `p0 p1 : BitVec 192`, `m : Zig.Mem`, and a goal that still holds `let a ← laneCast air_wide_align_u192Lanes 4 3 ((Value.int false 192 p0).aggCons ((Value.int false 192 p1).aggCons Value.aggNil))`. `_fix`, `_run`, `_complete` and `_raw` of the function rest on that theorem and fail with it. Cause: the normal form of a vector made of literal lanes is a plain aggregate, and the rule for the cast to an array (`laneCast_vec`, Air2Lean/SemLaneCast.lean) takes only `Value.ofVec`. Nothing false is proved. Needed: a rule for every lane count and lane type that takes the literal aggregate too, or one normal form for both, so that the function checks without a pin.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-cert-made-run-time"></a>
+### #cert-made-run-time No certificate for a value with undefined parts that is made from run-time operands
+
+Status: **open**. Requester: V02 lane undef-args (PR #1728, 2027-01-01).
+
+Progress: Not started. The semantics encodes such a value part by part; the generated code encodes the whole value and copies the raw parts over it.
+
+Request: Size and disjointness laws for each kind of dictionary, and the size theorem of each function, so that the two encodings are equal. Fixture: `optionalOf`, `resultOf` and `triedOf` of tests/roadmap/undef-values (4 versions each).
+
+Deletion plan: No workaround: the functions are refused (`Certificate.madeReason`).
+
+<a id="row-cert-declared-error-sources"></a>
+### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union
+
+Status: **open**. Requester: V02 lane declared-errors (PR #1732, 2027-01-01).
+
+Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).
+
+Request: (1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
+
+Deletion plan: No workaround: the functions are refused with the source of the error as the reason.
