@@ -4060,9 +4060,16 @@ def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» .. | .tryPtr ..)
 
+/-- Is a `try` of `f` on a parameter? -/
+def paramTry (f : Func) : Bool :=
+  let insts := allInsts f.body
+  insts.any fun i => match i.op with
+    | .«try» (.inst x) _ => insts.any fun j => j.id == x && j.op matches .arg _
+    | _ => false
+
 /-- The rule that unfolds the generated definition `gen` of `f`: a definition that is one `match` on a
 parameter has an equation per constructor, and only its `eq_def` rewrites it at a variable. -/
-def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++ ".eq_def" else gen
+def unfoldName (f : Func) (gen : String) : String := if enumSwitch f || paramTry f then gen ++ ".eq_def" else gen
 
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
 that the AIR does not have (`boundsReason`): each branch and each sum or difference that returns gives its
