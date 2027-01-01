@@ -15965,98 +15965,126 @@
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#pushall-failed-push-unpaid": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#pushall-final-test-unpaid": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
+    },
+    "tests/roadmap/queue-adt/mutants.sh#pushall-inv-counts-the-slice": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
+    },
+    "tests/roadmap/queue-adt/mutants.sh#pushall-inv-credit-short": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#pushall-pushes-past-full": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#pushall-room-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#ring-pop-no-wrap": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#ring-push-no-wrap": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#rotate-room-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#shift-pop-no-move": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#shift-pop-steps-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/mutants.sh#spill-push-room-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "a26b3ddc6ec49bf0413d2c589ba4da20496406dccada78f6bbb35b17d9fec841"
+      "block_sha256": "158abc8d7297a9a08676256bc64400ac6b5edf08d9e15667bdeab60f000739ed"
     },
     "tests/roadmap/queue-adt/program-mutants.json#queue-gen-pop-length-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "3b2fd0fa8eca7a31a48ffaf2697659c3f3d2a52140df22030453f7665c15288a"
+      "block_sha256": "c9bdef56e0d3800316429eb32ded70c1b5d2be68cd120319e5ff15a2d4b22211"
     },
     "tests/roadmap/queue-adt/program-mutants.json#queue-gen-pop-moves-from-the-third": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "3b2fd0fa8eca7a31a48ffaf2697659c3f3d2a52140df22030453f7665c15288a"
+      "block_sha256": "c9bdef56e0d3800316429eb32ded70c1b5d2be68cd120319e5ff15a2d4b22211"
     },
     "tests/roadmap/queue-adt/program-mutants.json#queue-gen-pop-no-move": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "3b2fd0fa8eca7a31a48ffaf2697659c3f3d2a52140df22030453f7665c15288a"
+      "block_sha256": "c9bdef56e0d3800316429eb32ded70c1b5d2be68cd120319e5ff15a2d4b22211"
+    },
+    "tests/roadmap/queue-adt/program-mutants.json#queue-gen-pushall-pushes-twice": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "c9bdef56e0d3800316429eb32ded70c1b5d2be68cd120319e5ff15a2d4b22211"
+    },
+    "tests/roadmap/queue-adt/program-mutants.json#queue-gen-pushall-starts-at-one": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "c9bdef56e0d3800316429eb32ded70c1b5d2be68cd120319e5ff15a2d4b22211"
     },
     "tests/roadmap/registry-width/mutations.py#contract-64-bit": {
       "killed_by": {
