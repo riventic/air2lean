@@ -59,6 +59,82 @@ theorem ofArray_intBytesOf {w : Nat} (b : BitVec w) :
 
 end
 
+/-! ## The bytes of an integer -/
+
+/-- A byte of which the low `r` bits are defined. -/
+private theorem ofDefBits_low {r : Nat} (h0 : 0 < r) (h8 : r < 8) {x : BitVec 8} (hx : x.toNat < 2 ^ r) :
+    Zig.Byte.ofDefBits (Zig.lowMask8 r) x = .part r x := by
+  have e : x &&& Zig.lowMask8 r = x := by
+    have hr : 2 ^ r ≤ 2 ^ 8 := Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h8)
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, Zig.lowMask8, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+      Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hx]
+  have h : Zig.Byte.ofDefBits (Zig.lowMask8 r) x = .part r (x &&& Zig.lowMask8 r) := by
+    match r, h0, h8 with
+    | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ => rfl
+  rw [h, e]
+
+/-- The bytes of an integer, of which every bit is determined. -/
+theorem bytes_int {w : Nat} (v : BitVec w) : Packed.bytes v = Zig.intBytes v := by
+  show Zig.maskedBytes v (BitVec.allOnes w) = _
+  apply Array.ext
+  · simp [Zig.maskedBytes, Zig.intBytes]
+  · intro i h1 _
+    have hi : i < (w + 7) / 8 := by simpa [Zig.maskedBytes] using h1
+    have hm : (BitVec.allOnes w).toNat >>> (8 * i) = 2 ^ (w - 8 * i) - 1 := by
+      rw [BitVec.toNat_allOnes, Nat.shiftRight_eq_div_pow,
+        show 2 ^ w = 2 ^ (8 * i) * 2 ^ (w - 8 * i) by rw [← Nat.pow_add]; congr 1; omega,
+        Nat.mul_sub_div 0 _ _ (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)), Nat.zero_div]
+    have hv : v.toNat >>> (8 * i) < 2 ^ (w - 8 * i) := by
+      rw [Nat.shiftRight_eq_div_pow]
+      apply Nat.div_lt_of_lt_mul
+      rw [← Nat.pow_add, show 8 * i + (w - 8 * i) = w by omega]
+      exact v.isLt
+    have hx : BitVec.ofNat 8 (v.toNat >>> (8 * i) % 256) = BitVec.ofNat 8 (v.toNat >>> (8 * i)) := by
+      apply BitVec.eq_of_toNat_eq; simp
+    simp only [Zig.maskedBytes, Zig.intBytes, Array.getElem_map, Array.getElem_range, hm, hx]
+    generalize hr : w - 8 * i = r at hv ⊢
+    split
+    · next h8 =>
+      have hp : 2 ^ r ≤ 2 ^ 7 := Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ h8)
+      exact ofDefBits_low (by omega) h8 (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; exact hv)
+    · next h8 =>
+      have hm : BitVec.ofNat 8 (2 ^ r - 1) = BitVec.allOnes 8 := by
+        apply BitVec.eq_of_toNat_eq
+        have hp : 2 ^ r = 256 * 2 ^ (r - 8) := by rw [show 256 = 2 ^ 8 from rfl, ← Nat.pow_add]; congr 1; omega
+        have := Nat.two_pow_pos (r - 8)
+        simp only [BitVec.toNat_ofNat, BitVec.toNat_allOnes, hp]
+        omega
+      rw [hm, Zig.Byte.ofDefBits, ite_eq_left rfl]
+
+section
+variable {n w : Nat} (b : BitVec w)
+
+/-- The translator makes a packed union of its backing integer with `PackedU.init`: what `Zig.Packed.ofBits` makes. -/
+theorem init_int : Zig.PackedU.init n b = Zig.Raw.ofArray n (Zig.intBytes b) := by
+  rw [Zig.PackedU.init, bytes_int]
+
+theorem initOf_int : Zig.PackedU.initOf .big w n b = Zig.Raw.ofArray n (Zig.intBytesOf .big b) := by
+  rw [Zig.PackedU.initOf, bytes_int, ← ofArray_intBytesOf]
+  simp only [Zig.PackedU.leBytes, Zig.padTo, Zig.intBytes_size, Nat.sub_self]
+  rw [← Zig.intBytes_size b]
+  simp only [Array.replicate_zero, Array.append_empty, Array.extract_size]
+  have e : ∀ k, (Zig.intBytes b ++ Array.replicate k Zig.Byte.undef).extract 0 (Zig.intBytes b).size = Zig.intBytes b :=
+    fun k => by simp
+  rw [e]
+  simp only [Array.extract_eq_empty_of_le (Nat.le_refl _), Array.append_empty, Array.size_append]
+  have h := ofArray_padTo (n := n) (n) (Zig.intBytes b).reverse
+  simp only [Zig.padTo, Array.size_reverse] at h
+  rw [← h]
+  congr 2
+  simp
+
+theorem initOf_int_full :
+    Zig.PackedU.initOf .big (8 * n) n b = Zig.Raw.ofArray n (Zig.PackedU.leBytes .big (8 * n) (Zig.padTo n (Zig.intBytes b))) := by
+  rw [Zig.PackedU.initOf, bytes_int, show (8 * n + 7) / 8 = n by omega]
+
+end
+
 /-! ## Values -/
 
 section
@@ -150,12 +226,12 @@ theorem Cert.PackedLaw.union {o : Zig.ByteOrder} {m w : Nat} {i : Packed U w}
     ok := fun u => by simp [unionPacked, encRaw]
     toBits := fun u => (hto u).symm
     mask := fun u => (hm u).symm
-    ofBits := fun b => by
-      have h : encRaw bytes (i.ofBits b) = (unionPacked o m w size).inst.ofBits b := by
-        rw [encRaw, hof]; rfl
-      show @Packed.ofBits? Value w (unionPacked o m w size).inst b = _
-      simp only [Packed.ofBits?, hv, ↓reduceIte, map_pure, h]
-      rfl }
+    ofBits := fun (b : BitVec w) => by
+      have h : @Packed.ofBits? U w i b = pure (i.ofBits b) := by simp only [Packed.ofBits?, hv, ↓reduceIte]
+      have e : (unionPacked o m w size).inst.ofBits b = encRaw bytes (i.ofBits b) :=
+        congrArg (fun x : Vector Zig.Byte size => Value.bytes x.toArray) (hof b).symm
+      exact (congrArg (pure : Value → Result Value) e).trans
+        ((congrArg (encRaw bytes <$> ·) h).trans (map_pure ..)).symm }
   inv v h := by
     cases v with
     | bytes bs => exact (encRaw_decRaw hb (beq_iff_eq.1 h)).symm
@@ -193,7 +269,7 @@ theorem rawInit_pkd {o : Zig.ByteOrder} {m : Nat} {d : PackedDict} {i : Packed E
   simp only [rawInit, hr, h.ok, ↓reduceIte, encRaw, hi, Zig.PackedU.initOf, Packed.bytes, h.toBits, h.mask]
 
 /-- The dictionary of a field of an `extern` union. -/
-theorem rawField?_ext {ft : TyId} {fname : String} {e : Zig.Enc Value}
+theorem rawField?_extern {ft : TyId} {fname : String} {e : Zig.Enc Value}
     (hT : f.types[t]? = some (.union name "extern" none fields)) (hl : layoutOf f t = some (size, al))
     (hf : fields[idx]? = some (fname, ft)) (hs : sliceFree f.noBody (f.types.size + 1) ft = true)
     (hd : hasDicts f = true) (he : encOf f.noBody (f.types.size + 1) ft = some e) :
@@ -209,7 +285,7 @@ theorem rawFieldVal_ext {ft : TyId} {fname : String} {e : Zig.Enc E}
     (hg : ∀ u, get u = @Zig.Raw.get E e size (bytes u)) (u : U) :
     rawFieldVal f t idx (encRaw bytes u) = encE <$> get u := by
   obtain ⟨d, he, hv⟩ := h
-  simp only [rawFieldVal, rawField?_ext hT hl hf hs hd he, encRaw, ofArray_toArray, hg, Zig.Raw.get, hv.size,
+  simp only [rawFieldVal, rawField?_extern hT hl hf hs hd he, encRaw, ofArray_toArray, hg, Zig.Raw.get, hv.size,
     hv.decode]
 
 theorem rawInit_ext {ft : TyId} {fname : String} {e : Zig.Enc E}
@@ -224,7 +300,7 @@ theorem rawInit_ext {ft : TyId} {fname : String} {e : Zig.Enc E}
   have ok : valOkIn f.noBody (f.types.size + 1) ft w = true := (valOkIn_noBody ..).trans (hv.ok_of e')
   have hb := hvia.encode (decE w) (by rw [e']; exact ok)
   rw [e'] at hb
-  simp only [rawInit, rawField?_ext hT hl hf hs hd he, ok, ↓reduceIte, encRaw, hi, Zig.Raw.init, hb]
+  simp only [rawInit, rawField?_extern hT hl hf hs hd he, ok, ↓reduceIte, encRaw, hi, Zig.Raw.init, hb]
 
 /-- A constant: the bytes of its payload. -/
 theorem constAgg_rawUnion {v : Val} {w w' : Value} (ht : unionTagVal? f t idx = none)
