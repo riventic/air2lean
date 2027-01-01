@@ -450,10 +450,10 @@ instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
 * a field whose kind is not a value of the fragment (a function pointer);
-* a parameter, and an item of a `@memset`, that holds an error of a declared set (`Certificate.hasDeclaredErr`): the
-  Lean type `Zig.ErrName` has every name, and a hypothesis per part would have to pass through every call. A load, a
-  local, an operand and a result of one are in the fragment, and so is a store whose errors the step knows
-  ([§Stores of declared errors](#stores-of-declared-errors));
+* an item of a `@memset`, and of a viewed slice, that holds an error of a declared set (`Certificate.hasDeclaredErr`),
+  and a parameter that holds a tagged union with one: the Lean type `Zig.ErrName` has every name, and no hypothesis says
+  which the value has. A parameter of another type, a load, a local, an operand and a result are in the fragment, and so
+  is a store whose errors the step knows ([§Stores of declared errors](#stores-of-declared-errors));
 * a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
   struct, an `extern` or `packed` union, a struct without fields, a tuple with a part of unknown size
   ([§Tuples](#tuples));
@@ -486,12 +486,34 @@ a side condition for a type with such a set in it: a test of the value that asks
 `Sem.TypedOn` states, with a rule per kind of type, that a value which passes is one of the type (`Sem.valOkIn`); a part
 without a declared set has the law `Sem.Typed` and no test. The step computes the test on each path. It knows
 the error of a constant, that of a parameter by the hypothesis `e<i>`, and those in payloads, fields, items and values of
-blocks that are made of these.
+blocks that are made of these. An error that moves to a larger set (`try`, a coercion) is one of that set by
+`contains_sub`.
 
-`Certificate.errStores` (`Air2Lean/CertErrStore.lean`) finds the stores where it does not, which stay outside the
-fragment with their reason: the error comes from a call (but the task of an `Io.async`, `errs_<fn>`) or a load, was a parameter before the round of a loop, or is
-in a tagged union. The interpreter does not test the result of a function (`Sem.execFunc` tests the arguments only),
-so nothing in a caller's step says which errors a callee returns.
+**From a load.** The dictionary of a declared set decodes only the codes of its errors, for an error, an optional, an
+error union, and the items and fields of a value. `encOf_errsIn` says it of the interpreter's dictionary of every type,
+`Stored.readErrs` (`Air2Lean/SemErrLoad.lean`) of the generated one, and the step after a load uses it
+(`<air>_loadErrs<t>`).
+
+**From a call.** `Sem.execFunc` tests the arguments of a function and not its result, so nothing in a caller's step says
+which errors a callee returns. The callee's certificate does: `<g>_errs` is an equation between two runs, as
+`<g>_defined` is for the tagged unions ([§Tagged unions](#tagged-unions)) and proved by the same lines
+(`Certificate.resultCert`): the test of the results, mapped over them, gives `true`. `<g>_errs_ok` states it of one
+result, for a concurrent function of every result under every schedule. A function with a declared error among its
+parameters has the hypotheses `e<i>` there, and the caller proves them of its arguments.
+
+**From a parameter.** `Sem.argsOk` tests each argument at the entry of the function (`TypedOn.arg`). `e<i>` is the test of
+the whole value: of an error, and of an optional, error union, struct, tuple or array with errors in it.
+
+`Certificate.errFacts` (`Air2Lean/CertErrStore.lean`) follows each stored value to its parts and names the rule for each
+(`ErrFact`), and `Certificate.errPlan` makes only the theorems that some certificate uses. A store stays outside the
+fragment, with the source of the error as its reason, when the error comes
+
+* from a call of a function that has a loop, calls itself, has no certificate, or is a registry model or an open
+  interface: no `<g>_errs` is proved there;
+* from outside a loop, or out of one: the lemma of a round holds for any values that the loop captures;
+* from an `@errorCast` to a smaller set: the check before it is no hypothesis of the step;
+* in an item of an array by a runtime index;
+* in a tagged union, which has no test. A parameter with one is outside too.
 
 ### Tuples
 
@@ -1146,16 +1168,14 @@ theorem: the two runs are the same tree if the two dictionaries of the result ty
 its last step, the store of the result in the record.
 
 Outside, with the reason in the certificate: an `Io.async` whose result has a tagged union, or an error of a
-declared set without a theorem `errs_<fn>` (below), a futex wait on a word that is no 32-bit
+declared set without a theorem `<fn>_errs_ok` (below), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), and a worker outside the fragment.
 
 A task that the caller runs itself has its result stored in the future, and the interpreter's store is stuck at an error
-outside the declared set. `Sem` does not say that a call returns only errors of the set, so the certificate proves it of
-the generated function of the task: `errs_<fn>`, every result has an error of the set (`Sem.Returns`, over any
-arguments). The proof walks the generated definition: an error is a constant, or one of a call with such a theorem or of
-`Io.checkCancel` (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store.
-`errResults` (`Air2Lean/CertErrStore.lean`) says for which functions the theorem is made: none with a loop, or with
-an error from memory or from a parameter. The spawner has no loop either.
+outside the declared set. The theorem about the results of the task's function, `<fn>_errs_ok`
+([§Stores of declared errors](#stores-of-declared-errors)), says that it is none; `Io.checkCancel` gives one of its own
+set (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store. Outside is a task with a
+declared error among its parameters, as its theorem would need the hypothesis at the spawn, and a spawner with a loop.
 
 A spawn may capture a value with parts: a struct at any nesting, with pointers and slices, an optional, an error
 union, an array or a tagged union. The program can pass it as a whole or make it at the spawn, so `target_<fn>` is over any
@@ -2699,7 +2719,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, `Io.Group`
-   values, which the interpreter has and the certificates do not, and an `Io.async` whose result has an error of a
-   declared set.
+   values, which the interpreter has and the certificates do not, and an `Io.async` whose task has a declared
+   error among its parameters.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.
