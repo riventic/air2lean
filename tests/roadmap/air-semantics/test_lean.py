@@ -203,8 +203,7 @@ NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
-    'boxSet fromOptional nodeRoundTrip optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
-NULL_EXCLUDED = {'optEq': 'a comparison of values'}
+    'boxSet fromOptional nodeRoundTrip optEq optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -471,8 +470,6 @@ def check_null_pointers(binary, tmp):
     air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
     gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
     assert certified == NULL_CERTIFIED, certified
-    for name, reason in NULL_EXCLUDED.items():
-        assert re.search(rf'^\* `nullpointers\.{name}`: .*{reason}', cert.read_text(), re.M), (name, reason)
     check_module(gen, cert, tmp)
     print(f'null pointers: {len(certified)} certified functions check')
     # The mutants run on a certificate of their own functions only, which is much smaller.
@@ -569,10 +566,20 @@ def check_caller(binary, tmp):
 
 def check_runner(binary, tmp):
     """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
-    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it. Likewise in parts, where the failed
+    theorem is in an earlier module than what uses it, and for a proof by `sorry`."""
     env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
-    for name, change in (('good', lambda text: text),
-                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+
+    def broken(text):
+        return text.replace(explicit(old), explicit(new), 1)
+
+    def unproved(text):
+        return re.sub(r'(?m)^(theorem lookup_basic_scale : .* :=)\n.*', r'\1 sorry', text)
+    whole = certificate_check.PART_WEIGHT
+    for name, change, weight, failing in (
+            ('good', str, whole, ()), ('broken', broken, whole, ('basic_scale_step',)),
+            ('parts-good', str, 20_000, ()), ('parts-broken', broken, 20_000, ('basic_scale_step',)),
+            ('parts-sorry', unproved, 20_000, ('lookup_basic_scale', 'basic_scale_run'))):
         directory = tmp / f'runner-{name}'
         directory.mkdir()
         gen, cert = certificate_check.files_of(directory)
@@ -582,19 +589,22 @@ def check_runner(binary, tmp):
                                 capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
         assert result.returncode == 0, result.stderr
         text = change(cert.read_text())
-        assert (text == cert.read_text()) == (name == 'good'), name
+        assert (text == cert.read_text()) == (not failing), name
         cert.write_text(text)
         output = directory / 'result.json'
         with LEAN_SLOTS:
-            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+            run = subprocess.run(certificate_check.command_of(directory, output, certificate_check.MEMORY_MIB,
+                                                             weight), cwd=ROOT, env=env, capture_output=True,
                                  text=True, timeout=1800)
         assert run.returncode == 0, run.stdout + run.stderr
-        found = certificate_check.verdict(text, json.loads(output.read_text()))
-        if name == 'good':
-            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        record = json.loads(output.read_text())
+        assert (len(record['parts']) > 2) == name.startswith('parts'), record
+        found = certificate_check.verdict(text, record)
+        if failing:
+            assert {*failing} <= {*found['basic.scale']} and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
         else:
-            assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
-    print('certificate_check.py: a good certificate checks, a broken one is reported')
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, (found, record['errors'])
+    print('certificate_check.py: a good certificate checks, a broken one is reported, whole and in parts')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
@@ -834,7 +844,7 @@ def check_struct_values(binary, tmp):
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
-    'flagSet': 'a comparison', 'orHigh': 'a parameter', 'orSide': 'in an optional',
+    'orHigh': 'a parameter', 'orSide': 'in an optional',
     'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
@@ -842,7 +852,7 @@ UNION_PARTS = [
     ['coarse', 'lefts', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
-    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
@@ -1289,10 +1299,10 @@ ERR_STORE_MUTANTS = {
         'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
                                   'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
         'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
-        'err-store-copy-other-place': ('copied', 'Zig.load (Zig.ErrName) 2 p1)', 'Zig.load (Zig.ErrName) 2 p0)'),
+        'err-store-copy-other-place': ('copied', '2 p0 i2)\n    pure .ret) : Zig.MM copiedLocals', '2 p1 i2)\n    pure .ret) : Zig.MM copiedLocals'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
-            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
+            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3)\n    let _i5', 'pure ())\n    let _i5'),
     },
 }
 

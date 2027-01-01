@@ -7,7 +7,7 @@ import Air2Lean.SemStored
 
 The dictionary of a declared error set reads only the codes of its errors (`Zig.errorEncW`, `Zig.errorUnionEncW`), so
 every error in a value that a load gives is one of its set. `encOf_errsIn` says so of the interpreter's dictionaries,
-for every kind of type, and `Stored.loadedErrs` of what the generated code loads through the dictionary of the same
+for every kind of type, and `Stored.readErrs` of what the generated code loads through the dictionary of the same
 type: the value passes the type's test (`TypedOn`).
 -/
 
