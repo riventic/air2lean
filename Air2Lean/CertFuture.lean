@@ -334,45 +334,11 @@ theorem asyncC_tree [Zig.Enc α] (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tg
     (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ _) = StateT.lift (asyncTree mk eager) :=
   (asyncC_same policy mk eager).eq_tree
 
-/-! The results of a task (`errs_<fn>` of a certificate): the test `ok` holds of each. `Io.async` stores the result of a
+/-! The results of a task (`<fn>_errs_ok` of a certificate) and of `Io.checkCancel`: the test `ok` holds of each. `Io.async` stores the result of a
 task that the caller runs itself, and the store needs its test (`Stored.storeEncOn`). -/
 
 section Results
 variable {β : Type} [SpawnTargets Tgt]
-
-theorem returns_test {ok : α → Bool} {a : α} (h : ok a = true) :
-    Returns (fun r => ok r = true) (pure a : ConcM Tgt α) := LoopMonad.returns_pure h
-
-theorem returns_map {P : β → Prop} {g : α → β} {x : ConcM Tgt α} (h : ∀ a, P (g a)) : Returns P (g <$> x) := by
-  rw [map_eq_pure_bind]
-  exact LoopMonad.returns_bind (LoopMonad.returns_true _) fun a _ => LoopMonad.returns_pure (h a)
-
-theorem returns_mono {P Q : α → Prop} {x : ConcM Tgt α} (h : Returns Q x) (hq : ∀ a, Q a → P a) : Returns P x := by
-  rw [← bind_pure x]
-  exact LoopMonad.returns_bind h fun a ha => LoopMonad.returns_pure (hq a ha)
-
-/-- A call whose results pass a test, then the two cases of its error union. -/
-theorem returns_bind_err {P : β → Prop} {Q : Except Zig.ErrName α → Prop} {x : ConcM Tgt (Except Zig.ErrName α)}
-    {k : Except Zig.ErrName α → ConcM Tgt β} (h : Returns Q x) (he : ∀ e, Q (.error e) → Returns P (k (.error e)))
-    (ho : ∀ a, Returns P (k (.ok a))) : Returns P (x >>= k) :=
-  LoopMonad.returns_bind h fun
-    | .error e, hq => he e hq
-    | .ok a, _ => ho a
-
-theorem returns_throw {P : α → Prop} (e : Zig.Error) :
-    Returns P (ConcM.liftMem (StateT.lift (throw e)) : ConcM Tgt α) :=
-  LoopMonad.returns_lift (M := ConcM Tgt) fun _ h => by cases h
-
-/-- An error of the set `l` is one of a larger set. -/
-theorem contains_sub {l m : List Zig.ErrName} {e : Zig.ErrName} (h : l.contains e = true)
-    (hs : l.all m.contains = true) : m.contains e = true :=
-  List.all_eq_true.1 hs e (List.contains_iff_mem.1 h)
-
-theorem okExcept_sub {l m : List Zig.ErrName} {ok : α → Bool} (hs : l.all m.contains = true) :
-    ∀ r : Except Zig.ErrName α, okExcept (fun e => l.contains e) ok r = true →
-      okExcept (fun e => m.contains e) (fun _ => true) r = true
-  | .error _, h => contains_sub h hs
-  | .ok _, _ => rfl
 
 theorem returns_checkCancel : Returns (fun r => okExcept (fun e => List.contains ["Canceled"] e) (fun _ => true) r = true)
     (RowCall.checkCancel (Tgt := Tgt)).tree := by

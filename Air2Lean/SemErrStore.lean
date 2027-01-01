@@ -284,6 +284,11 @@ theorem Stored.storeEncOn {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 
     Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) :=
   h.storeEnc_ok hf p al hw (ht.ok_of hw hk)
 
+/-- An error of the set `l` is one of a larger set. -/
+theorem contains_sub {l m : List Zig.ErrName} {e : Zig.ErrName} (h : l.contains e = true)
+    (hs : l.all m.contains = true) : m.contains e = true :=
+  List.all_eq_true.1 hs e (List.contains_iff_mem.1 h)
+
 /-! The test computes at the value of a step: a constant, a parameter with its hypothesis, a payload, and aggregates
 of these. -/
 
