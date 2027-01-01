@@ -49,6 +49,13 @@ pub fn leftLoop(x: u24, n: u5) u24 {
     while (i < n) : (i += 1) r ^= x << i;
     return r;
 }
+/// Lane by lane: both sides check each count themselves, whatever Sema checks.
+pub fn leftLanes(x: @Vector(2, u24), c: @Vector(2, u5)) @Vector(2, u24) {
+    return x << c;
+}
+pub fn rightLanes(x: @Vector(2, i24), c: @Vector(2, u5)) @Vector(2, i24) {
+    return x >> c;
+}
 
 const Word = extern union { whole: u32, half: u16 };
 const Bits = packed union { whole: u32, signed: i32 };
@@ -78,6 +85,8 @@ comptime {
     _ = &rightUnsafe;
     _ = &leftStored;
     _ = &leftLoop;
+    _ = &leftLanes;
+    _ = &rightLanes;
     _ = &setExtern;
     _ = &setWhole;
     _ = &setPacked;
