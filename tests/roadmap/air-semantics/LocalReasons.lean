@@ -121,11 +121,13 @@ def checks : List (String × Option String × Option String) := [
   -- Beside a loop that stores through a pointer, and allocated after it.
   ("loop.late", reason false [store 10 1 (.inst 0), loop [toPtr 32, store 33 1 (.bool true), store 34 1 (.bool true)] [],
     alloc 40, store 41 40 (.inst 0)], none),
-  -- A loop's lemma does not give an address in its state, and the next loop starts from that.
+  -- Two loops, a loop in a loop, and a loop beside a stack block: a loop's lemma says what it keeps.
   ("loop.twice", reason false [store 10 1 (.inst 0), loop [] [], loopAt 60 [] []], none),
   ("loop.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [] []]), none),
-  ("loop.twice.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [] [], loopAt 60 [] []]),
-    some "inst 60: a loop after a loop in a function with escaping locals"),
+  ("loop.escaping.in", reason false [store 10 1 (.inst 0), loop escaping []], none),
+  ("loop.escaping.after", reason false (store 10 1 (.inst 0) :: loop [] [] :: escaping), none),
+  ("loop.twice.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [] [], loopAt 60 [] []]), none),
+  ("loop.nested.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [loopAt 60 [] []] []]), none),
   ("loop.either.escaping", reason false (store 10 1 (.inst 0) :: escaping ++
     [branch 70 [loop [] [], br 80 70] [loopAt 60 [] [], br 81 70]]), none),
   ("loop.undef", reason false [store 10 1 (.inst 0), loop [undef 32 1] []], late 32)]

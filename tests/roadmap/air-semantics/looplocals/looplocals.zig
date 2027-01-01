@@ -7,7 +7,7 @@ fn bump(p: *u32) void {
     p.* +%= 1;
 }
 
-/// A copy from before the loop, read in every round and after it.
+/// A copy of a word from before the loop, which the canonical AIR has forwarded.
 pub fn copyBefore(x: u32, n: u32) u32 {
     const copy = x;
     const p = &copy;
@@ -18,18 +18,18 @@ pub fn copyBefore(x: u32, n: u32) u32 {
 }
 
 /// A copy of each round.
-pub fn copyInside(n: u32) u32 {
-    var sum: u32 = 0;
+pub fn copyInside(items: []const u32, n: u32) u32 {
+    var sum: u32 = n;
     var i: u32 = 0;
     while (i < n) : (i += 1) {
-        const copy = sum +% i;
+        const copy = items;
         const p = &copy;
-        sum ^= p.*;
+        if (p.len != 0) sum ^= p.ptr[0];
     }
     return sum;
 }
 
-/// A copied slice, read by its parts in the second of two loops.
+/// A copy from before two loops, read by the second.
 pub fn copyItems(items: []const u32, n: u32) u32 {
     const copy = items;
     const p = &copy;
@@ -110,12 +110,12 @@ pub fn blockSwitch(start: u32) u32 {
 }
 
 /// The completeness proof of a recursive function has no state for a loop with a copy.
-pub fn descend(n: u32) u32 {
-    const copy = n;
+pub fn descend(items: []const u32, n: u32) u32 {
+    const copy = items;
     const p = &copy;
     var sum: u32 = 0;
     var i: u32 = 0;
-    while (i < p.*) : (i += 1) sum +%= descend(i);
+    while (i < n) : (i += 1) sum +%= p.ptr[0] +% descend(items, i);
     return sum;
 }
 

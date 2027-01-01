@@ -2,7 +2,8 @@ import Air2Lean.Certificate
 
 /-!
 Which read-only copies (`Sem.copyAlloc`) a certificate has a rule for (`Certificate.localsReason`,
-docs/air-semantics.md §Locals): every one that the generated code keeps in `Locals`, in a function without a loop.
+docs/air-semantics.md §Locals): every one that the generated code keeps in `Locals`, but in a loop that stores to a copy
+from before it.
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
 -/
@@ -20,22 +21,28 @@ def layouts : Array Layout :=
   #[{ size := some 1, align := some 1 }, { ptr 1 with size := some 16 }, ptr 8, ptr 8, ptr 1, ptr 8,
     { size := some 8, align := some 8 }, ptr 8, { size := some 0, align := some 1 }, {}, ptr 8]
 
-/-- The reason for `f(%0: []u8)` with the copy `%1` of its parameter, its cast `%3` and then `body`. `escaping`: the
-locals that the generated code has as stack blocks. -/
-def reason (body : List Inst) (escaping : Array InstId := #[]) : Option String :=
-  let copy : Array Inst := #[⟨0, 1, .arg 0⟩, ⟨1, 2, .alloc⟩, ⟨2, 8, .store (.inst 1) (.inst 0)⟩, ⟨3, 3, .bitcast false (.inst 1)⟩]
+def alloc : Inst := ⟨1, 2, .alloc⟩
+/-- What fills the copy `%1` of the parameter, and its cast `%3`. -/
+def fill : List Inst := [⟨2, 8, .store (.inst 1) (.inst 0)⟩, ⟨3, 3, .bitcast false (.inst 1)⟩]
+
+/-- The reason for `f(%0: []u8)` with the body `body`. `escaping`: the locals that the generated code has as stack blocks. -/
+def reasonOf (body : List Inst) (escaping : Array InstId := #[]) : Option String :=
   let f : Func := { dialect := .ofVersion .v0_17_1, name := "f", params := #[1], ret := 1, types, layouts, globals := #[],
-                    body := copy ++ body.toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
+                    body := #[⟨0, 1, .arg 0⟩] ++ body.toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping, byteLocals := #[],
-                             brT := #[], repT := #[], blockTys := #[], loops := #[], dispatches := #[] }
+                             brT := #[], repT := #[], blockTys := #[], dispatches := #[],
+                             loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, #[]) else none }
   match Certificate.localsReason f shape with
   | .ok () => none
   | .error e => some e
 
+/-- The same with the copy before `body`. -/
+def reason (body : List Inst) (escaping : Array InstId := #[]) : Option String := reasonOf (alloc :: fill ++ body) escaping
+
 /-- `p.ptr`, by an address of the type `t`. -/
 def items (t : TyId := 5) : List Inst := [⟨4, t, .sliceFieldPtr false (.inst 3)⟩, ⟨5, 4, .load (.inst 4)⟩]
 def length : List Inst := [⟨6, 7, .sliceFieldPtr true (.inst 3)⟩, ⟨7, 6, .load (.inst 6)⟩]
-def looped : List Inst := [⟨8, 9, .loop #[⟨9, 9, .«repeat» 8⟩]⟩]
+def looped (body : List Inst := []) : List Inst := [⟨8, 9, .loop (body ++ [⟨9, 9, .«repeat» 8⟩]).toArray⟩]
 
 def placed : Option String := some "inst 1: a local that the translator and the semantics place differently"
 
@@ -43,8 +50,12 @@ def checks : List (String × Option String × Option String) := [
   ("copy.whole", reason [⟨4, 1, .load (.inst 3)⟩], none),
   ("copy.items", reason items, none),
   ("copy.parts", reason (items ++ length), none),
-  ("copy.loop", reason (items ++ looped), some
-    "inst 1: a read-only copy, a value in the semantics and a local of the translator, in a function with a loop"),
+  ("copy.loop.before", reason (items ++ looped), none),
+  ("copy.loop.read", reason (looped items), none),
+  ("copy.loop.inside", reasonOf (looped (alloc :: fill ++ items)), none),
+  -- The next round of the semantics starts without the value.
+  ("copy.loop.sets", reasonOf (alloc :: looped (fill ++ items)),
+    some "inst 1: a read-only copy that a loop sets and that is allocated before it"),
   -- One side has a stack block: the generated code for a copy, the semantics for a local whose part is written.
   ("copy.escaping", reason items (escaping := #[1]), placed),
   ("block.items.stored", reason (items 10 ++ [⟨10, 8, .store (.inst 4) (.inst 5)⟩]), placed)]

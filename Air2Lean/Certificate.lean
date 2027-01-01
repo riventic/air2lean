@@ -5477,7 +5477,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
           -- The last hole but one is the hypotheses of the loop's lemma.
           s!" | with_reducible refine {name}{form} ({d}_loop{l.id} {l.call}{l.views}_ _ _ _ {" ".intercalate (List.replicate l.parts "_ rfl")} " ++
             s!"{holes l.captured} _ ?_) {exits} {keeps} ?_"
-        let rules := String.join (loops.flatMap fun l => ["loop_bind", "loop_map", "loop_self"].map (rule l))
+        -- Without memory, the generated side maps the loop's result to one with the memory: never the loop alone.
+        let rules := String.join (loops.flatMap fun l =>
+          (["loop_bind", "loop_map"] ++ if rm.mem then ["loop_self"] else []).map (rule l))
         #[s!"    | ((first{rules})\n" ++
           s!"       focus (first | exact True.intro | ({simpAt (set ++ ["and_self"])}; done))\n" ++
           s!"       rintro {pat} ⟨ha, hk⟩\n" ++
