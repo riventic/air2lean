@@ -34,6 +34,12 @@
 #                                       QueueAdt.Clients fails.
 #   "pushall-room-short"                pushAll's need is its first push's only (Bounds.lean): a
 #                                       later push may declare more, QueueAdt.Bounds fails.
+#   "pushall-inv-credit-short"          the generated invariant of pushAll's loop holds one credit
+#                                       fewer than the pushes that are left need (PushInv.lean):
+#                                       QueueAdt.Bounds fails.
+#   "pushall-inv-counts-the-slice"      the generated invariant counts the items left of the slice,
+#                                       not those that are pushed (PushInv.lean): the count is not
+#                                       exact where the queue fills, QueueAdt.Bounds fails.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -125,6 +131,18 @@ echo "queue-adt mutant: pushall-pushes-past-full rejected (on a queue that fills
 bounds_mutant pushall-room-short '(hneed : pushAllRoom S C xs ys ≤ k)' \
   '(hneed : ∀ y ∈ ys.head?, S.pushRoom C xs y ≤ k)'
 echo "queue-adt mutant: pushall-room-short rejected (the first push's stack need does not cover the later ones)"
+# 12.-13. The generated invariant of pushAll's loop (QueueAdt/PushInv.lean) is untrusted: a wrong one proves nothing.
+inv_mutant() {  # NAME OLD NEW: PushInv.lean with every OLD replaced by NEW: Bounds.lean must fail
+  mkdir -p "$work/$1/QueueAdt"
+  mutate "$here/QueueAdt/PushInv.lean" "" "$2" "$3" "$work/$1/QueueAdt/PushInv.lean"
+  cp "$here"/QueueAdt/{Gen,Clients,PushSpec,Bounds}.lean "$work/$1/QueueAdt/"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails QueueAdt.Bounds
+}
+inv_mutant pushall-inv-credit-short ' - (n + 1))' ' - (n + 2))'
+echo "queue-adt mutant: pushall-inv-credit-short rejected (the invariant holds the credits of every push that is left)"
+inv_mutant pushall-inv-counts-the-slice "n = Min.min ys'.length (C - xs'.length) - s.n.toNat" \
+  "n = ys'.length - s.n.toNat"
+echo "queue-adt mutant: pushall-inv-counts-the-slice rejected (the count is the exact number of iterations left)"
 room_mutant() {  # NAME MODULE OLD NEW: MODULE.lean with every OLD replaced by NEW must fail
   mkdir -p "$work/$1/QueueAdt"
   mutate "$here/QueueAdt/$2.lean" "" "$3" "$4" "$work/$1/QueueAdt/$2.lean"
@@ -138,5 +156,6 @@ echo "queue-adt mutant: rotate-room-short rejected (a rotation without room for 
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/queue-adt/check.sh "$here/mutants.sh" \
   ring-push-no-wrap ring-pop-no-wrap pushall-capacity-premise-dropped shift-pop-no-move \
   shift-pop-steps-short pushall-final-test-unpaid pushall-failed-push-unpaid \
-  pushall-pushes-past-full pushall-room-short spill-push-room-short rotate-room-short
+  pushall-pushes-past-full pushall-room-short pushall-inv-credit-short pushall-inv-counts-the-slice \
+  spill-push-room-short rotate-room-short
 echo "queue-adt mutants: ok"
