@@ -151,7 +151,7 @@
   {
    "id": 10,
    "tag": "slice_elem_val",
-   "ty": 7,
+   "ty": 2,
    "args": [
     {
      "inst": 0
@@ -166,33 +166,15 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 2,
-   "column": 16
-  },
-  {
-   "id": 12,
-   "tag": "struct_field_val",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 10
-    }
-   ],
-   "index": 0
-  },
-  {
-   "id": 13,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 2,
    "column": 5
   },
   {
-   "id": 14,
+   "id": 12,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
     {
-     "inst": 12
+     "inst": 10
     }
    ]
   }
@@ -202,7 +184,7 @@
    "k": "ptr",
    "size": "slice",
    "const": true,
-   "child": 7,
+   "child": 2,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -220,9 +202,28 @@
    "abi_align": 4
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 32,
+   "k": "union",
+   "name": "untagged.Word",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "n",
+     "ty": 7
+    },
+    {
+     "name": "f",
+     "ty": 8
+    },
+    {
+     "name": "b",
+     "ty": 9
+    },
+    {
+     "name": "s",
+     "ty": 10
+    }
+   ],
    "abi_size": 4,
    "abi_align": 4
   },
@@ -244,28 +245,9 @@
    "name": "fn (usize, usize) noreturn"
   },
   {
-   "k": "union",
-   "name": "untagged.Word",
-   "module": "root",
-   "layout": "extern",
-   "fields": [
-    {
-     "name": "n",
-     "ty": 2
-    },
-    {
-     "name": "f",
-     "ty": 8
-    },
-    {
-     "name": "b",
-     "ty": 9
-    },
-    {
-     "name": "s",
-     "ty": 10
-    }
-   ],
+   "k": "int",
+   "signed": false,
+   "bits": 32,
    "abi_size": 4,
    "abi_align": 4
   },

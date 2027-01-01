@@ -1257,9 +1257,10 @@ representation follow, at every size, byte order and pointer width:
 * a field read and `union_init`: through the field's dictionary in memory for `extern` (`rawFieldVal_ext`,
   `rawInit_ext`), through the low bits of the backing integer for `packed` (`rawFieldVal_pkd`, `rawInit_pkd`), for each
   kind of field that has a law;
-* constants (`constAgg_rawUnion`);
-* for a packed union everything that a packed value has: its place in a packed struct, a bit-pointer to it, `==` and
-  `@bitCast` with its backing integer, a float or a packed struct (`PackedLaw.union`).
+* constants (`constAgg_rawUnion`), also in an array, a struct, an optional or another union, whose value follows from
+  its parts (`constAgg_ofItems` and its siblings);
+* for a packed union everything that a packed value has: its place in a packed struct, a bit-pointer to it, `==`,
+  a `switch` and `@bitCast` with its backing integer, a float or a packed struct (`PackedLaw.union`).
 
 The bytes of such a union can be those of a pointer, whatever its fields are. So these stay outside: the items of a
 viewed slice, because the theorem of a view says that its items hold no pointer, and a function that takes a viewed

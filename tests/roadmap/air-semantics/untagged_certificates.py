@@ -33,7 +33,7 @@ MUTANTS = {
     'untagged-init-other-value': ('makeParts', '{ lo := p0, hi := p1 : Parts }', '{ lo := p1, hi := p0 : Parts }'),
     'untagged-init-defined-rest': ('makeSmall', 'Zig.Raw.init 8 (p0 : BitVec 8)', 'Zig.Raw.init 8 (p0.setWidth 64 : BitVec 64)'),
     'untagged-constant-other-field': ('constWord', 'lo := (5 : BitVec 16)', 'lo := (4 : BitVec 16)'),
-    'untagged-constant-other-bits': ('constBits', '(393221 : BitVec 32)', '(393220 : BitVec 32)'),
+    'untagged-constant-other-bits': ('constBits', '(1069547520 : BitVec 32)', '(1069547521 : BitVec 32)'),
     'untagged-compare-inverted': ('differ', '(do pure (!(← Zig.Packed.eq? p0 i2)))', 'Zig.Packed.eq? p0 i2'),
     'untagged-compare-other': ('equal', 'Zig.Packed.eq? p0 p1', 'Zig.Packed.eq? p0 p0'),
     'untagged-cast-undefined-read': ('intOfBits', 'Zig.Packed.toBits? p0', 'pure (Zig.Packed.toBits p0)'),
