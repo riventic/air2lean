@@ -174,6 +174,18 @@ noinline fn twice(n: u32) E!u32 {
     return x +% x;
 }
 
+/// Concurrent functions whose last step is the call that gives the error, of a sequential and of a concurrent function.
+pub fn calledConcurrent(p: *E!u32, n: u32, last: *u32) void {
+    p.* = passedOn(n, last);
+}
+noinline fn passedOn(n: u32, last: *u32) E!u32 {
+    return recorded(n, last);
+}
+noinline fn recorded(n: u32, last: *u32) E!u32 {
+    @atomicStore(u32, last, n, .release);
+    return source(n);
+}
+
 /// The result has an error and a tagged union: a theorem for each.
 const Shape = union(enum) { side: u32, filled: bool };
 pub fn calledShape(p: *E!Shape, n: u32) void {
@@ -259,6 +271,7 @@ comptime {
     _ = &calledWith;
     _ = &calledPair;
     _ = &calledShape;
+    _ = &calledConcurrent;
     _ = &repeatedCopy;
     _ = &narrowed;
     _ = &calledLoop;

@@ -92,7 +92,7 @@ theorem bind_congr_treeC {x : ConcM Tgt α} {k₁ k₂ : α → ConcM Tgt β}
 theorem bind_congr_memC {x : MemM α} {k₁ k₂ : α → ConcM Tgt β}
     (h : ∀ r, (∃ m m', (x.run m).run = some (.ok (r, m'))) → k₁ r = k₂ r) :
     ConcM.liftMem x >>= k₁ = ConcM.liftMem x >>= k₂ :=
-  bind_congr_returns (LoopMonad.returns_mem (M := ConcM Tgt) fun m r hr => ⟨m, r.2, hr⟩) h
+  bind_congr_returns (returns_memC fun m r hr => ⟨m, r.2, hr⟩) h
 
 end Conc
 
