@@ -88,6 +88,11 @@ def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : 
 theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
     Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
 
+theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
+    (h : valOkIn f (f.types.size + 1) t v = true) (hs : argsOk f ts vs = true) : argsOk f (t :: ts) (v :: vs) = true := by
+  rw [argsOk, h, hs]
+  rfl
+
 /-- The values `vs` are of the types `ts`, one for one. -/
 def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
   vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
