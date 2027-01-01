@@ -7,6 +7,7 @@ import Air2Lean.CertCallees
 import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
+import Air2Lean.SemTuple
 import Proofs.Atomics.Gen
 
 set_option linter.unusedSimpArgs false
@@ -22250,7 +22251,7 @@ attribute [local air_sem] air_twoPlusTwoW_reg0 air_twoPlusTwoW_copy0 air_twoPlus
 theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
 attribute [local air_sem ↓] air_ww_slots
 
-theorem plain_0 : plain .std ["atomic.Value(u32).init"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["atomic.Value(u32).init"] = true := by decide +kernel
 theorem callee_0 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "atomic.Value(u32).init" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "Thread.spawn__anon_ae7cf9c7699f" = none := rfl

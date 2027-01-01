@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 384 rows, 98 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -100,6 +100,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | V02, claude/v02-x-locals (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
@@ -119,6 +120,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 | [certificate-literal-lane-cast](#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | V02, coordinator (2026-12-31) | - | None: nothing works around it. |
+| [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
+| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
 
@@ -3773,7 +3776,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), but for a result with an error of a declared set.
+Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), also for a result with an error of a declared set (PR #1732) but of a task with a loop or with such an error among its parameters (row cert-declared-error-sources).
 
 Request: The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).
 
@@ -4170,6 +4173,17 @@ Request: `simp` takes time exponential in the steps after a store through a poin
 
 Deletion plan: None: nothing works around it.
 
+<a id="row-cert-nested-locals-cost"></a>
+### #cert-nested-locals-cost The certificate of a function with many register locals in nested bodies costs too much time to check
+
+Status: **open**. Requester: V02, claude/v02-x-locals (2027-01-01).
+
+Progress: The certificate rule exists for a register local at any place (Air2Lean/CertLocals.lean); this row is about time, not meaning. `localsReason` refuses the fifth register local in nested bodies of a function: the 88 functions `signed` of tests/roadmap/c-ptr-arith (22 for x86_64-linux in each of 0.14.1, 0.15.2, 0.16.0 and 0.17.1). Measured with the refusal off: each of the four certificates exceeds the 1800 s limit of certificate_check.py, run alone on a quiet host. Single functions of 0.14.1 check, timed on a loaded host without the axiom audit: `signed.read8` 221 s, `signed.write8` 493 s.
+
+Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
+
+Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
+
 <a id="row-cert-vector-operands"></a>
 ### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
 
@@ -4276,7 +4290,7 @@ Deletion plan: None: nothing works around it. Such a function keeps its certific
 
 Status: **open**. Requester: V02, coordinator (2026-12-27).
 
-Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) is gone (PR #1683): certificates do not compile their quoted functions; std-sha2 12 of 12 and emit-large 48 of 48 functions check, at most 9063 MiB and 442 s for one certificate. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Its own row: certificate-literal-lane-cast. PR #1699 shares the equal parts of the quoted functions. Of a selection of 257 certificates at 9ab6ecce8e, 214 check, 1 fails (cause (e)), 1 is undecided (air-strided-lanes/0.15.2, stopped after 1800 s on a loaded host) and 41 were not run; of cause (d), air-strided-lanes/0.17.1 checked whole (84 of 84) on the branch of PR #1693. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.
+Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) is gone (PR #1683): certificates do not compile their quoted functions; std-sha2 12 of 12 and emit-large 48 of 48 functions check, at most 9063 MiB and 442 s for one certificate. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Its own row: certificate-literal-lane-cast. PR #1699 shares the equal parts of the quoted functions. Of a selection of 257 certificates at 9ab6ecce8e, 214 check, 1 fails (cause (e)), 1 is undecided (air-strided-lanes/0.15.2, stopped after 1800 s on a loaded host) and 41 were not run; of cause (d), air-strided-lanes/0.17.1 checked whole (84 of 84) on the branch of PR #1693. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run) and a scheduled job for it. PR #1734 elaborates a large certificate in parts, one Lean process after the other, and cuts a part that is stopped for memory or time, so one function above the limits no longer fails the others of its certificate; it also makes the certificates of the modules with a recursive declaration group, and a function that the census counts without a collected certificate fails the run. The causes in the pin are older than that: the complete run decides them.
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
@@ -4449,3 +4463,25 @@ Progress: Not started. Measured at adccb8c720 (PR #1699): 21 of 22 functions of 
 Request: Lean rejects the certificate of `wide_align.u192Lanes` (tests/roadmap/big-endian/wide_align.zig, Zig 0.16.0, s390x-linux). Reproduce, with the translator built: `python3 scripts/build-guard.py --rss-mib 4000 -- python3 -B tests/roadmap/air-semantics/certificate_check.py run --only tests/roadmap/big-endian/air/0.16.0/wide_align/s390x-linux --jobs 1` (76 s, 2512 MiB). Error, at `theorem wide_align_u192Lanes_step`: `unsolved goals`, with context `call : Oracle`, `p0 p1 : BitVec 192`, `m : Zig.Mem`, and a goal that still holds `let a ← laneCast air_wide_align_u192Lanes 4 3 ((Value.int false 192 p0).aggCons ((Value.int false 192 p1).aggCons Value.aggNil))`. `_fix`, `_run`, `_complete` and `_raw` of the function rest on that theorem and fail with it. Cause: the normal form of a vector made of literal lanes is a plain aggregate, and the rule for the cast to an array (`laneCast_vec`, Air2Lean/SemLaneCast.lean) takes only `Value.ofVec`. Nothing false is proved. Needed: a rule for every lane count and lane type that takes the literal aggregate too, or one normal form for both, so that the function checks without a pin.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-cert-made-run-time"></a>
+### #cert-made-run-time No certificate for a value with undefined parts that is made from run-time operands
+
+Status: **open**. Requester: V02 lane undef-args (PR #1728, 2027-01-01).
+
+Progress: Not started. The semantics encodes such a value part by part; the generated code encodes the whole value and copies the raw parts over it.
+
+Request: Size and disjointness laws for each kind of dictionary, and the size theorem of each function, so that the two encodings are equal. Fixture: `optionalOf`, `resultOf` and `triedOf` of tests/roadmap/undef-values (4 versions each).
+
+Deletion plan: No workaround: the functions are refused (`Certificate.madeReason`).
+
+<a id="row-cert-declared-error-sources"></a>
+### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union
+
+Status: **open**. Requester: V02 lane declared-errors (PR #1732, 2027-01-01).
+
+Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).
+
+Request: (1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
+
+Deletion plan: No workaround: the functions are refused with the source of the error as the reason.

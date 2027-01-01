@@ -46,7 +46,7 @@ the tree under test cannot show that this tree covers less than the last one.
 A certificate is generated here, not elaborated: certificate_check.py does that for all of them, and the functions
 whose certificate Lean rejects (certificate-failures.json) count apart, outside census.json.
 Where the generated module has a recursive declaration group, the generator needs Lean's compiler
-metadata, and the census takes its choice of functions only.
+metadata, and the census takes its choice of functions only; certificate_check.py makes those certificates too.
 """
 import argparse
 from collections import defaultdict
@@ -594,9 +594,9 @@ def summary(results, tables):
     rejected = sum(len(found) for found in tables['certificates'][REJECTED_CERTIFICATE].values())
     print(f'census: {len(results)} translations with {len(records)} functions, {len(accepted)} accepted: '
           f'{covered} covered by Sem and {len(accepted) - covered} not; '
-          f'{certified.count("built") - rejected} with a certificate that Lean checks (certificate_check.py), '
-          f'{rejected} with one that it rejects ({FAILURES.name}), {certified.count("selected")} chosen by the '
-          f'generator, whose proofs need compiler metadata, and {len(accepted) - len(certified)} without')
+          f'{len(certified) - rejected} with a certificate (certificate_check.py lets Lean check it), '
+          f'{rejected} with one that Lean rejects ({FAILURES.name}), and {len(accepted) - len(certified)} without; '
+          f'for {certified.count("selected")} of the certificates the translator compiles the module first')
 
 
 def print_tables(results, tables):

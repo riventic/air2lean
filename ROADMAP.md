@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(381 rows: 95 open, 286 closed); the open rows are [below](#open-engine-rows).
+(384 rows: 98 open, 286 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -134,6 +134,7 @@ None blocks a merge; each names the recommended answer.
 | `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
 | ASM-07: the six AES instructions | yes |
 | OSK-02: say that `await` and `cancel` of `Io.Group` and `Io.Future` may change `errno` (the model does), and that `Thread.join` with glibc 2.32 or older, whose `free` may change it, is outside the premise | yes |
+| SEM-07 (soundness, [note](docs/architecture-audit/2027-01-01-constant-addresses.md)): two read-only globals may overlap where their bytes agree, and the block of an unnamed constant is keyed by its Zig type too, none shared at size zero. Today a theorem can say that two equal constants have different addresses, which LLVM builds refute | yes |
 
 ### Open engine rows
 
@@ -219,6 +220,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
+| [cert-nested-locals-cost](docs/engine-ledger.md#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
@@ -238,6 +240,8 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
 | [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 | [certificate-literal-lane-cast](docs/engine-ledger.md#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | - |
+| [cert-made-run-time](docs/engine-ledger.md#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | - |
+| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
