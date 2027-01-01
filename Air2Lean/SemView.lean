@@ -3179,8 +3179,8 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
   case sliceFieldPtr len p => cases len <;> simp_all
   all_goals simp_all
 
-theorem part_ptrsIn {R : Zig.Ptr → Prop} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
-    v.part path = some w → w.PtrsIn R
+theorem part_ptrsIn {R : Zig.Ptr → Prop} {f : Func} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
+    v.part f path = some w → w.PtrsIn R
   | [], v, w, hv, h => by
     simp only [Value.part, Option.some.injEq] at h
     exact h ▸ hv
@@ -3188,6 +3188,9 @@ theorem part_ptrsIn {R : Zig.Ptr → Prop} : ∀ (path : List Nat) {v w : Value}
     unfold Value.part at h
     split at h
     · cases h; trivial
+    · split at h
+      · cases h; unfold lenVal; split <;> trivial
+      · cases h
     · obtain ⟨u, hu, hw⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨vs, hvs, hk⟩ := Option.bind_eq_some_iff.1 hu
       exact part_ptrsIn path (items_ptrsIn hv hvs u (List.mem_of_getElem? hk)) hw

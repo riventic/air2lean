@@ -1318,11 +1318,14 @@ their numbers are not used again.
   `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
-  `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
-  `packed`, or of a tuple, between plain or nullable pointer types, whose alignment is at most the base
-  pointer's and divides the field's offset, and whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
-  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
-  pointer names a part of the cell. An `alloc` that is a
+  `store` or `ret_load`, debug information, a `struct_field_ptr` to a field of a struct (a `packed` one
+  too, through a bit-pointer, except where the target accesses the field's host as a longer integer) or of a tuple, between plain
+  or nullable pointer types, whose alignment is at most the base pointer's and divides the field's offset, and whose own uses are
+  again only these, or a cast to a const plain pointer to the same pointee, of at most the same alignment, or the pointer to the
+  length of a slice, whose own uses only read: `load`s, debug information and more such pointers;
+  `Sem.regAlloc`, decided on the AIR alone)
+  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a
+  pointer names the cell or a part of it. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
