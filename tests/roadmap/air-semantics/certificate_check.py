@@ -14,12 +14,19 @@ theorems named for it are there and rest on Lean's three standard axioms only: a
 fails rests on `sorryAx`, and so does every theorem that uses it. Anything else that Lean rejects
 without such a theorem fails all functions of the certificate.
 
+A certificate of more than `PART_SIZE` characters is elaborated in parts (`Command`, `cuts`), one Lean process
+after the other: a part imports the one before it, which Lean has written with its failed theorems, and
+repeats the commands whose effect ends with a file (`repeated`). The cuts are made by the size of the text, where
+the theorems of another function begin if there is such a place near the middle. A part above the limits of
+one process (`TIMEOUT_S`, `MEMORY_MIB`) is cut again, down to one command. A theorem that alone is above them is
+left out: it has no axiom report, so its function fails, and a theorem that uses it does not elaborate. A
+definition that is fails the whole certificate. The last part audits the theorems of all parts.
+
 Equal pairs of a module and a certificate are one unit, elaborated once. A result is kept in the
 state directory (default .lake/certificate-check) under the hash of the pair, the sources of the
 library and model modules that it imports, the toolchain and the lakefile (scripts/lean-deps.py `input_key`), so
 a stopped run goes on where it was and the shards of several hosts are merged by copying their files
-together. The functions of a unit above the limits of one process (`TIMEOUT_S`, `MEMORY_MIB`) fail, and so do
-those of one without a result (its process was killed); a next run takes the latter again.
+together. The functions of a unit without a result (its process was killed) fail; a next run takes it again.
 
 The functions of a module with a recursive declaration group are a class of their own (`metadata`): the
 census takes the generator's choice only, and their proofs need Lean's metadata of the module. They are
@@ -53,19 +60,27 @@ import census  # noqa: E402
 ROOT = census.ROOT
 PIN = census.FAILURES
 STATE = ROOT / '.lake/certificate-check'
-NAMESPACE, GEN, CERT = 'Census', 'CertGen', 'Cert'
+NAMESPACE, GEN, CERT, PARTS = 'Census', 'CertGen', 'Cert', 'CertPart'
 UNCLASSIFIED = 'unclassified'
-# The limits of one Lean process: a unit above them is stopped, and its functions fail.
+# The limits of one Lean process: a part above them is stopped and cut again.
 TIMEOUT_S, MEMORY_MIB = 1800, 12000
+# The characters of a certificate that one process takes at first.
+PART_SIZE = 400_000
 # One declaration after the other: asynchronous proofs wait for the kernel in memory, all at once in a large certificate.
 SEQUENTIAL = '-DElab.async=false'
 MARKER = 'AIR2LEAN_CERTIFICATE_AXIOMS:'
 STANDARD_AXIOMS = frozenset(('Classical.choice', 'Quot.sound', 'propext'))
-# After the certificate, in the same file (a file with an error gives no module to import): every theorem of the
-# file with its axioms. `Lean.collectAxioms` walks the file's declarations again for each theorem, which takes longer
-# than the certificate for one of 1500. Here a theorem passes over what an earlier one has reached (`seen`), if that
-# rests on the standard axioms only; so a theorem's list may have a standard axiom that only an earlier one uses.
+# The end of the last part: every theorem of the parts with its axioms, read from the environment that holds them all
+# (a file with an error gives no module to import, so this is in the file). `Lean.collectAxioms` walks the file's
+# declarations again for each theorem, which takes longer than the certificate for one of 1500. Here a theorem passes
+# over what an earlier one has reached (`seen`), if that rests on the standard axioms only; so a theorem's list may
+# have a standard axiom that only an earlier one uses. The declarations of the imported parts are walked as the
+# file's own are, not looked up in what Lean exported for them.
 AUDIT = f'''
+open Lean in
+def certificatePart (env : Environment) (name : Name) : Bool :=
+  (env.getModuleIdxFor? name).all fun index => (`{PARTS}).isPrefixOf env.header.moduleNames[index]!
+
 open Lean in
 partial def certificateAudit (env : Environment) (todo : Array Name) (seen axioms : NameSet) : MetaM (NameSet × NameSet) := do
   if todo.isEmpty then return (seen, axioms)
@@ -73,7 +88,7 @@ partial def certificateAudit (env : Environment) (todo : Array Name) (seen axiom
   let todo := todo.pop
   if seen.contains name then return ← certificateAudit env todo seen axioms
   let seen := seen.insert name
-  if (env.getModuleIdxFor? name).isSome then
+  unless certificatePart env name do
     return ← certificateAudit env todo seen ((← collectAxioms name).foldl .insert axioms)
   let some info := env.checked.get.find? name | certificateAudit env todo seen axioms
   let axioms := if info matches .axiomInfo _ then axioms.insert name else axioms
@@ -87,14 +102,19 @@ run_meta do
   let env ← getEnv
   let mut (seen, axioms) : NameSet × NameSet := (.empty, .empty)
   let mut found : Array (String × Json) := #[]
-  for (name, info) in env.constants.map₂.toList do
-    if info matches .thmInfo _ then
+  let mut names := env.constants.map₂.toList.toArray.map (·.1)
+  for name in env.header.moduleNames, data in env.header.moduleData do
+    if (`{PARTS}).isPrefixOf name then names := names ++ data.constNames
+  for name in names do
+    if (env.checked.get.find? name) matches some (.thmInfo _) then
       let (reached, used) ← certificateAudit env #[name] seen axioms
       if used.toList.all standard.contains then (seen, axioms) := (reached, used)
       found := found.push (((privateToUserName? name).getD name).toString (escape := false),
         toJson (used.toList.map (·.toString)))
   IO.println ("{MARKER}" ++ (Json.mkObj found.toList).compress)
 '''
+# The end of another part: its module, which Lean itself (`-o`) does not write for a file with an error.
+WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.getEnv) {path}\n'
 
 
 @dataclasses.dataclass
@@ -168,7 +188,16 @@ def stems(cert):
 def theorems(cert):
     """`(line, name)` of each theorem of a certificate."""
     return [(n, m[1]) for n, text in enumerate(cert.split('\n'), 1)
-            if (m := re.match(r'(?:private )?theorem ([^\s:({\[]+)', text))]
+            if (m := re.match(r'(?:@\[[^]]*\] ?)?(?:private )?theorem ([^\s:({\[]+)', text))]
+
+
+def owner(functions, name):
+    """The function that a theorem or definition of a certificate is named for: the one with the longest stem in the
+    name. `functions`: `{function: stem}`."""
+    own = name.removeprefix('completeHelpers.')
+    return max((f for f, stem in functions.items()
+                if re.match(rf'(?:air_|lookup_|tick_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own)),
+               key=lambda f: len(functions[f]), default=None)
 
 
 def verdict(cert, result):
@@ -185,22 +214,18 @@ def verdict(cert, result):
         return {name: ['(no axiom report)'] for name in functions}
     prefix = f'{NAMESPACE}.AirCert.'
     declared = [name for _, name in theorems(cert)]
-    bad = [name for name in declared
-           if (axioms := result['axioms'].get(prefix + name)) is None or not STANDARD_AXIOMS.issuperset(axioms)]
+    bad = {name for name in declared
+           if (axioms := result['axioms'].get(prefix + name)) is None or not STANDARD_AXIOMS.issuperset(axioms)}
     if not declared or (result['errors'] or result['status']) and not bad:
         where = sorted({declaration(cert, line) for line, _ in result['errors']})
         return {name: [f"(an error outside every theorem: {', '.join(where)})"] for name in functions}
-    # A theorem is named for the function with the longest stem in it.
-    by_length = sorted(functions.items(), key=lambda item: -len(item[1]))
     out, owned = {name: [] for name in functions}, defaultdict(set)
     for theorem in declared:
-        own = theorem.removeprefix('completeHelpers.')
-        for name, stem in by_length:
-            if re.match(rf'(?:air_|lookup_|tick_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own):
-                owned[name].add(own.partition(stem)[2])
-                if theorem in bad:
-                    out[name].append(theorem)
-                break
+        if (name := owner(functions, theorem)) is not None:
+            owned[name].add(theorem.removeprefix('completeHelpers.').partition(functions[name])[2])
+            if theorem in bad:
+                reason = result['left_out'].get(theorem)
+                out[name].append(f'{theorem} ({reason})' if reason else theorem)
     for name in functions:
         # The final statements (docs/air-semantics.md §Emission preservation).
         if not owned[name] & {'_run', '_eq', '_sound', '_view'}:
@@ -214,6 +239,97 @@ def declaration(cert, line):
         if m := re.match(r'(?:private |noncomputable )*(?:theorem|def|instance|attribute|inductive|structure) .*', text):
             return m[0][:80]
     return f'line {line}'
+
+
+@dataclasses.dataclass(frozen=True)
+class Command:
+    """A command of a certificate with the comments and the `… in` lines before it. The generator starts each in
+    the first column, where no later line of it starts with a keyword (`KEYWORD`)."""
+    line: int  # the first one in the certificate
+    text: str
+    attributes: str
+    keyword: str
+    rest: str  # after the keyword, in its line
+
+    @property
+    def name(self):
+        """The name that it declares, or the first one to which it gives an attribute."""
+        found = re.match(r'(?:\[[^]]*\] *)?([^\s:({\[]+)', self.rest)
+        return found[1] if found else ''
+
+    def repeated(self):
+        """What a later part repeats of it: its effect on the rest of its file."""
+        if self.keyword in ('namespace', 'section', 'open', 'variable', 'set_option') \
+                or self.keyword == 'attribute' and self.rest.startswith('[local '):
+            return self.text
+        return f'attribute {self.attributes} {self.name}' if self.attributes.startswith('[local ') else None
+
+
+KEYWORD = re.compile(r'(?:@(\[[^]]*\]) ?)?(?:private |noncomputable )*'
+                     r'(theorem|def|abbrev|instance|attribute|set_option|namespace|section|open|variable|end|import|seal)\b ?(.*)')
+
+
+def commands(cert):
+    """The commands of a certificate, in order: their texts are the whole of it."""
+    out, lines, start, head, comment = [], [], 1, None, False
+
+    def close():
+        nonlocal lines, start, head
+        out.append(Command(start, '\n'.join(lines), head[1] or '', head[2], head[3]))
+        start, lines, head = start + len(lines), [], None
+    for line in cert.split('\n'):
+        match = None if comment else KEYWORD.match(line)
+        if head and (match or line.startswith(('/-', '--')) and not comment):
+            close()
+        comment = (comment or line.startswith('/-')) and '-/' not in line
+        if match and not line.endswith(' in'):
+            head = match
+        lines.append(line)
+    if head is None:
+        raise census.Error(f'line {start} of the certificate begins no command')
+    close()
+    return out
+
+
+def halves(parts, first, last, owners):
+    """Where to cut `parts[first:last]`: near the middle of its text, before a command of another function if
+    there is one in the middle half."""
+    sizes = [len(c.text) for c in parts[first:last]]
+    total, before, places = sum(sizes), 0, []
+    for index, size in enumerate(sizes[:-1], first + 1):
+        before += size
+        places.append((4 * abs(2 * before - total) > 2 * total or owners[index] == owners[index - 1],
+                       abs(2 * before - total), index))
+    return min(places)[2]
+
+
+def cuts(parts, owners):
+    """The first parts of a certificate: ranges of its commands, each of at most `PART_SIZE` characters or one command."""
+    def cut(first, last):
+        if last - first < 2 or sum(len(c.text) for c in parts[first:last]) <= PART_SIZE:
+            return [(first, last)]
+        middle = halves(parts, first, last, owners)
+        return cut(first, middle) + cut(middle, last)
+    return cut(next(i for i, c in enumerate(parts) if c.keyword != 'import'), len(parts))
+
+
+def part_text(parts, first, last, previous, end):
+    """`(text, the certificate's line of each of its lines)` of the part `parts[first:last]` after the module
+    `previous`, if any. A later part sees no `private` theorem, so a part declares it as a public one."""
+    scopes = [[]]
+    for command in parts[:first]:
+        if command.keyword == 'end':
+            scopes.pop()
+        elif command.keyword in ('namespace', 'section'):
+            scopes.append([])
+        if text := command.repeated():
+            scopes[-1].append((command.line, text))
+    chunks = [(c.line, c.text) for c in parts if c.keyword == 'import'] + [(0, f'import {previous}')] * bool(previous)
+    chunks += [chunk for scope in scopes for chunk in scope]
+    chunks += [(c.line, re.sub(r'^private theorem ', 'theorem ', c.text, flags=re.M)) for c in parts[first:last]]
+    lines = [(line + n if line else 0, text) for line, chunk in chunks for n, text in enumerate(chunk.split('\n'))]
+    lines += [(parts[-1].line, text) for text in end.split('\n')]
+    return '\n'.join(text for _, text in lines), [line for line, _ in lines]
 
 
 def lean(directory, limit_mib, *args):
@@ -266,23 +382,59 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB):
 
     gen, cert = files_of(directory)
     status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
-    result = dict(module=errors, errors=[], axioms=None, gen_s=gen_s, gen_mib=peak(), cert_s=0)
+    result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=0, gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
-        audited = directory / 'Audited.lean'
-        audited.write_text(cert.read_text() + AUDIT)
-        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, SEQUENTIAL, audited)
-        reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
-        result.update(errors=errors, axioms=json.loads(reports[0]) if len(reports) == 1 else None)
+        status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, result)
     result.update(status=status, stopped=stopped, mib=peak())
     if stopped and 'MiB' in stopped and limit_mib < MEMORY_MIB:
         return 0
     if status not in (0, 1) and not stopped:
-        print(f'certificate-check: Lean ended with status {status}: {errors[:1]}', file=sys.stderr)
+        print(f'certificate-check: Lean ended with status {status}: {result["errors"][-1:]}', file=sys.stderr)
         return 1
     partial = output.with_suffix(f'.{os.getpid()}')
     partial.write_text(json.dumps(result))
     partial.replace(output)
     return 0
+
+
+def elaborate_parts(directory, text, limit_mib, result):
+    """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
+    in any part. Each part goes on from the modules that are there, so what is left out is in no later one."""
+    parts, functions = commands(text), dict(stems(text))
+    owners = [owner(functions, c.name) for c in parts]
+    todo, previous, worst = cuts(parts, owners)[::-1], '', 0
+    while todo:
+        first, last = todo.pop()
+        name = f"{PARTS}{result['parts']}"
+        path = directory / f'{name}.lean'
+        # JSON's escapes are Lean's.
+        end = WRITE.format(path=json.dumps(str(path.with_suffix('.olean')))) if todo else AUDIT
+        source, lines = part_text(parts, first, last, previous, end)
+        path.write_text(source)
+        status, errors, rest, stopped, seconds = lean(directory, limit_mib, SEQUENTIAL, path)
+        result['parts'] += 1
+        result['cert_s'] = round(result['cert_s'] + seconds, 1)
+        if stopped and last - first > 1:
+            middle = halves(parts, first, last, owners)
+            todo += [(middle, last), (first, middle)]
+            continue
+        if stopped:
+            if first == last or parts[first].keyword != 'theorem' or limit_mib < MEMORY_MIB and 'MiB' in stopped:
+                return status, stopped
+            result['left_out'][parts[first].name] = stopped
+            if not todo:  # the audit is still to come
+                todo.append((last, last))
+            continue
+        result['errors'] += [[lines[min(line, len(lines)) - 1] if line else 0, message] for line, message in errors]
+        if status not in (0, 1):
+            return status, None
+        worst = max(worst, status)
+        if todo:
+            previous = name
+        else:
+            reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
+            result['axioms'] = json.loads(reports[0]) if len(reports) == 1 else None
+    return worst, None
 
 
 def read_result(state, key):
@@ -325,7 +477,7 @@ def module_file(place, module):
 def key_of(unit, work, places, toolchain, memo):
     """The name of the unit's result: its texts, the library and model sources below them, the toolchain."""
     deps = census.load('lean-deps')
-    digest = hashlib.sha256(f'{AUDIT}{TIMEOUT_S} {MEMORY_MIB}'.encode())
+    digest = hashlib.sha256(f'{AUDIT}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {PART_SIZE}'.encode())
     unit.write(work)
     files = files_of(work)
     for path in (*files, *(module_file(place, module) for module, place in model_modules(files, places))):
