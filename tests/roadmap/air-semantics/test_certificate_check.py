@@ -141,11 +141,11 @@ class Parts(unittest.TestCase):
 
     def test_the_cuts_are_the_whole_and_small(self):
         for size in (1, 60, 200, 10 ** 6):
-            cuts = check.cuts(self.parts, self.owners, size)
+            _, _, cuts = check.cuts(PARTED, size)
             self.assertEqual([2, *(last for _, last in cuts)], [*(first for first, _ in cuts), len(self.parts)])
             for first, last in cuts:
                 self.assertTrue(last - first == 1 or sum(len(c.text) for c in self.parts[first:last]) <= size)
-        self.assertEqual(len(check.cuts(self.parts, self.owners, 10 ** 6)), 1)
+        self.assertEqual(len(check.cuts(PARTED, 10 ** 6)[2]), 1)
 
     def test_a_cut_at_a_function(self):
         def parts(*names):
@@ -312,7 +312,7 @@ class Models(unittest.TestCase):
                                (two / 'shared/Base.lean', 'import Lean\n'), (unit / 'x', '')):
                 path.parent.mkdir(parents=True)
                 path.write_text(text)
-            own = check.Unit.of('import ZigLean\nimport Model\n', f'import Air2Lean\nimport {check.GEN}\n')
+            own = check.Unit.of('import ZigLean\nimport Model\n', f'import Air2Lean\nimport {check.GEN}\ndef a := 0\ndef b := 0\n')
             own.write(unit)
 
             def key():

@@ -195,9 +195,10 @@ def owner(functions, name):
     """The function that a theorem or definition of a certificate is named for: the one with the longest stem in the
     name. `functions`: `{function: stem}`."""
     own = name.removeprefix('completeHelpers.')
-    return max((f for f, stem in functions.items()
-                if re.match(rf'(?:air_|lookup_|tick_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own)),
-               key=lambda f: len(functions[f]), default=None)
+    names = {own, re.sub('^(?:air|lookup|tick|policy|entry|frame)_', '', own)}
+    return max((function for function, stem in functions.items()
+                if any(n == stem or n.startswith((f'{stem}_', f'{stem}.')) for n in names)),
+               key=lambda function: len(functions[function]), default=None)
 
 
 def verdict(cert, result):
@@ -260,7 +261,7 @@ class Command:
     def repeated(self):
         """What a later part repeats of it: its effect on the rest of its file."""
         if self.keyword in ('namespace', 'section', 'open', 'variable', 'set_option') \
-                or self.keyword == 'attribute' and self.rest.startswith('[local '):
+                or self.keyword == 'attribute' and self.rest.startswith(('[local ', '[-')):
             return self.text
         return f'attribute {self.attributes} {self.name}' if self.attributes.startswith('[local ') else None
 
@@ -298,19 +299,23 @@ def halves(parts, first, last, owners):
     total, before, places = sum(sizes), 0, []
     for index, size in enumerate(sizes[:-1], first + 1):
         before += size
-        places.append((4 * abs(2 * before - total) > 2 * total or owners[index] == owners[index - 1],
+        places.append((2 * abs(2 * before - total) > total or owners[index] == owners[index - 1],
                        abs(2 * before - total), index))
     return min(places)[2]
 
 
-def cuts(parts, owners, size):
-    """The first parts of a certificate: ranges of its commands, each of at most `size` characters or one command."""
+def cuts(cert, size):
+    """`(commands, their functions, the first parts)` of a certificate: ranges of its commands after the imports, each
+    of at most `size` characters or one command."""
+    parts, functions = commands(cert), dict(stems(cert))
+    owners = [owner(functions, command.name) for command in parts]
+
     def cut(first, last):
         if last - first < 2 or sum(len(c.text) for c in parts[first:last]) <= size:
             return [(first, last)]
         middle = halves(parts, first, last, owners)
         return cut(first, middle) + cut(middle, last)
-    return cut(next(i for i, c in enumerate(parts) if c.keyword != 'import'), len(parts))
+    return parts, owners, cut(next(i for i, c in enumerate(parts) if c.keyword != 'import'), len(parts))
 
 
 def part_text(parts, first, last, previous, end):
@@ -401,9 +406,8 @@ def elaborate_parts(directory, text, limit_mib, part_size, result):
     """Elaborate a certificate part by part into `result`; `(status, reason to stop)`, where status 1 is for an error
     in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
     each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
-    parts, functions = commands(text), dict(stems(text))
-    owners = [owner(functions, c.name) for c in parts]
-    todo, previous, worst = cuts(parts, owners, part_size)[::-1], '', 0
+    parts, owners, ranges = cuts(text, part_size)
+    todo, previous, worst = ranges[::-1], '', 0
     while todo:
         first, last = todo.pop()
         name = f"{PARTS}{len(result['parts'])}"
@@ -476,9 +480,11 @@ def module_file(place, module):
 
 
 def key_of(unit, work, places, toolchain, memo):
-    """The name of the unit's result: its texts, the library and model sources below them, the toolchain."""
+    """The name of the unit's result: its texts, its first parts, the library and model sources below them, the
+    toolchain."""
     deps = census.load('lean-deps')
-    digest = hashlib.sha256(f'{AUDIT}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {PART_SIZE}'.encode())
+    ranges = cuts(unit.cert, PART_SIZE)[2] if unit.size > PART_SIZE else []
+    digest = hashlib.sha256(f'{AUDIT}{WRITE}{TIMEOUT_S} {MEMORY_MIB} {ranges}'.encode())
     unit.write(work)
     files = files_of(work)
     for path in (*files, *(module_file(place, module) for module, place in model_modules(files, places))):
