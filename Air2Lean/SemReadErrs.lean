@@ -113,11 +113,10 @@ theorem decodesUb_boolEncLoose : @DecodesUb _ boolEncLoose := .of_readable fun b
   all_goals rfl
 
 theorem decodesUb_floatEncOf (o : ByteOrder) (fmt : FloatFmt) (c : Option Nat) (ws : List Nat) :
-    @DecodesUb _ (floatEncOf o fmt c ws) := .of_readable fun bs => by
-  refine readable_bind (β := Zig.Float fmt) ?_ fun _ => readable_pure _
-  split
-  · exact readable_intOfBytesOf ..
-  · exact readable_intOfBytes ..
+    @DecodesUb _ (floatEncOf o fmt c ws) := by
+  cases ws
+  · exact .of_readable fun _ => readable_bind (readable_intOfBytesOf ..) fun _ => rfl
+  · exact .of_readable fun _ => readable_bind (readable_intOfBytes ..) fun _ => rfl
 
 theorem readable_handleOfBytes (n : Nat) (bs : Array Byte) : readable (handleOfBytes n bs) = true := by
   unfold handleOfBytes
