@@ -17667,6 +17667,48 @@
         "kind": "proof",
         "target": "Proofs.Sync.Proofs"
       }
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-item-other-place": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "d2c5521c5ebe0ede8bc0fb40cabb09fa2e3bac40432f0707926cad68b6f0cfca"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-payload-other-error": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "739da8aaae20e3a9e508eb864fc2b650a9eae7432998f71a2d9c47e843528805"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-result-concurrent": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "23ea0dbb9cc9c813fad19cdeda2c081d1ebb78dc14ca9ad40ab86432c5c54c23"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-result-other-field": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "b6d66cc40c3b4702cec27c295ac93f26486c3e2ae7ad7222b582b81c25b3ac35"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-result-undefined": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "fe325ce89bcdba94ff78f65c54f80b8a1bf19392a5e3272b97dab5317c5e94c5"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-results-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "entry_sha256": "6bd09680f77abf6206c7915bc34827704df8624b686490a3c7f20ac00c3fdbc9"
     }
   },
   "schema": "air2lean-mutation-kills/1"
