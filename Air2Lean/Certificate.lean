@@ -3325,7 +3325,7 @@ def stepArgs (f : Func) : String :=
 /-- How a step knows that the tagged union in its result is defined: `rule` gives it from the equation of the run
 (`Air2Lean/SemDefined.lean`), for a result with `wraps` (`wrapsOf`) around the union. -/
 inductive DefinedRun where
-  /-- A step without memory, a call in `Zig.MemM`, and one in `Zig.ConcM`, whose rule is of the tree. -/
+  /-- A step without memory, one in `Zig.MemM`, and a call in `Zig.ConcM`, whose rule is of the tree (`Returns`). -/
   | pure | mem | conc
   deriving BEq
 
@@ -3613,20 +3613,22 @@ def DefinedStep.finish (s : DefinedStep) (simp : String → String) : String :=
     -- The other cases have no union: `replace` fails there.
     s!"rcases r with {pat} <;> first | ({known h}) | {simp ""}"
 
+/-- `h`, the equation of a run whose result is `r`, says that `r` is defined. Reducible: a rule of another call would
+unfold both functions. -/
+def DefinedStep.known (s : DefinedStep) : String :=
+  s!"with_reducible_and_instances replace h := {if s.run == .conc then s!"h _ ({s.rule})" else s!"{s.rule} h"}"
+
 /-- The alternatives of `closeAlts` at the step `s`. `same`: also where the step is the last one of an equation
 `f <$> x = x` (`definedCert`). -/
 def DefinedStep.alts (s : DefinedStep) (set opt : String) (conc same : Bool) : Array String :=
   let simp (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{hyp}{set}]"
-  let known := s!"replace h := {s.rule} h"
   let (bind, self, intro) := match s.run, conc with
-    | .pure, false => ("bind_congr_result", "map_self_result", s!"intro r h; {known}")
-    | .mem, false => ("bind_congr_result", "map_self_result", s!"rintro ⟨r, _⟩ h; {known}")
-    | .pure, true => ("bind_congr_pureC", "map_self_pureC", s!"intro r h; {known}")
-    | .mem, true =>
-      let rule := s!"(fun _ ⟨_, _⟩ h => {s.rule} h)"
-      (s!"bind_congr_memC {rule}", s!"map_self_memC {rule}", "intro r h")
-    | .conc, _ => (s!"bind_congr_returns ({s.rule})", s!"map_self_returns ({s.rule})", "intro r h")
-  let alt (start : String) := s!"    | ({start}; {intro}; {s.finish simp})"
+    | .pure, false => ("bind_congr_result", "map_self_result", "intro r h")
+    | .mem, false => ("bind_congr_result", "map_self_result", "rintro ⟨r, _⟩ h")
+    | .pure, true => ("bind_congr_pureC", "map_self_pureC", "intro r h")
+    | .mem, true => ("bind_congr_memC", "map_self_memC", "rintro r ⟨_, _, h⟩")
+    | .conc, _ => ("bind_congr_treeC", "map_self_treeC", "intro r h")
+  let alt (start : String) := s!"    | ({start}; {intro}; {s.known}; {s.finish simp})"
   #[alt s!"refine {bind} ?_"] ++
     -- `flatStep` swaps the sides of an `enumSwitch`.
     if same then #[alt s!"(first | refine {self} ?_ | refine Eq.symm ({self} ?_))"] else #[]
@@ -5319,14 +5321,14 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       if hasUnion callee.source callee.source.ret then
         let s := e.calledFor callee.source
         out := out.push <| bindPrefix s!"({hyp} {args})" "_" "(fun _ h => h)" ++
-          s!"         rintro {if mem then "⟨r, m⟩" else "r"} h; replace h := {s.rule} h\n         {s.finish known})"
+          s!"         rintro {if mem then "⟨r, m⟩" else "r"} h; {s.known}\n         {s.finish known})"
         continue
       out := out.push <|
         bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)" ++
         s!"         rintro {value} _\n         {split})"
   for s in definedSteps decl.source air do
     out := out.push <| s!"      | (refine bind_le_ok _ _ (fun _ h => h) ?_; " ++
-      s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; replace h := {s.rule} h; {s.finish known})"
+      s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; {s.known}; {s.finish known})"
   pure <| out ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",

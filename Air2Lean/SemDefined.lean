@@ -49,11 +49,31 @@ theorem returns_of_map_eq {Tgt : Type} [SpawnTargets Tgt] {x : ConcM Tgt α} {f 
     simp only [Zig.CoN.bind, Zig.CoN.sync.injEq, heq_eq_eq, true_and] at h
     exact fun r m => ih r m (congrFun (congrFun h r) m)
 
-/-- The rest of a tree after a step in memory, for the results of the step (`bind_congr_result`). -/
-theorem bind_congr_memC {Tgt : Type} [SpawnTargets Tgt] {x : MemM α} {Q : α → Prop}
-    (hx : ∀ m r, (x.run m).run = some (.ok r) → Q r.1) {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) :
+section Conc
+variable {Tgt : Type} [SpawnTargets Tgt]
+
+theorem allLeaves_forall {ι : Sort _} {H : ι → Prop} {P : ι → α → Prop} {n : Nat} {y : Zig.CoN Tgt α n}
+    (h : ∀ i, H i → AllLeaves (P i) y) : AllLeaves (fun a => ∀ i, H i → P i a) y := by
+  induction y with
+  | leaf r => rcases r with _ | _ | r <;> first | trivial | exact h
+  | sync op m₀ k ih => exact fun r m => ih r m fun i hi => h i hi r m
+
+/-- The results of a tree have everything that all of them have. -/
+theorem returns_all (x : ConcM Tgt α) : Returns (fun r => ∀ Q : α → Prop, Returns Q x → Q r) x := fun n m =>
+  allLeaves_forall (H := fun Q => Returns Q x) (P := fun Q (r : α × Zig.Mem) => Q r.1) fun _ hQ => hQ n m
+
+/-- The rest of a tree after another one, for the results of that one (`bind_congr_result`). -/
+theorem bind_congr_treeC {x : ConcM Tgt α} {k₁ k₂ : α → ConcM Tgt β}
+    (h : ∀ r, (∀ Q : α → Prop, Returns Q x → Q r) → k₁ r = k₂ r) : x >>= k₁ = x >>= k₂ :=
+  bind_congr_returns (returns_all x) h
+
+/-- `bind_congr_result` after a step in memory. -/
+theorem bind_congr_memC {x : MemM α} {k₁ k₂ : α → ConcM Tgt β}
+    (h : ∀ r, (∃ m m', (x.run m).run = some (.ok (r, m'))) → k₁ r = k₂ r) :
     ConcM.liftMem x >>= k₁ = ConcM.liftMem x >>= k₂ :=
-  bind_congr_returns (LoopMonad.returns_mem (M := ConcM Tgt) hx) h
+  bind_congr_returns (LoopMonad.returns_mem (M := ConcM Tgt) fun m r hr => ⟨m, r.2, hr⟩) h
+
+end Conc
 
 /-! A step that is the last one: mapping its results by `f` changes nothing when each is a fixed point of `f`. -/
 
@@ -64,17 +84,19 @@ theorem map_self_result {x : Result α} {f : α → α} (h : ∀ r, x.run = some
 section Conc
 variable {Tgt : Type} [SpawnTargets Tgt] {f : α → α}
 
-theorem map_self_returns {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x) (h : ∀ r, Q r → f r = r) : f <$> x = x := by
+theorem map_self_treeC {x : ConcM Tgt α} (h : ∀ r, (∀ Q : α → Prop, Returns Q x → Q r) → f r = r) : f <$> x = x := by
   rw [map_eq_pure_bind]
-  exact (bind_congr_returns hx fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
+  exact (bind_congr_treeC fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
 
-theorem map_self_memC {x : MemM α} {Q : α → Prop} (hx : ∀ m r, (x.run m).run = some (.ok r) → Q r.1)
-    (h : ∀ r, Q r → f r = r) : f <$> (ConcM.liftMem x : ConcM Tgt α) = ConcM.liftMem x :=
-  map_self_returns (LoopMonad.returns_mem (M := ConcM Tgt) hx) h
+theorem map_self_memC {x : MemM α} (h : ∀ r, (∃ m m', (x.run m).run = some (.ok (r, m'))) → f r = r) :
+    f <$> (ConcM.liftMem x : ConcM Tgt α) = ConcM.liftMem x := by
+  rw [map_eq_pure_bind]
+  exact (bind_congr_memC fun r hr => congrArg pure (h r hr)).trans (bind_pure _)
 
 theorem map_self_pureC {x : Result α} (h : ∀ r, x.run = some (.ok r) → f r = r) :
-    f <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = ConcM.liftMem (StateT.lift x) :=
-  map_self_returns (LoopMonad.returns_lift (M := ConcM Tgt) fun _ hr => hr) h
+    f <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = ConcM.liftMem (StateT.lift x) := by
+  rw [map_eq_pure_bind]
+  exact (bind_congr_pureC fun r hr => congrArg pure (h r hr)).trans (bind_pure _)
 
 end Conc
 
