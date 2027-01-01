@@ -5550,6 +5550,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     if keeps then
       let (at_, m) := if rm.mem && rm.conc.isNone then (".run m", " (m : Zig.Mem)") else ("", "")
       let genSet := ["air_sem", "mapRes", "id_eq"]
+      -- `s` stays the state that `keep` names.
+      let next := s!"rintro {if at_.isEmpty then "⟨e, t⟩" else "⟨⟨e, t⟩, m⟩"}; cases e <;> {simpAt genSet}"
+      let block := if at_.isEmpty then s!"mapRes id {keep}" else s!"fun r => (mapRes id {keep} r.1, r.2)"
       let proof := if at_.isEmpty then s!"{d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} ({keep} t)"
         else s!"StateT.ext fun m => {d}_loop{n}_kept {va}{" ".intercalate ownXs.toList} ({keep} t) m"
       out := out ++ stepBudget f (allInsts body) ++ #[
@@ -5563,13 +5566,16 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
           let run := s!"{d}_loop{l.id}_keeps {l.views}{holes l.captured} _"
           let run := if at_.isEmpty then s!"({run})" else s!"(Cert.kept_run ({run}) _)"
           #[s!"    | ((first | with_reducible refine Cert.kept_bind {run} ?_ | with_reducible refine Cert.kept_map {run} ?_ | with_reducible refine Cert.kept_self {run} ?_)",
-            s!"       rintro {pat}; cases e <;> {simpAt genSet})"]) ++
-        #["    | (refine bind_congr fun _ => ?_)", "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)",
+            s!"       {next})"]) ++
+        -- A block whose value is a generated state keeps the fields itself.
+        #[s!"    | (with_reducible refine Cert.kept_bind (g := {block}) ?own ?rest",
+          s!"       case' own => {simpAt genSet}", s!"       case' rest => {next})",
+          "    | (refine bind_congr fun _ => ?_)", "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)",
           s!"    | (split <;> {simpAt genSet})", "    | rfl)", "",
         s!"theorem {d}_loop{n}_all {vb}{xBinders} (s : {L}) :",
         s!"    (Zig.loop (Cert.atKept {keep} ({app xs})) {again}).run s = {native} ∧",
         s!"      mapRes id {keep} <$> {native} = {native} :=",
-        s!"  Cert.loop_kept{if rm.mem then "" else "_pure"} (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
+        s!"  Cert.loop_kept{if rm.mem then "" else "_pure"} (b := {app xs}) (a := {again}) (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
         s!"theorem {d}_loop{n}_keeps {vb}{xBinders} (s : {L}) : mapRes id {keep} <$> {native} = {native} :=",
         s!"  ({d}_loop{n}_all {va}{" ".intercalate ownXs.toList} s).2", ""]
     -- The equation of the loops from that of a round; with kept fields, of the loop of `atKept`.

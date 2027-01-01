@@ -25,13 +25,14 @@ def alloc : Inst := ⟨1, 2, .alloc⟩
 /-- What fills the copy `%1` of the parameter, and its cast `%3`. -/
 def fill : List Inst := [⟨2, 8, .store (.inst 1) (.inst 0)⟩, ⟨3, 3, .bitcast false (.inst 1)⟩]
 
-/-- The reason for `f(%0: []u8)` with the body `body`. `escaping`: the locals that the generated code has as stack blocks. -/
-def reasonOf (body : List Inst) (escaping : Array InstId := #[]) : Option String :=
+/-- The reason for `f(%0: []u8)` with the body `body`. `escaping`: the locals that the generated code has as stack blocks;
+`caps`: what its loops capture. -/
+def reasonOf (body : List Inst) (escaping : Array InstId := #[]) (caps : Array (InstId × String) := #[]) : Option String :=
   let f : Func := { dialect := .ofVersion .v0_17_1, name := "f", params := #[1], ret := 1, types, layouts, globals := #[],
                     body := (⟨0, 1, .arg 0⟩ :: body).toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping, byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], dispatches := #[],
-                             loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, #[]) else none }
+                             loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, caps) else none }
   match Certificate.localsReason f shape with
   | .ok () => none
   | .error e => some e
@@ -52,9 +53,9 @@ def checks : List (String × Option String × Option String) := [
   ("copy.parts", reason (items ++ length), none),
   ("copy.loop.before", reason (items ++ looped), none),
   ("copy.loop.read", reason (looped items), none),
-  ("copy.loop.inside", reasonOf (looped (alloc :: fill ++ items)), none),
+  ("copy.loop.inside", reasonOf (looped (alloc :: fill ++ items)) (caps := #[(0, "p0")]), none),
   -- The next round of the semantics starts without the value.
-  ("copy.loop.sets", reasonOf (alloc :: looped (fill ++ items)),
+  ("copy.loop.sets", reasonOf (alloc :: looped (fill ++ items)) (caps := #[(0, "p0")]),
     some "inst 1: a read-only copy that a loop sets and that is allocated before it"),
   -- One side has a stack block: the generated code for a copy, the semantics for a local whose part is written.
   ("copy.escaping", reason items (escaping := #[1]), placed),

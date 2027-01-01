@@ -17,8 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 FIXTURE = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/looplocals'
-FUNCTIONS = ['blockAfter', 'blockInside', 'blockNested', 'blockSwitch', 'blockTwice', 'bump', 'copyBefore', 'copyInside',
-             'copyItems']
+FUNCTIONS = ['blockAfter', 'blockInside', 'blockNested', 'blockSwitch', 'blockTwice', 'bump', 'copyAlone', 'copyBefore',
+             'copyInside', 'copyItems']
 EXPORTS = ['0.14.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.17.1/x86_64-linux']
 CHECKED = {'0.17.1/wasm32-freestanding': ['blockNested', 'bump', 'copyItems'], '0.17.1/x86_64-linux': FUNCTIONS}
 # name -> (text of the generated module, its replacement, the theorem that fails first).

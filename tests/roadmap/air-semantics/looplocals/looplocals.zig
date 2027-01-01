@@ -7,6 +7,15 @@ fn bump(p: *u32) void {
     p.* +%= 1;
 }
 
+/// A copy that is the only field of the generated state.
+pub fn copyAlone(items: []const u32) u32 {
+    const copy = items;
+    const p = &copy;
+    while (true) {
+        if (p.len != 0) return p.ptr[0];
+    }
+}
+
 /// A copy of a word from before the loop, which the canonical AIR has forwarded.
 pub fn copyBefore(x: u32, n: u32) u32 {
     const copy = x;
@@ -122,6 +131,7 @@ pub fn descend(n: u32) u32 {
 }
 
 comptime {
+    _ = &copyAlone;
     _ = &copyBefore;
     _ = &copyInside;
     _ = &copyItems;
