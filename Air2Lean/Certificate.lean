@@ -895,13 +895,14 @@ structure ViewParam where
   /-- The dictionary that the caller names at its read (`namedDict?`); `none` for the registered instance. -/
   dict : Option String
 
+/-- `op` at the type of the items and the dictionary that the caller reads them through. -/
+def ViewParam.atDict (v : ViewParam) (op : String) : String :=
+  match v.dict with
+  | some dict => s!"@{op} ({v.sc.lean}) ({dict})"
+  | none => s!"{op} ({v.sc.lean})"
+
 /-- The caller's read of the items of `slice`. -/
-def ViewParam.readSlice (v : ViewParam) (slice : String) : String :=
-  let item := s!"({v.sc.lean})"
-  let head := match v.dict with
-    | some dict => s!"@Zig.readSlice {item} ({dict})"
-    | none => s!"Zig.readSlice {item}"
-  s!"{head} {v.align} {slice}"
+def ViewParam.readSlice (v : ViewParam) (slice : String) : String := s!"{v.atDict "Zig.readSlice"} {v.align} {slice}"
 
 /-- The Lean type of the slice. -/
 def ViewParam.lean (v : ViewParam) : String := if v.narrow then "Zig.Slice32" else "Zig.Slice"
@@ -2310,6 +2311,19 @@ partial def typedOnTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t :
 /-- The dictionary of the type `t` in the generated code, as a term of the type `Zig.Enc X`. -/
 def StructCtx.dict (c : StructCtx) (f : Func) (t : TyId) (X : String) : String :=
   s!"({(namedDict? c.structNames f t).getD "inferInstance"} : Zig.Enc {X})"
+
+/-- Why a read of the items of the slice parameter `v` of `f` has no error but a read's (`DecodesUb`), as a term
+(`Air2Lean/SemReadErrs.lean`); `none` for a dictionary whose registered instance says so. -/
+def ViewParam.readErrs? (v : ViewParam) (f : Func) (air : String) : Option String :=
+  if memDict f v.item then some s!"Stored.decodesUb ({air}_stored{v.item} {argFuel f v.item})"
+  else if v.dict.isNone then none
+  else match f.types[v.item]? with
+    | some (.int s _) => some s!"intEnc_decodesUb (f := {air}) (s := {bool s}) rfl"
+    | _ => some s!"boolEnc_decodesUb {air}"
+
+/-- Does the read of the items of a slice parameter of `f` need such a fact? -/
+def readsNeedErrs (structNames : Array (String × String)) (f : Func) : Bool :=
+  (viewParams f structNames).toOption.any (·.any fun v => (v.readErrs? f "").isSome)
 
 /-- The proof term of `Stored air.noBody (n + k) t _ _`, as `typedTerm`, for a `storable` type. -/
 partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) (union : String := "union") :
@@ -7127,6 +7141,9 @@ def callersCert (structs : StructCtx) (callers views table : Array Func) (models
     let s := sig f
     let eq := if has views f then exact.getD f.name false else (theoremOf f).2
     exact := exact.insert f.name eq
+    let errs := (← if has views f then viewParams f structs.structNames else pure #[]).filterMap fun v => (v.readErrs? f (air f)).map (v, ·)
+    for (v, proof) in errs do
+      out := out.push s!"theorem {d}_readErrs{v.idx} : {v.atDict "DecodesUb"} :=\n  {proof}"
     out := out ++ #[
       s!"/-- `{f.name}` answers its callers as `callGen`. -/",
       s!"theorem {d}_callee : ∀ args, {agrees f eq} := by",
@@ -7135,7 +7152,8 @@ def callersCert (structs : StructCtx) (callers views table : Array Func) (models
     if has views f then
       let vs ← viewSig structs f false
       let ready := conjIntro <| vs.views.toList.map fun v => s!"(fun s h => by cases h; exact ⟨a{v.idx}, r{v.idx}⟩)"
-      out := out ++ #["    intro m m' hn", s!"    rw [callGen_{d} {s.argNames}]"] ++
+      out := out ++ errs.map (fun (v, _) => s!"    haveI := {d}_readErrs{v.idx}") ++
+        #["    intro m m' hn", s!"    rw [callGen_{d} {s.argNames}]"] ++
         (vs.views.map fun v => s!"    refine RelN.readSlice hn fun a{v.idx} m' hn r{v.idx} => ?_") ++ #[
         s!"    have ha := {d}_answer m [{vs.encArgs}] m hn.left.entries",
         s!"      (by simp only [viewReady]; exact {ready}) (UpToReads.refl m)",
@@ -7785,6 +7803,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
+      (if !callers.isEmpty && frag.any fun f => isView f memFuncs && readsNeedErrs parts.structNames f then
+        "\nimport Air2Lean.SemReadErrs" else "") ++
       (if frag.any checksShift then "\nimport Air2Lean.SemShift" else "") ++
       (if models.any (!calledDirectly program ·.func.name) then "\nimport Air2Lean.CertTaken" else "") ++
       (if (certTargets parts.spawn frag).1.any (·.wrapped.any id) then "\nimport Air2Lean.CertSpawn" else "") ++
