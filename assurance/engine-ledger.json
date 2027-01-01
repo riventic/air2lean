@@ -4061,6 +4061,16 @@
    "deletion_plan": "No workaround: the functions are refused (`Certificate.instReason`)."
   },
   {
+   "id": "cert-repr-cast-unions",
+   "title": "No certificate for a `@bitCast` through the bytes in memory of an array with tagged unions",
+   "status": "open",
+   "requester": "V02, claude/v02-bit-casts (PR #1738, 2027-01-01)",
+   "progress": "Not started. Such a cast (up to Zig 0.16) reads each part with the dictionary of a cast, where an optional's flag byte other than 0 or 1 is `.unspecified` and an error is its code. The memory rules of arrays, tuples and structs hold over any dictionaries of the parts (`Sem.StoredBy`, `TupleBy`); the rule of a tagged union (`StoredAlts`, `Stored.union`) holds only over the dictionaries of memory.",
+   "request": "State `StoredAlts` and `Stored.union` over any dictionaries of the payloads, as `StoredBy`, and add the arm to `Certificate.reprStoredTerm`. Fixtures: `auto_items.unionPayload1`, `auto_items.unionsToInt`, `tuple_fields.intToTaggedFields`, `struct_fields.intToStructUnions` and `union_payloads` of tests/roadmap/packed-casts.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround: the functions are refused (`Certificate.instReason`)."
+  },
+  {
    "id": "cert-unchecked-slicing",
    "title": "No certificate for a slicing that Sema does not check",
    "status": "open",

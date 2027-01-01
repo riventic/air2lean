@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 387 rows, 101 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 388 rows, 102 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -122,6 +122,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [certificate-literal-lane-cast](#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | V02, coordinator (2026-12-31) | - | None: nothing works around it. |
 | [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
 | [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
+| [cert-repr-cast-unions](#row-cert-repr-cast-unions) | No certificate for a `@bitCast` through the bytes in memory of an array with tagged unions | V02, claude/v02-bit-casts (PR #1738, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
 | [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
 | [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
@@ -4486,6 +4487,17 @@ Status: **open**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
 Progress: Not started. With a count out of range the semantics is `.illegal` at the shift, the generated code goes on to Sema's panic, so the two are not equal.
 
 Request: Move the shift behind its check before the certificate, as `Canon` moves a pointer formation (docs/air-semantics.md, Moving a pointer formation later), which holds up to `≼`. Fixtures: `right` of tests/roadmap/air-semantics/shift_counts, `mixedShr` of tests/roadmap/illegal-behavior/shift-air and `shift.shr40` of tests/roadmap/bitops-native.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
+
+<a id="row-cert-repr-cast-unions"></a>
+### #cert-repr-cast-unions No certificate for a `@bitCast` through the bytes in memory of an array with tagged unions
+
+Status: **open**. Requester: V02, claude/v02-bit-casts (PR #1738, 2027-01-01).
+
+Progress: Not started. Such a cast (up to Zig 0.16) reads each part with the dictionary of a cast, where an optional's flag byte other than 0 or 1 is `.unspecified` and an error is its code. The memory rules of arrays, tuples and structs hold over any dictionaries of the parts (`Sem.StoredBy`, `TupleBy`); the rule of a tagged union (`StoredAlts`, `Stored.union`) holds only over the dictionaries of memory.
+
+Request: State `StoredAlts` and `Stored.union` over any dictionaries of the payloads, as `StoredBy`, and add the arm to `Certificate.reprStoredTerm`. Fixtures: `auto_items.unionPayload1`, `auto_items.unionsToInt`, `tuple_fields.intToTaggedFields`, `struct_fields.intToStructUnions` and `union_payloads` of tests/roadmap/packed-casts.
 
 Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
 

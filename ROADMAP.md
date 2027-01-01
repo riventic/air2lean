@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(387 rows: 101 open, 286 closed); the open rows are [below](#open-engine-rows).
+(388 rows: 102 open, 286 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -242,6 +242,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [certificate-literal-lane-cast](docs/engine-ledger.md#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | - |
 | [cert-made-run-time](docs/engine-ledger.md#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | - |
 | [cert-shift-before-check](docs/engine-ledger.md#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | - |
+| [cert-repr-cast-unions](docs/engine-ledger.md#row-cert-repr-cast-unions) | No certificate for a `@bitCast` through the bytes in memory of an array with tagged unions | - |
 | [cert-unchecked-slicing](docs/engine-ledger.md#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | - |
 | [cert-packed-constant](docs/engine-ledger.md#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | - |
 | [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
