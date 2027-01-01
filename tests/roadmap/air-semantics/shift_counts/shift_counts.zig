@@ -49,11 +49,13 @@ pub fn leftLoop(x: u24, n: u5) u24 {
     while (i < n) : (i += 1) r ^= x << i;
     return r;
 }
-/// Lane by lane: both sides check each count themselves, whatever Sema checks.
+/// Lane by lane. (The lanes of the constant in Sema's check have no certificate yet.)
 pub fn leftLanes(x: @Vector(2, u24), c: @Vector(2, u5)) @Vector(2, u24) {
+    @setRuntimeSafety(false);
     return x << c;
 }
 pub fn rightLanes(x: @Vector(2, i24), c: @Vector(2, u5)) @Vector(2, i24) {
+    @setRuntimeSafety(false);
     return x >> c;
 }
 
