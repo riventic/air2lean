@@ -7195,8 +7195,8 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         "    exact RelN.answer (run_congr ..) hn ha"]
     else if eq then
       out := out ++ #[
-        "    funext m",
-        s!"    show (run program {str f.name} _).run m = (callGen {str f.name} _).run m",
+        -- Not `funext` and `show`: the kernel then compares the two runs as functions, and unfolds the program.
+        "    refine StateT.ext fun m => ?_",
         s!"    rw [callGen_{d} {s.argNames}, ← runOn_eq_run{calledOk table models} closed (by decide), {(theoremOf f).1} {s.argNames} m]",
         "    simp only [air_sem]"]
     else
