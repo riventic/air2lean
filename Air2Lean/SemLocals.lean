@@ -167,23 +167,14 @@ theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toLi
 
 /-! ## Steps through a pointer
 
-A `load`, a `store` and a `struct_field_ptr` select their arm by the value of their pointer: a register local or a
-part of it, a read-only copy, an address. `simp` normalizes the arms of such a selection once with the value
-unknown and again when it is known, and a `store` (which binds what a read-only copy gets, `Env.hold`) does so with
-the rest of the body: `n` of them cost `2 ^ n`. Here each selection is a function of its own, with one law for
-each value that decides it, so `simp` opens it only then; and `execInst_store` has the rest of the body under no
-binder of the store's. -/
+A `struct_field_ptr` and a pointer to a part of a slice select their arm by the value of their pointer: a register
+local or a part of it, a read-only copy, an address. `simp` would normalize the arms of such a selection once with the
+value unknown and again when it is known. Here each selection is a function of its own, with one law for each value
+that decides it, so `simp` opens it only then. A `load` and a `store` have their value first by the order of the steps
+(`Air2Lean/SemRun.lean`). -/
 
 namespace Cert
 open Zig
-
-/-- The environment after the store of `v` through `p`, as a function of the one before. -/
-def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
-  match (operand f env p).run with
-  | some (.ok .refNew) => match (refStore f env p v).run with
-    | some (.ok w) => env.hold p (some w)
-    | _ => env
-  | _ => env
 
 /-- What an instruction reads after the store that gave the read-only copy `a` its value `w`. -/
 theorem hold_inst (env : Env) (a : InstId) (w : Value) (j : InstId) :
@@ -193,8 +184,6 @@ theorem hold_inst (env : Env) (a : InstId) (w : Value) (j : InstId) :
 theorem lift_pure {σ α : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (a : α) :
     (StateT.lift (pure a) : StateT σ m α) = pure a := by
   apply StateT.ext; intro s; simp only [StateT.run_lift, StateT.run_pure, pure_bind]
-
-theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
 
 theorem cellRead_whole (f : Func) (t : TyId) (v : Value) : cellRead f t (some v) [] =
     if valOk (tyOf f t) v then pure v
@@ -289,77 +278,13 @@ theorem slicePartAt_ptr (len : Bool) (p : Zig.Ptr) : slicePartAt f env ty base l
 
 end
 
-section
-variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
-  [BodyMonad M Tgt] (c : Ctx M) (env : Env) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst)
-
-/-- What a `load` does at the value `w` of its pointer (`execInst`). -/
-def loadAt (w : Value) : StateT Frame M Value :=
-  match w with
-  | .cell k _ path => do liftR (cellRead c.func ty ((← get).cells k) path)
-  | .ref t v => liftR (if t = ty then pure v else stuck)
-  | _ => onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩))
-
-theorem execInst_load : execInst c ⟨id, ty, .load p⟩ rest env = (do
-    let v ← liftR (operand c.func env p) >>= fun w => loadAt c env id ty p w
-    execBody c rest (env.set id ty v)) := by
-  simp only [execInst]; rfl
-
-theorem loadAt_cell (k : InstId) (pt : TyId) (path : List Nat) : loadAt c env id ty p (.cell k pt path) =
-    (do liftR (cellRead c.func ty ((← get).cells k) path)) := rfl
-theorem loadAt_ref (t : TyId) (v : Value) : loadAt c env id ty p (.ref t v) =
-    liftR (if t = ty then pure v else stuck) := rfl
-theorem loadAt_ptr (q : Zig.Ptr) : loadAt c env id ty p (.ptr q) =
-    onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩)) := rfl
-
-/-- What a `store` does at the value `w` of its pointer (`execInst`), but for the value that a read-only copy
-gets (`Env.held`). -/
-def storeAt (w : Value) : StateT Frame M Unit :=
-  match w with
-  | .cell k pt path => do
-    let x ← liftR (cellVal c.func env v)
-    let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
-    modify (·.setCell k w)
-  | .refNew => do let _ ← liftR (refStore c.func env p v)
-  | _ => do
-    let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩ (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
-
-theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env id ty p v (.cell k pt path) = (do
-    let x ← liftR (cellVal c.func env v)
-    let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
-    modify (·.setCell k w)) := rfl
-theorem storeAt_refNew : storeAt c env id ty p v .refNew = (do let _ ← liftR (refStore c.func env p v)) := rfl
-theorem storeAt_ptr (q : Zig.Ptr) : storeAt c env id ty p v (.ptr q) =
-    (do let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩
-          (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))) := rfl
-
-theorem execInst_store [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] :
-    execInst c ⟨id, ty, .store p v⟩ rest env = (do
-      liftR (operand c.func env p) >>= fun w => storeAt c env id ty p v w
-      execBody c rest ((env.held c.func p v).set id ty .void)) := by
-  simp only [execInst, bind_assoc]
-  unfold Env.held
-  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
-  · rw [h, liftR_stuck_bind, liftR_stuck_bind]
-  · rw [h, liftR_throw_bind, liftR_throw_bind]
-  · rw [h, liftR_pure_bind, liftR_pure_bind]
-    cases x
-    case refNew =>
-      simp only [run_pure_result, storeAt, bind_assoc, map_eq_pure_bind, pure_bind]
-      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩
-      · rw [h, liftR_stuck_bind, liftR_stuck_bind]
-      · rw [h, liftR_throw_bind, liftR_throw_bind]
-      · rw [h, liftR_pure_bind, liftR_pure_bind]; rfl
-    all_goals simp only [run_pure_result, storeAt, bind_assoc, pure_bind, Env.hold_none]
-end
-
 /-- `ptrProject_elem_zero` at the literal that `simp` writes a constant index as. -/
 theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size (BitVec.ofNat 64 0)) = pure p :=
   ptrProject_elem_zero p size
 
-attribute [air_sem ↓] evalMem_fieldPtr evalMem_slicePart execInst_load execInst_store
-attribute [air_sem] slicePartAt_ref slicePartAt_ptr fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
-  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held hold_inst run_pure_result
+attribute [air_sem ↓] evalMem_fieldPtr evalMem_slicePart
+attribute [air_sem] slicePartAt_ref slicePartAt_ptr fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr
+  lift_pure ptrProject_elem_lit_zero hold_inst
   cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart
 
 end Cert
