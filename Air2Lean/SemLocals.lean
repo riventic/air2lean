@@ -185,6 +185,10 @@ def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
     | _ => env
   | _ => env
 
+/-- What an instruction reads after the store that gave the read-only copy `a` its value `w`. -/
+theorem hold_inst (env : Env) (a : InstId) (w : Value) (j : InstId) :
+    env.hold (.inst a) (some w) j = if j = a then (env a).map fun q => (q.1, w) else env j := rfl
+
 /-- The value of a pointer operand reaches the arm that it selects as soon as it is known. -/
 theorem lift_pure {σ α : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (a : α) :
     (StateT.lift (pure a) : StateT σ m α) = pure a := by
@@ -253,8 +257,8 @@ theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (
 `fieldPtrAt`. -/
 def slicePartAt (len : Bool) (w : Value) : MemM Value :=
   match w with
-  | .ref t v => match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck
   | _ => do
     let (q, _) ← StateT.lift (ptrOperand f env base)
@@ -270,8 +274,8 @@ theorem evalMem_slicePart (len : Bool) : evalMem f env ⟨id, ty, .sliceFieldPtr
   simp only [evalMem]; rfl
 
 theorem slicePartAt_ref (len : Bool) (t : TyId) (v : Value) : slicePartAt f env ty base len (.ref t v) =
-    match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck := rfl
 
 theorem slicePartAt_ptr (len : Bool) (p : Zig.Ptr) : slicePartAt f env ty base len (.ptr p) = (do
@@ -294,7 +298,7 @@ def loadAt (w : Value) : StateT Frame M Value :=
   match w with
   | .cell k _ path => do liftR (cellRead c.func ty ((← get).cells k) path)
   | .ref t v => liftR (if t = ty then pure v else stuck)
-  | _ => liftMem (evalMem c.func env ⟨id, ty, .load p⟩)
+  | _ => onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩))
 
 theorem execInst_load : execInst c ⟨id, ty, .load p⟩ rest env = (do
     let v ← liftR (operand c.func env p) >>= fun w => loadAt c env id ty p w
@@ -306,7 +310,7 @@ theorem loadAt_cell (k : InstId) (pt : TyId) (path : List Nat) : loadAt c env id
 theorem loadAt_ref (t : TyId) (v : Value) : loadAt c env id ty p (.ref t v) =
     liftR (if t = ty then pure v else stuck) := rfl
 theorem loadAt_ptr (q : Zig.Ptr) : loadAt c env id ty p (.ptr q) =
-    liftMem (evalMem c.func env ⟨id, ty, .load p⟩) := rfl
+    onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .load p⟩ (liftMem (evalMem c.func env ⟨id, ty, .load p⟩)) := rfl
 
 /-- What a `store` does at the value `w` of its pointer (`execInst`), but for the value that a read-only copy
 gets (`Env.held`). -/
@@ -317,7 +321,8 @@ def storeAt (w : Value) : StateT Frame M Unit :=
     let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
     modify (·.setCell k w)
   | .refNew => do let _ ← liftR (refStore c.func env p v)
-  | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)
+  | _ => do
+    let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩ (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
 
 theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env id ty p v (.cell k pt path) = (do
     let x ← liftR (cellVal c.func env v)
@@ -325,7 +330,8 @@ theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env 
     modify (·.setCell k w)) := rfl
 theorem storeAt_refNew : storeAt c env id ty p v .refNew = (do let _ ← liftR (refStore c.func env p v)) := rfl
 theorem storeAt_ptr (q : Zig.Ptr) : storeAt c env id ty p v (.ptr q) =
-    (do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)) := rfl
+    (do let _ ← onEnv c.prog.toProgramEnv c.func env ⟨id, ty, .store p v⟩
+          (liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))) := rfl
 
 theorem execInst_store [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] :
     execInst c ⟨id, ty, .store p v⟩ rest env = (do
@@ -353,7 +359,7 @@ theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (
 
 attribute [air_sem ↓] evalMem_fieldPtr evalMem_slicePart execInst_load execInst_store
 attribute [air_sem] slicePartAt_ref slicePartAt_ptr fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
-  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held run_pure_result
+  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held hold_inst run_pure_result
   cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart
 
 end Cert

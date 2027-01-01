@@ -193,8 +193,13 @@ if [ "${3:-}" = "--run" ]; then
   for name in step fixedCapture blockCapture nested crossed ranges boolLoop fieldCollision plainExit blockDispatch nestedExit innerValue countdown; do
     printf '// mocked generated source\n' > "$output/$name.lean"
   done
+  printf '{}\n' > "$output/countdown.json"
 fi
 ''')
+        # The committed AIR and translation of the nested machine, as the mocks write them.
+        for name, text in (("air/countdown.json", "{}\n"), ("Countdown/Gen.lean", "// mocked translation\n")):
+            (script.parent/name).parent.mkdir()
+            (script.parent/name).write_text(text)
         # The stale-olean guard (scripts/lean-deps.py) is logged apart, so the tool log stays exact.
         self.write_stub(bins/"python3", '''if [ "${2:-}" = "scripts/lean-deps.py" ]; then
   printf '%s\n' "python3 $*" >> "$DISPATCH_MOCK_LOG.lean-deps"; exit 0
@@ -238,6 +243,8 @@ printf '// mocked translation\n' > "$2"
                     ("0.17.1", ["--synthetic-only"], True, False)]:
                 log = Path(env["DISPATCH_MOCK_LOG"])
                 log.write_text("")
+                lean_deps = Path(env["DISPATCH_MOCK_LOG"] + ".lean-deps")
+                lean_deps.write_text("")
                 result = subprocess.run(["bash", str(script), *args],
                     env=dict(env, AIR2LEAN_DISPATCH_ZIG_VERSION=version),
                     capture_output=True, text=True, timeout=10)
@@ -248,12 +255,16 @@ printf '// mocked translation\n' > "$2"
                 self.assertEqual(any("Emitter.lean" in line for line in lines), synthetic)
                 self.assertEqual(any("mutations.py" in line for line in lines), synthetic)
                 self.assertEqual(sum("/generated/" in line and line.startswith("lake env lean -R") for line in lines), 13 if synthetic else 0)
-                # Compiled and audited through the theorem universe gate (F2), not only elaborated.
-                self.assertEqual(any(line.startswith("python3 -B scripts/theorem_universe.py gate tests/roadmap/dispatch/CountdownProof.lean")
-                                     for line in lines), synthetic)
+                self.assertEqual("CountdownProof.lean" in lean_deps.read_text(), synthetic)
+                # Its translation and its generated loop invariants are the committed ones.
+                self.assertEqual(any(line.startswith("translator tests/roadmap/dispatch/air ") for line in lines), synthetic)
+                self.assertIs("python3 -B scripts/invgen.py check --offline tests/roadmap/dispatch/Countdown/Inv.lean"
+                              in lines, synthetic)
                 self.assertEqual(sum(line == "zig version" for line in lines), 2 if native_run else 0)
-                for marker in ("zig test", "zig build-obj", "python3 tests/roadmap/dispatch/native_checks.py", "translator "):
+                for marker in ("zig test", "zig build-obj", "python3 tests/roadmap/dispatch/native_checks.py"):
                     self.assertEqual(any(line.startswith(marker) for line in lines), native_run)
+                self.assertEqual(any(line.startswith("translator ") and "--prefix source." in line for line in lines),
+                                 native_run)
                 self.assertEqual(any("/native.lean" in line and line.startswith("lake env lean -R") for line in lines), native_run)
                 exports.extend(line for line in lines if line.startswith("export-dir "))
             self.assertEqual(len(exports), 4)

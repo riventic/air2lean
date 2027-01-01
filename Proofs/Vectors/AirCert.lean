@@ -72,8 +72,7 @@ stays trusted:
 * `vectors.xorLanes` trusted-Canon: none
 -/
 
-noncomputable def source_0 : _root_.Air2Lean.Func :=
-(@_root_.Air2Lean.Func.mk
+noncomputable def shared_0 : @_root_.Air2Lean.Dialect :=
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
 "x86_64"
@@ -142,6 +141,826 @@ noncomputable def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool
 @_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
+
+noncomputable def shared_1 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 16)
+(@_root_.instOfNatNat
+(nat_lit 16))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_2 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 16)
+(@_root_.instOfNatNat
+(nat_lit 16))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 16)
+(@_root_.instOfNatNat
+(nat_lit 16))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.true
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_3 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_4 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_5 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_6 : @_root_.Air2Lean.RawValues :=
+(@_root_.Air2Lean.RawValues.mk
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))
+
+noncomputable def shared_7 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.nil
+@_root_.Air2Lean.Ty))))))
+
+noncomputable def shared_8 : (@_root_.Array
+@_root_.Air2Lean.Layout) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Layout
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_2
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_3
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.nil
+@_root_.Air2Lean.Layout))))))
+
+noncomputable def shared_9 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 3)
+(@_root_.instOfNatNat
+(nat_lit 3))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.nil
+@_root_.Air2Lean.Ty))))))
+
+noncomputable def shared_10 : (@_root_.Array
+@_root_.Air2Lean.Layout) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Layout
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_2
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_3
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.nil
+@_root_.Air2Lean.Layout))))))
+
+noncomputable def shared_11 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.float
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.nil
+@_root_.Air2Lean.Ty))))))
+
+noncomputable def shared_12 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.true
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.nil
+@_root_.Air2Lean.Ty))))))
+
+noncomputable def shared_13 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.true
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_14 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+
+noncomputable def shared_15 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.true
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.bool
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.other
+"fn () noreturn")
+(@_root_.List.nil
+@_root_.Air2Lean.Ty)))))))
+
+noncomputable def shared_16 : (@_root_.Array
+@_root_.Air2Lean.Layout) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Layout
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_3
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_14
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.nil
+@_root_.Air2Lean.Layout)))))))
+
+noncomputable def shared_17 : (@_root_.Array
+@_root_.Air2Lean.Layout) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Layout
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_2
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_2
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_3
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.nil
+@_root_.Air2Lean.Layout))))))))
+
+noncomputable def shared_18 : (@_root_.Array
+@_root_.Air2Lean.Ty) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Ty
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 3)
+(@_root_.instOfNatNat
+(nat_lit 3))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.void
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.vector
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.true
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.bool
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.other
+"fn () noreturn")
+(@_root_.List.nil
+@_root_.Air2Lean.Ty)))))))))
+
+noncomputable def shared_19 : (@_root_.Array
+@_root_.Air2Lean.Layout) :=
+(@_root_.List.toArray
+@_root_.Air2Lean.Layout
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_2
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_3
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_13
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_5
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_14
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+shared_4
+(@_root_.List.nil
+@_root_.Air2Lean.Layout)))))))))
+
+attribute [local air_sem] shared_0 shared_1 shared_2 shared_3 shared_4 shared_5 shared_6 shared_7 shared_8 shared_9 shared_10 shared_11 shared_12 shared_13 shared_14 shared_15 shared_16 shared_17 shared_18 shared_19
+
+noncomputable def source_0 : _root_.Air2Lean.Func :=
+(@_root_.Air2Lean.Func.mk
+shared_0
 "vectors.addTo"
 (@_root_.List.toArray
 @_root_.Nat
@@ -362,324 +1181,19 @@ noncomputable def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_1
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.nil
 @_root_.Air2Lean.Layout)))))))
 (@_root_.List.toArray
@@ -753,32 +1267,7 @@ noncomputable def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -799,74 +1288,7 @@ noncomputable def source_0 : _root_.Air2Lean.Func :=
 
 noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.andLanes"
 (@_root_.List.toArray
 @_root_.Nat
@@ -986,292 +1408,8 @@ noncomputable def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -1346,32 +1484,7 @@ noncomputable def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -1392,74 +1505,7 @@ noncomputable def source_1 : _root_.Air2Lean.Func :=
 
 noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.checkedAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1612,292 +1658,8 @@ noncomputable def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 2))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_9
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -1972,32 +1734,7 @@ noncomputable def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -2018,74 +1755,7 @@ noncomputable def source_2 : _root_.Air2Lean.Func :=
 
 noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.fDot"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2259,291 +1929,8 @@ noncomputable def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 3))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.float
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_11
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -2618,32 +2005,7 @@ noncomputable def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -2664,74 +2026,7 @@ noncomputable def source_3 : _root_.Air2Lean.Func :=
 
 noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.fMax"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2851,291 +2146,8 @@ noncomputable def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.float
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_11
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -3210,32 +2222,7 @@ noncomputable def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -3256,74 +2243,7 @@ noncomputable def source_4 : _root_.Air2Lean.Func :=
 
 noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.fMin"
 (@_root_.List.toArray
 @_root_.Nat
@@ -3443,291 +2363,8 @@ noncomputable def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.float
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_11
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -3802,32 +2439,7 @@ noncomputable def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -3848,74 +2460,7 @@ noncomputable def source_5 : _root_.Air2Lean.Func :=
 
 noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.interleave"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4104,292 +2649,8 @@ noncomputable def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 2))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_9
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -4464,32 +2725,7 @@ noncomputable def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -4510,74 +2746,7 @@ noncomputable def source_6 : _root_.Air2Lean.Func :=
 
 noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.maxLane"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4697,292 +2866,8 @@ noncomputable def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_12
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -5057,32 +2942,7 @@ noncomputable def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -5103,74 +2963,7 @@ noncomputable def source_7 : _root_.Air2Lean.Func :=
 
 noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.minLane"
 (@_root_.List.toArray
 @_root_.Nat
@@ -5290,292 +3083,8 @@ noncomputable def source_8 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_12
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -5650,32 +3159,7 @@ noncomputable def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -5696,74 +3180,7 @@ noncomputable def source_8 : _root_.Air2Lean.Func :=
 
 noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.orLanes"
 (@_root_.List.toArray
 @_root_.Nat
@@ -5883,292 +3300,8 @@ noncomputable def source_9 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -6243,32 +3376,7 @@ noncomputable def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -6289,74 +3397,7 @@ noncomputable def source_9 : _root_.Air2Lean.Func :=
 
 noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.pick"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6591,384 +3632,22 @@ noncomputable def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_13
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_14
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.nil
 @_root_.Air2Lean.Layout))))))))
 (@_root_.List.toArray
@@ -7045,32 +3724,7 @@ noncomputable def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -7091,74 +3745,7 @@ noncomputable def source_10 : _root_.Air2Lean.Func :=
 
 noncomputable def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.reverse"
 (@_root_.List.toArray
 @_root_.Nat
@@ -7315,292 +3902,8 @@ noncomputable def source_11 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_9
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -7675,32 +3978,7 @@ noncomputable def source_11 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -7721,74 +3999,7 @@ noncomputable def source_11 : _root_.Air2Lean.Func :=
 
 noncomputable def source_12 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.sMod"
 (@_root_.List.toArray
 @_root_.Nat
@@ -8075,341 +4286,8 @@ noncomputable def source_12 : _root_.Air2Lean.Func :=
 (nat_lit 8))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.bool
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"fn () noreturn")
-(@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))
+shared_15
+shared_16
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -8494,32 +4372,7 @@ noncomputable def source_12 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -8540,74 +4393,7 @@ noncomputable def source_12 : _root_.Air2Lean.Func :=
 
 noncomputable def source_13 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.sRem"
 (@_root_.List.toArray
 @_root_.Nat
@@ -8894,341 +4680,8 @@ noncomputable def source_13 : _root_.Air2Lean.Func :=
 (nat_lit 8))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.bool
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"fn () noreturn")
-(@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))
+shared_15
+shared_16
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -9313,32 +4766,7 @@ noncomputable def source_13 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -9359,74 +4787,7 @@ noncomputable def source_13 : _root_.Air2Lean.Func :=
 
 noncomputable def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.satAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -9579,292 +4940,8 @@ noncomputable def source_14 : _root_.Air2Lean.Func :=
 (nat_lit 2))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_9
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -9939,32 +5016,7 @@ noncomputable def source_14 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -9985,74 +5037,7 @@ noncomputable def source_14 : _root_.Air2Lean.Func :=
 
 noncomputable def source_15 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.splatAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -10269,292 +5254,8 @@ noncomputable def source_15 : _root_.Air2Lean.Func :=
 (nat_lit 3))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -10629,32 +5330,7 @@ noncomputable def source_15 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -10675,74 +5351,7 @@ noncomputable def source_15 : _root_.Air2Lean.Func :=
 
 noncomputable def source_16 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.twiceInMem"
 (@_root_.List.toArray
 @_root_.Nat
@@ -11053,379 +5662,22 @@ noncomputable def source_16 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_1
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.nil
 @_root_.Air2Lean.Layout))))))))
 (@_root_.List.toArray
@@ -11512,32 +5764,7 @@ noncomputable def source_16 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -11558,74 +5785,7 @@ noncomputable def source_16 : _root_.Air2Lean.Func :=
 
 noncomputable def source_17 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.uDotWrap"
 (@_root_.List.toArray
 @_root_.Nat
@@ -11799,292 +5959,8 @@ noncomputable def source_17 : _root_.Air2Lean.Func :=
 (nat_lit 3))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -12159,32 +6035,7 @@ noncomputable def source_17 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -12205,74 +6056,7 @@ noncomputable def source_17 : _root_.Air2Lean.Func :=
 
 noncomputable def source_18 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.uMinLane"
 (@_root_.List.toArray
 @_root_.Nat
@@ -12392,292 +6176,8 @@ noncomputable def source_18 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -12752,32 +6252,7 @@ noncomputable def source_18 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -12798,74 +6273,7 @@ noncomputable def source_18 : _root_.Air2Lean.Func :=
 
 noncomputable def source_19 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vAbs"
 (@_root_.List.toArray
 @_root_.Nat
@@ -13038,390 +6446,7 @@ noncomputable def source_19 : _root_.Air2Lean.Func :=
 (nat_lit 32))))
 (@_root_.List.nil
 @_root_.Air2Lean.Ty))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))))
+shared_17
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -13496,32 +6521,7 @@ noncomputable def source_19 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -13542,74 +6542,7 @@ noncomputable def source_19 : _root_.Air2Lean.Func :=
 
 noncomputable def source_20 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vBits"
 (@_root_.List.toArray
 @_root_.Nat
@@ -13835,292 +6768,8 @@ noncomputable def source_20 : _root_.Air2Lean.Func :=
 (nat_lit 5))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_9
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -14195,32 +6844,7 @@ noncomputable def source_20 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -14241,74 +6865,7 @@ noncomputable def source_20 : _root_.Air2Lean.Func :=
 
 noncomputable def source_21 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vDiv"
 (@_root_.List.toArray
 @_root_.Nat
@@ -15007,497 +7564,8 @@ noncomputable def source_21 : _root_.Air2Lean.Func :=
 (nat_lit 18))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst))))))))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.bool
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"fn () noreturn")
-(@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))))
+shared_18
+shared_19
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -15592,32 +7660,7 @@ noncomputable def source_21 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -15638,74 +7681,7 @@ noncomputable def source_21 : _root_.Air2Lean.Func :=
 
 noncomputable def source_22 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vLess"
 (@_root_.List.toArray
 @_root_.Nat
@@ -15941,384 +7917,22 @@ noncomputable def source_22 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_13
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_14
 (@_root_.List.nil
 @_root_.Air2Lean.Layout))))))))
 (@_root_.List.toArray
@@ -16395,32 +8009,7 @@ noncomputable def source_22 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -16441,74 +8030,7 @@ noncomputable def source_22 : _root_.Air2Lean.Func :=
 
 noncomputable def source_23 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vMinMax"
 (@_root_.List.toArray
 @_root_.Nat
@@ -16747,260 +8269,7 @@ noncomputable def source_23 : _root_.Air2Lean.Func :=
 (nat_lit 32))))
 (@_root_.List.nil
 @_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_10
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -17075,32 +8344,7 @@ noncomputable def source_23 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -17121,74 +8365,7 @@ noncomputable def source_23 : _root_.Air2Lean.Func :=
 
 noncomputable def source_24 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vMod"
 (@_root_.List.toArray
 @_root_.Nat
@@ -17547,497 +8724,8 @@ noncomputable def source_24 : _root_.Air2Lean.Func :=
 (nat_lit 9))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.true
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.bool
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"fn () noreturn")
-(@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))))
+shared_18
+shared_19
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -18122,32 +8810,7 @@ noncomputable def source_24 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -18168,74 +8831,7 @@ noncomputable def source_24 : _root_.Air2Lean.Func :=
 
 noncomputable def source_25 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vNarrow"
 (@_root_.List.toArray
 @_root_.Nat
@@ -18413,69 +9009,7 @@ noncomputable def source_25 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
 (@_root_.Air2Lean.Layout.mk
@@ -18543,189 +9077,13 @@ noncomputable def source_25 : _root_.Air2Lean.Func :=
 @_root_.String)))
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
 (@_root_.Air2Lean.Layout.mk
@@ -18867,32 +9225,7 @@ noncomputable def source_25 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -18913,74 +9246,7 @@ noncomputable def source_25 : _root_.Air2Lean.Func :=
 
 noncomputable def source_26 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vNeg"
 (@_root_.List.toArray
 @_root_.Nat
@@ -19199,254 +9465,16 @@ noncomputable def source_26 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.nil
 @_root_.Air2Lean.Layout))))))
 (@_root_.List.toArray
@@ -19523,32 +9551,7 @@ noncomputable def source_26 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -19569,74 +9572,7 @@ noncomputable def source_26 : _root_.Air2Lean.Func :=
 
 noncomputable def source_27 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vOverflow"
 (@_root_.List.toArray
 @_root_.Nat
@@ -20069,134 +10005,10 @@ noncomputable def source_27 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
 (@_root_.Air2Lean.Layout.mk
@@ -20278,214 +10090,13 @@ noncomputable def source_27 : _root_.Air2Lean.Func :=
 @_root_.String)))
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_1
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_1
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_1
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
 (@_root_.Air2Lean.Layout.mk
@@ -20558,254 +10169,16 @@ noncomputable def source_27 : _root_.Air2Lean.Func :=
 @_root_.String)))
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_13
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_14
 (@_root_.List.nil
 @_root_.Air2Lean.Layout)))))))))))))
 (@_root_.List.toArray
@@ -20882,32 +10255,7 @@ noncomputable def source_27 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -20928,74 +10276,7 @@ noncomputable def source_27 : _root_.Air2Lean.Func :=
 
 noncomputable def source_28 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vShift"
 (@_root_.List.toArray
 @_root_.Nat
@@ -21342,134 +10623,10 @@ noncomputable def source_28 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_2
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_3
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
 (@_root_.Air2Lean.Layout.mk
@@ -21537,189 +10694,13 @@ noncomputable def source_28 : _root_.Air2Lean.Func :=
 @_root_.String)))
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_4
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_5
 (@_root_.List.cons
 @_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
+shared_14
 (@_root_.List.nil
 @_root_.Air2Lean.Layout))))))))
 (@_root_.List.toArray
@@ -21796,32 +10777,7 @@ noncomputable def source_28 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -21842,74 +10798,7 @@ noncomputable def source_28 : _root_.Air2Lean.Func :=
 
 noncomputable def source_29 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.vToFloat"
 (@_root_.List.toArray
 @_root_.Nat
@@ -22081,390 +10970,7 @@ noncomputable def source_29 : _root_.Air2Lean.Func :=
 (nat_lit 32))))
 (@_root_.List.nil
 @_root_.Air2Lean.Ty))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))))
+shared_17
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -22539,32 +11045,7 @@ noncomputable def source_29 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -22585,74 +11066,7 @@ noncomputable def source_29 : _root_.Air2Lean.Func :=
 
 noncomputable def source_30 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_16_0
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
+shared_0
 "vectors.xorLanes"
 (@_root_.List.toArray
 @_root_.Nat
@@ -22772,292 +11186,8 @@ noncomputable def source_30 : _root_.Air2Lean.Func :=
 (nat_lit 1))))))
 (@_root_.List.nil
 @_root_.Air2Lean.Inst)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.vector
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.nil
-@_root_.Air2Lean.Ty))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.true
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout))))))
+shared_7
+shared_8
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -23132,32 +11262,7 @@ noncomputable def source_30 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
+shared_6
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -24608,6 +12713,7 @@ def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void))) :=
   answer_at gen_names 21 rfl args
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.addTo`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem addTo_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24630,6 +12736,7 @@ theorem addTo_fix (args : List Value)
   rw [addTo_step gen v0.toPtr (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.andLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem andLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_andLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -24649,6 +12756,7 @@ theorem andLanes_fix (args : List Value)
   rw [andLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.checkedAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem checkedAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_checkedAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24671,6 +12779,7 @@ theorem checkedAdd_fix (args : List Value)
   rw [checkedAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.interleave`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem interleave_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_interleave [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24693,6 +12802,7 @@ theorem interleave_fix (args : List Value)
   rw [interleave_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.maxLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem maxLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_maxLane [(Value.ofVec (Value.int true 32) p0)]).run m =
@@ -24712,6 +12822,7 @@ theorem maxLane_fix (args : List Value)
   rw [maxLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.minLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem minLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_minLane [(Value.ofVec (Value.int true 32) p0)]).run m =
@@ -24731,6 +12842,7 @@ theorem minLane_fix (args : List Value)
   rw [minLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.orLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem orLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_orLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -24750,6 +12862,7 @@ theorem orLanes_fix (args : List Value)
   rw [orLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.pick`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem pick_step (call : Oracle) (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_pick [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
@@ -24775,6 +12888,7 @@ theorem pick_fix (args : List Value)
   rw [pick_step gen (Value.toVec 4 Value.toBool v0) (Value.toVec 4 (Value.toBV 32) v1) (Value.toVec 4 (Value.toBV 32) v2)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.reverse`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem reverse_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_reverse [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -24794,7 +12908,7 @@ theorem reverse_fix (args : List Value)
   rw [reverse_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
 /-- `vectors.sMod`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sMod_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_sMod [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
@@ -24817,7 +12931,7 @@ theorem sMod_fix (args : List Value)
   rw [sMod_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [air_sem]
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
 /-- `vectors.sRem`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sRem_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_sRem [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
@@ -24840,6 +12954,7 @@ theorem sRem_fix (args : List Value)
   rw [sRem_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.satAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem satAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_satAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24862,6 +12977,7 @@ theorem satAdd_fix (args : List Value)
   rw [satAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 600000 in
 /-- `vectors.splatAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem splatAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_splatAdd [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
@@ -24884,6 +13000,7 @@ theorem splatAdd_fix (args : List Value)
   rw [splatAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (v1.toBV 32)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.uDotWrap`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem uDotWrap_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_uDotWrap [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24906,6 +13023,7 @@ theorem uDotWrap_fix (args : List Value)
   rw [uDotWrap_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.uMinLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem uMinLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_uMinLane [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -24925,6 +13043,7 @@ theorem uMinLane_fix (args : List Value)
   rw [uMinLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.vAbs`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vAbs_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vAbs [(Value.ofVec (Value.int true 32) p0)]).run m =
@@ -24944,6 +13063,7 @@ theorem vAbs_fix (args : List Value)
   rw [vAbs_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 600000 in
 /-- `vectors.vBits`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vBits_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vBits [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -24966,6 +13086,7 @@ theorem vBits_fix (args : List Value)
   rw [vBits_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.vLess`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vLess_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vLess [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
@@ -24988,6 +13109,7 @@ theorem vLess_fix (args : List Value)
   rw [vLess_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 600000 in
 /-- `vectors.vMinMax`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vMinMax_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vMinMax [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
@@ -25010,6 +13132,7 @@ theorem vMinMax_fix (args : List Value)
   rw [vMinMax_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.vNarrow`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vNarrow_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vNarrow [(Value.ofVec (Value.int true 32) p0)]).run m =
@@ -25029,6 +13152,7 @@ theorem vNarrow_fix (args : List Value)
   rw [vNarrow_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [air_sem]
 
+set_option maxHeartbeats 800000 in
 /-- `vectors.vShift`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem vShift_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vShift [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
@@ -25051,6 +13175,7 @@ theorem vShift_fix (args : List Value)
   rw [vShift_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.xorLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem xorLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_xorLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
@@ -25357,24 +13482,37 @@ def typed_twiceInMem (args : List Value) : Bool := argsOk air_twiceInMem air_twi
 theorem typed_twiceInMem_ok (p0 : Zig.Vec (BitVec 32) 4) : typed_twiceInMem [(Value.ofVec (Value.int false 32) p0)] = true := by
   simp only [typed_twiceInMem, air_sem]
 
+def callGenArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("vectors.addTo", fun args =>
+    if typed_addTo args then ((fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+    else StateT.lift stuck),
+  ("vectors.twiceInMem", fun args =>
+    if typed_twiceInMem args then ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+    else StateT.lift stuck)]
+
+theorem callGen_names : (callGenArms.map (·.1)).Nodup :=
+  names_of (names := ["vectors.addTo", "vectors.twiceInMem"]) rfl (by decide +kernel)
+
 /-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
 of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
-def callGen : Oracle
-  | "vectors.addTo", args =>
+def callGen : Oracle := answer (fun _ _ => StateT.lift stuck) callGenArms
+
+@[local air_sem] theorem callGen_at_0 (args : List Value) : callGen "vectors.addTo" args =
     if typed_addTo args then ((fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
-    else StateT.lift stuck
-  | "vectors.twiceInMem", args =>
+    else StateT.lift stuck :=
+  answer_at callGen_names 0 rfl args
+@[local air_sem] theorem callGen_at_1 (args : List Value) : callGen "vectors.twiceInMem" args =
     if typed_twiceInMem args then ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
-    else StateT.lift stuck
-  | _, _ => StateT.lift stuck
+    else StateT.lift stuck :=
+  answer_at callGen_names 1 rfl args
 
 theorem callGen_addTo (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) :
     callGen "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = ((fun _ => Value.void) <$> Vectors.addTo p0 p1) := by
-  simp only [callGen, typed_addTo_ok, air_sem]
+  simp only [callGen_at_0, typed_addTo_ok, air_sem]
 
 theorem callGen_twiceInMem (p0 : Zig.Vec (BitVec 32) 4) :
     callGen "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)] = ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem p0) := by
-  simp only [callGen, typed_twiceInMem_ok, air_sem]
+  simp only [callGen_at_1, typed_twiceInMem_ok, air_sem]
 
 /-- `vectors.addTo` answers its callers as `callGen`. -/
 theorem addTo_callee : ∀ args, (run program "vectors.addTo" args) = (callGen "vectors.addTo" args) := by
@@ -25395,17 +13533,17 @@ theorem addTo_callee : ∀ args, (run program "vectors.addTo" args) = (callGen "
     show (run program "vectors.addTo" _).run m = (callGen "vectors.addTo" _).run m
     rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
     simp only [air_sem]
-  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+  · simp only [callGen_at_0, h, Bool.false_eq_true, ite_false]
     exact run_illTyped lookup_addTo h
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 /-- `vectors.twiceInMem`: the AIR semantics of the decoded function, with `callGen` answering its calls,
 equals the generated definition. -/
 theorem twiceInMem_step (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program callGen air_twiceInMem [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun r => ((Value.ofVec (Value.int false 32) r.1), r.2)) <$> (Vectors.twiceInMem p0).run m := by
   conv => rhs; rw [Vectors.twiceInMem]
-  simp (maxSteps := 2000000) only [air_sem, policy_twiceInMem, entry_twiceInMem, frame_twiceInMem, source_16, callee_1, bound_1, typed_addTo_ok, callGen]
+  simp (maxSteps := 2000000) only [air_sem, policy_twiceInMem, entry_twiceInMem, frame_twiceInMem, source_16, callee_1, bound_1, typed_addTo_ok]
 
 theorem twiceInMem_fix (args : List Value) :
     execFunc program callGen air_twiceInMem args = callGen "vectors.twiceInMem" args := by
@@ -25419,7 +13557,7 @@ theorem twiceInMem_fix (args : List Value) :
     refine StateT.ext fun m => ?_
     rw [twiceInMem_step (Value.toVec 4 (Value.toBV 32) v0), callGen_twiceInMem]
     simp only [air_sem]
-  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+  · simp only [callGen_at_1, h, Bool.false_eq_true, ite_false]
     rw [execFunc]
     split
     · exact absurd ‹_› h

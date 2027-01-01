@@ -134,6 +134,12 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/asm_mutations.py` (V01): mutants of the interpreter's assembly blocks
   (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
   names.
+- `tests/roadmap/air-semantics/copy_mutations.py` (V02): mutants of the read-only copies that a certificate has a
+  rule for (`Certificate.localsReason`). Each must fail the checks of `CopyReasons.lean` that it names.
+- `tests/roadmap/air-semantics/env_mutations.py` (V01): mutants of the interpreter's steps on a program's environment
+  (`Air2Lean/ProgramEnv.lean`; `Air2Lean/Sem.lean` §Steps on the program's device): the declared device and blocks, the
+  accesses and addresses, and the answers of the operating system. Each must fail the checks of `SemEnvArms.lean` that
+  it names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`), and of the
   words that `undefined` pointers read (`Air2Lean/SemUndefPtr.lean`). Each must fail the `carried.*`, `carry.*`,
@@ -149,9 +155,27 @@ These runners also report kills of mutants that are not edits of a retained tran
   dropped, another sentinel, a null result admitted; and of the calls that the environment answers
   (`tests/roadmap/interfaces`): no call, two calls, another pointer, other arguments. The
   certificate must fail, first at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/copy_certificates.py` (V02): a changed local of a copied slice in the generated code of
+  `sliceContainsSlice` of `FixedBufferAllocator`; its certificate must fail at the step theorem.
+- `tests/roadmap/air-semantics/width_certificates.py` (V02): changes of the generated item pointers and bounds checks at
+  32-bit pointers (`tests/roadmap/pointer-width`, `tests/roadmap/extern-abi`): an unsigned for a signed index, the
+  other direction, another item size, another count. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/open_certificates.py` (V02): changes of the calls that the environment answers with
+  every kind of value (`tests/roadmap/air-semantics/opencalls`): a field, a tag, a payload, an item or a result
+  changed or dropped. The certificate must fail at the step theorem of the changed function. An environment without
+  an answer, or with its operands in another order, must fail at the theorem that states its answer.
+- `tests/roadmap/air-semantics/taken_certificates.py` (V02): changes of the generated calls of a registry model
+  behind a pointer (`tests/roadmap/callbacks`: another argument, the model behind another address, the call dropped;
+  in `takencalls`: the argument of a model without a result); each must fail the step theorem
+  of the changed function. A certificate whose models have no answer, or whose model has another function type than
+  the program's, must fail at the theorem that states it.
+- `tests/roadmap/air-semantics/future_certificates.py` (V02): changes of the generated futures
+  (`tests/roadmap/futures`): another argument of the task or of the caller's own run, `cancel` for `await`, the await
+  of another future (step theorem), another worker or a dropped result in the dispatcher (`dispatch_<fn>_future`). A
+  certificate with another result type for a worker, or a target without its record, must fail at its own theorem.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
   `CanonChain.lean` must fail.

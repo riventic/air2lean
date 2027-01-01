@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 96 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 95 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,7 +70,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
-| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of the file once the family generates it. |
 | [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Atomics/StackCode.lean`, `Proofs/Shared/Counted/Loop.lean`, `Proofs/Threads/CounterCode.lean`, `Proofs/Threadsync/CondCode.lean`, `Proofs/Threadsync/EventCode.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
 | [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
@@ -87,7 +86,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [event-turns](#row-event-turns) | `EventImpl` has no turn budget | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
 | [threaded-futex-turns](#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
 | [asm-stage2-block-registers](#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | A02, claude/a02-x64-crypto (2026-12-26) | - | None: nothing works around it. |
-| [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | E03, claude/e03-compiled-premises (2026-12-26) | - | None: nothing works around it. |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
@@ -120,6 +118,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-beside-bytes](#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
+| [certificate-literal-lane-cast](#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | V02, coordinator (2026-12-31) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -381,6 +380,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch |
 | [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed |
 | [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block |
 | [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes |
@@ -390,6 +390,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` |
 | [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs |
+| [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
@@ -3579,15 +3580,11 @@ Request: A plan that splits the state's `if`, or a local, plans each case in the
 <a id="row-invgen-switch-loop"></a>
 ### #invgen-switch-loop No generator family covers a loop of a labelled switch
 
-Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it. Open: `countdown`, whose next state is computed (the inner selector is the counter), so no function of a state says what is left.
+Historical note: DONE (#1662, claude/p09-rest-loops). A next state may be computed since 2026-12-31: by a transition that passes an item, or by a selector that counts (the selector is the data then, and a local that holds it is named in the invariant); `countdown` uses it, and its hand-written invariants are deleted. A state computed otherwise is refused with the reason. #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it.
 
 Request: A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.
-
-Workaround sites: `tests/roadmap/dispatch/CountdownProof.lean`
-
-Deletion plan: Delete the hand-written `inv` of the file once the family generates it.
 
 <a id="row-invgen-fold-by-crc"></a>
 ### #invgen-fold-by-crc No generator family has the value of a fold by a specification function over the bytes passed
@@ -3721,7 +3718,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).
+Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). PR #1704: accesses through a `volatile` pointer are events of the program's device (`ProgramEnv.device`). Open: the certificate rules for places (1006 functions with an access through a pointer outside the certificate fragment, 4 of them through a `volatile` one).
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
 
@@ -3765,9 +3762,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. Open: `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).
+Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. PR #1704: `sched_getaffinity` too, in every function, from the answers of the program's environment (`ProgramEnv.os`). Open: its certificate in a sequential function.
 
-Request: A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: `sched_getaffinity`.
+Request: A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: the certificate of `sched_getaffinity` in a sequential function.
 
 Deletion plan: None: nothing works around it.
 
@@ -3776,7 +3773,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates have no rule for it yet (V02).
+Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), but for a result with an error of a declared set.
 
 Request: The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).
 
@@ -3873,9 +3870,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-premise-index-committed-fixtures"></a>
 ### #premise-index-committed-fixtures The compiled premises of the committed fixtures are not compared with the index
 
-Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
+Status: **closed**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Closes together with E03.
+Historical note: DONE. #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Passes again at 57ce7b71d7 (2026-12-31), which closes E03.
 
 Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file was audited by `theorem_universe.py audit`, whose report was not compared before #1613, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
@@ -4279,7 +4276,7 @@ Deletion plan: None: nothing works around it. Such a function keeps its certific
 
 Status: **open**. Requester: V02, coordinator (2026-12-27).
 
-Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) is gone (PR #1683): certificates do not compile their quoted functions; std-sha2 12 of 12 and emit-large 48 of 48 functions check, at most 9063 MiB and 442 s for one certificate. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.
+Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) is gone (PR #1683): certificates do not compile their quoted functions; std-sha2 12 of 12 and emit-large 48 of 48 functions check, at most 9063 MiB and 442 s for one certificate. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Its own row: certificate-literal-lane-cast. PR #1699 shares the equal parts of the quoted functions. Of a selection of 257 certificates at 9ab6ecce8e, 214 check, 1 fails (cause (e)), 1 is undecided (air-strided-lanes/0.15.2, stopped after 1800 s on a loaded host) and 41 were not run; of cause (d), air-strided-lanes/0.17.1 checked whole (84 of 84) on the branch of PR #1693. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
@@ -4441,3 +4438,14 @@ Status: **open**. Requester: coordinator, #1675 (2026-12-30).
 Progress: Not started. The float proofs, `ZigLean.Conc.Fair` and `ZigLean.Conc.Total` left the root in #1675.
 
 Request: `ZigLean` imports `ZigLean.Conc`, which imports `ZigLean.Conc.Logic` (98 theorems) and `ZigLean.Conc.Progress` (5 theorems, imports `Logic`). A change of the scheduler that breaks one of these proofs stops every differential build, so a mutant of it has a setup error, not a verdict. It is not the split of #1675, because generated code uses the logic: `Tgt.spawnInit` names `Zig.Conc.Proto`, the loop specifications name `Zig.Conc.Proto.WP` and are proved by the theorem `WP.loop`, and `Zig.spinLoopHintC` is defined in `Progress`. 34 tracked files that name the logic reach it only through the root, 29 of them translations. Wanted: a module with `Proto` and the program primitives for the root; the emitter writes `import ZigLean.Conc.Logic` where it writes a loop specification of a concurrent function, and the translations are regenerated; then `ZigLean.Conc.Logic` joins the theory floor (`assurance/runtime-root.json`).
+
+<a id="row-certificate-literal-lane-cast"></a>
+### #certificate-literal-lane-cast A cast from a vector to an array does not take a vector built from literal lanes
+
+Status: **open**. Requester: V02, coordinator (2026-12-31).
+
+Progress: Not started. Measured at adccb8c720 (PR #1699): 21 of 22 functions of the translation check and `wide_align.u192Lanes` fails; it fails on main too, and certificate-failures.json does not name it. The function has a certificate since PR #1653.
+
+Request: Lean rejects the certificate of `wide_align.u192Lanes` (tests/roadmap/big-endian/wide_align.zig, Zig 0.16.0, s390x-linux). Reproduce, with the translator built: `python3 scripts/build-guard.py --rss-mib 4000 -- python3 -B tests/roadmap/air-semantics/certificate_check.py run --only tests/roadmap/big-endian/air/0.16.0/wide_align/s390x-linux --jobs 1` (76 s, 2512 MiB). Error, at `theorem wide_align_u192Lanes_step`: `unsolved goals`, with context `call : Oracle`, `p0 p1 : BitVec 192`, `m : Zig.Mem`, and a goal that still holds `let a ← laneCast air_wide_align_u192Lanes 4 3 ((Value.int false 192 p0).aggCons ((Value.int false 192 p1).aggCons Value.aggNil))`. `_fix`, `_run`, `_complete` and `_raw` of the function rest on that theorem and fail with it. Cause: the normal form of a vector made of literal lanes is a plain aggregate, and the rule for the cast to an array (`laneCast_vec`, Air2Lean/SemLaneCast.lean) takes only `Value.ofVec`. Nothing false is proved. Needed: a rule for every lane count and lane type that takes the literal aggregate too, or one normal form for both, so that the function checks without a pin.
+
+Deletion plan: None: nothing works around it.

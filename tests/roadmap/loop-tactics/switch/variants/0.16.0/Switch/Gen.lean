@@ -138,6 +138,27 @@ instance : Zig.Packed Phase 8 where
   ofBits b := (Phase.ofInt? (Zig.val false b)).getD default
   valid b := (Phase.ofInt? (Zig.val false b)).isSome
 
+inductive Lap where
+  | count
+  | done
+  deriving Repr, Inhabited, DecidableEq
+
+def Lap.toBits : Lap → BitVec 8
+  | .count => (0 : BitVec 8)
+  | .done => (1 : BitVec 8)
+
+def Lap.tags : Zig.TagTree Lap :=
+  (.node (.node .nil 0 .count .nil) 1 .done .nil)
+
+def Lap.ofInt? (v : Int) : Option Lap := Zig.TagTree.find? Lap.tags v
+
+def Lap.isNamed (_ : Lap) : Bool := true
+
+instance : Zig.Packed Lap 8 where
+  toBits := Lap.toBits
+  ofBits b := (Lap.ofInt? (Zig.val false b)).getD default
+  valid b := (Lap.ofInt? (Zig.val false b)).isSome
+
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
@@ -279,6 +300,63 @@ def accepts (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Bool) := do
 
 attribute [zig_run] accepts.loop7 accepts
 
+structure bounceLocals where
+  steps : BitVec 32
+  local3 : BitVec 32
+  dispatchValue6 : BitVec 32
+  deriving Inhabited
+
+inductive bounceExit where
+  | ret (v : BitVec 32)
+  | br5
+  | dispatch6 (v : BitVec 32)
+
+def bounce.again6 : bounceExit → Bool
+  | .dispatch6 _ => true
+  | _ => false
+
+def bounce.loop6  : Zig.M bounceLocals bounceExit := do
+  let dispatchValue := (← get).dispatchValue6
+  let dispatchExit ← ((do
+    if dispatchValue == (0 : BitVec 32) then (do
+      pure .br5)
+    else (do
+      if dispatchValue == (5 : BitVec 32) then (do
+        ((do
+          let _i17 ← modify (fun s => { s with local3 := (9 : BitVec 32) })
+          pure (.dispatch6 (9 : BitVec 32))) : Zig.M bounceLocals bounceExit))
+      else (do
+        let i7 ← pure ((← get).local3)
+        let i8 ← pure ((← get).steps)
+        let i9 ← pure (Zig.addWrap i8 (1 : BitVec 32))
+        let _i10 ← modify (fun s => { s with steps := i9 })
+        let i11 ← Zig.sub false i7 (1 : BitVec 32)
+        ((do
+          let _i13 ← modify (fun s => { s with local3 := i11 })
+          pure (.dispatch6 i11)) : Zig.M bounceLocals bounceExit)))) : Zig.M bounceLocals bounceExit)
+  match dispatchExit with
+  | .dispatch6 dispatchValue => do
+    let _i6 ← modify fun s => { s with dispatchValue6 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def bounce (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with steps := (0 : BitVec 32) })
+    let _i4 ← modify (fun s => { s with local3 := p0 })
+    match ← ((do
+      let _i6 ← modify fun s => { s with dispatchValue6 := p0 }
+      Zig.loop (bounce.loop6 ) bounce.again6) : Zig.M bounceLocals bounceExit) with
+    | .br5 => (do
+      let i19 ← pure ((← get).steps)
+      pure (.ret i19))
+    | e => pure e) : Zig.M bounceLocals bounceExit).run' (default : bounceLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] bounce.loop6 bounce
+
 structure checksumLocals where
   i : BitVec 64
   sum : BitVec 8
@@ -371,6 +449,58 @@ def checksum (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   | _ => throw .panic
 
 attribute [zig_run] checksum.loop10 checksum
+
+structure climbLocals where
+  total : BitVec 64
+  local3 : BitVec 32
+  dispatchValue6 : BitVec 32
+  deriving Inhabited
+
+inductive climbExit where
+  | ret (v : BitVec 64)
+  | br5 (v : BitVec 64)
+  | dispatch6 (v : BitVec 32)
+
+def climb.again6 : climbExit → Bool
+  | .dispatch6 _ => true
+  | _ => false
+
+def climb.loop6  : Zig.M climbLocals climbExit := do
+  let dispatchValue := (← get).dispatchValue6
+  let dispatchExit ← ((do
+    if dispatchValue == (100 : BitVec 32) then (do
+      let i15 ← pure ((← get).total)
+      pure (.br5 i15))
+    else (do
+      let i7 ← pure ((← get).local3)
+      let i8 ← pure ((← get).total)
+      let i9 ← pure (Zig.addWrap i8 (4 : BitVec 64))
+      let _i10 ← modify (fun s => { s with total := i9 })
+      let i11 ← Zig.add false i7 (1 : BitVec 32)
+      ((do
+        let _i13 ← modify (fun s => { s with local3 := i11 })
+        pure (.dispatch6 i11)) : Zig.M climbLocals climbExit))) : Zig.M climbLocals climbExit)
+  match dispatchExit with
+  | .dispatch6 dispatchValue => do
+    let _i6 ← modify fun s => { s with dispatchValue6 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def climb (p0 : BitVec 32) : Zig.Result (BitVec 64) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with total := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := p0 })
+    match ← ((do
+      let _i6 ← modify fun s => { s with dispatchValue6 := p0 }
+      Zig.loop (climb.loop6 ) climb.again6) : Zig.M climbLocals climbExit) with
+    | .br5 v5 => (do
+      pure (.ret v5))
+    | e => pure e) : Zig.M climbLocals climbExit).run' (default : climbLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] climb.loop6 climb
 
 structure doubleLocals where
   left : BitVec 32
@@ -510,6 +640,127 @@ def follow (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] follow.loop10 follow
+
+structure halveLocals where
+  steps : BitVec 32
+  local3 : BitVec 32
+  dispatchValue6 : BitVec 32
+  deriving Inhabited
+
+inductive halveExit where
+  | ret (v : BitVec 32)
+  | br5
+  | dispatch6 (v : BitVec 32)
+
+def halve.again6 : halveExit → Bool
+  | .dispatch6 _ => true
+  | _ => false
+
+def halve.loop6  : Zig.M halveLocals halveExit := do
+  let dispatchValue := (← get).dispatchValue6
+  let dispatchExit ← ((do
+    if dispatchValue == (0 : BitVec 32) then (do
+      pure .br5)
+    else (do
+      let i7 ← pure ((← get).local3)
+      let i8 ← pure ((← get).steps)
+      let i9 ← pure (Zig.addWrap i8 (1 : BitVec 32))
+      let _i10 ← modify (fun s => { s with steps := i9 })
+      let i11 ← Zig.divTrunc false i7 (2 : BitVec 32)
+      ((do
+        let _i13 ← modify (fun s => { s with local3 := i11 })
+        pure (.dispatch6 i11)) : Zig.M halveLocals halveExit))) : Zig.M halveLocals halveExit)
+  match dispatchExit with
+  | .dispatch6 dispatchValue => do
+    let _i6 ← modify fun s => { s with dispatchValue6 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def halve (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with steps := (0 : BitVec 32) })
+    let _i4 ← modify (fun s => { s with local3 := p0 })
+    match ← ((do
+      let _i6 ← modify fun s => { s with dispatchValue6 := p0 }
+      Zig.loop (halve.loop6 ) halve.again6) : Zig.M halveLocals halveExit) with
+    | .br5 => (do
+      let i16 ← pure ((← get).steps)
+      pure (.ret i16))
+    | e => pure e) : Zig.M halveLocals halveExit).run' (default : halveLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] halve.loop6 halve
+
+structure lapsLocals where
+  remaining : BitVec 8
+  acc : BitVec 8
+  dispatchValue5 : Lap
+  dispatchValue9 : BitVec 8
+  deriving Inhabited
+
+inductive lapsExit where
+  | ret (v : BitVec 8)
+  | dispatch5 (v : Lap)
+  | dispatch9 (v : BitVec 8)
+
+def laps.again9 : lapsExit → Bool
+  | .dispatch9 _ => true
+  | _ => false
+
+def laps.again5 : lapsExit → Bool
+  | .dispatch5 _ => true
+  | _ => false
+
+def laps.loop9  : Zig.M lapsLocals lapsExit := do
+  let dispatchValue := (← get).dispatchValue9
+  let dispatchExit ← ((do
+    if dispatchValue == (0 : BitVec 8) then (do
+      pure (.dispatch5 Lap.done))
+    else (do
+      let i10 ← pure ((← get).remaining)
+      let i11 ← pure (Zig.subWrap i10 (1 : BitVec 8))
+      let _i12 ← modify (fun s => { s with remaining := i11 })
+      let i13 ← pure ((← get).acc)
+      let i14 ← pure (Zig.addWrap i13 (2 : BitVec 8))
+      let _i15 ← modify (fun s => { s with acc := i14 })
+      let i16 ← pure ((← get).remaining)
+      pure (.dispatch9 i16))) : Zig.M lapsLocals lapsExit)
+  match dispatchExit with
+  | .dispatch9 dispatchValue => do
+    let _i9 ← modify fun s => { s with dispatchValue9 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def laps.loop5  : Zig.M lapsLocals lapsExit := do
+  let dispatchValue := (← get).dispatchValue5
+  let dispatchExit ← ((do
+    match dispatchValue with
+    | .count => (do
+      let i8 ← pure ((← get).remaining)
+      let _i9 ← modify fun s => { s with dispatchValue9 := i8 }
+      Zig.loop (laps.loop9 ) laps.again9)
+    | .done => (do
+      let i19 ← pure ((← get).acc)
+      pure (.ret i19))) : Zig.M lapsLocals lapsExit)
+  match dispatchExit with
+  | .dispatch5 dispatchValue => do
+    let _i5 ← modify fun s => { s with dispatchValue5 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def laps (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with remaining := p0 })
+    let _i4 ← modify (fun s => { s with acc := (0 : BitVec 8) })
+    let _i5 ← modify fun s => { s with dispatchValue5 := Lap.count }
+    Zig.loop (laps.loop5 ) laps.again5) : Zig.M lapsLocals lapsExit).run' (default : lapsLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] laps.loop9 laps.loop5 laps
 
 structure spinLocals where
   i : BitVec 64
@@ -771,6 +1022,58 @@ def strings (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] strings.loop39 strings.loop10 strings
+
+structure thriceLocals where
+  total : BitVec 32
+  local3 : BitVec 16
+  dispatchValue6 : BitVec 16
+  deriving Inhabited
+
+inductive thriceExit where
+  | ret (v : BitVec 32)
+  | br5
+  | dispatch6 (v : BitVec 16)
+
+def thrice.again6 : thriceExit → Bool
+  | .dispatch6 _ => true
+  | _ => false
+
+def thrice.loop6  : Zig.M thriceLocals thriceExit := do
+  let dispatchValue := (← get).dispatchValue6
+  let dispatchExit ← ((do
+    if dispatchValue == (0 : BitVec 16) then (do
+      pure .br5)
+    else (do
+      let i7 ← pure ((← get).local3)
+      let i8 ← pure ((← get).total)
+      let i9 ← pure (Zig.addWrap i8 (3 : BitVec 32))
+      let _i10 ← modify (fun s => { s with total := i9 })
+      let i11 ← Zig.sub false i7 (1 : BitVec 16)
+      ((do
+        let _i13 ← modify (fun s => { s with local3 := i11 })
+        pure (.dispatch6 i11)) : Zig.M thriceLocals thriceExit))) : Zig.M thriceLocals thriceExit)
+  match dispatchExit with
+  | .dispatch6 dispatchValue => do
+    let _i6 ← modify fun s => { s with dispatchValue6 := dispatchValue }
+    pure dispatchExit
+  | _ => pure dispatchExit
+
+def thrice (p0 : BitVec 16) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with total := (0 : BitVec 32) })
+    let _i4 ← modify (fun s => { s with local3 := p0 })
+    match ← ((do
+      let _i6 ← modify fun s => { s with dispatchValue6 := p0 }
+      Zig.loop (thrice.loop6 ) thrice.again6) : Zig.M thriceLocals thriceExit) with
+    | .br5 => (do
+      let i16 ← pure ((← get).total)
+      pure (.ret i16))
+    | e => pure e) : Zig.M thriceLocals thriceExit).run' (default : thriceLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] thrice.loop6 thrice
 
 structure wordsLocals where
   i : BitVec 64

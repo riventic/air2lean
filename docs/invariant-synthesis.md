@@ -1354,7 +1354,18 @@ one with which `fsym` checks the step.
 
 An enumeration's states are its values. An integer's are the constants that some transition goes to, and any other
 word. A `switch` inside a state may continue the outer one: the inner loop is read first, and its exit to the
-outer `switch` says what the outer one's function has still to compute there.
+outer `switch` says what the outer one's function has still to compute there. If both have states of one type, the
+generator tries each given function of it for the outer one.
+
+A next state may be **computed**, in two ways:
+
+* by a transition that passes an item (`continue :sw input[i]`, an interpreter's dispatch): the next state is any state,
+  and the measure goes down by the item;
+* where no item is passed, the selector itself has to **count** (`else => |v| continue :sw v - 1`): each transition
+  takes a number away from it, or each adds one below a bound that the loop tests. The selector is then the data. The
+  measure is the selector, or the bound less the selector, and the states have no ranks. A local that the
+  iterations set to the computed next state holds the selector at the start of each iteration (a **mirror**): the invariant
+  says `s.f = s.dispatchValueN`, and the function takes the state instead of it.
 
 A function of the specification has to be written so that the walk's arithmetic can read it: by the state and the first
 item, with `if` rather than a Boolean `&&` of a test and a recursive call. A state whose value needs no item (a dead state)
@@ -1363,12 +1374,14 @@ needs a lemma that says so (`@[fsym_arith]`, `SwitchSpec.accepted_dead`).
 Clients: `countTokens` of `tests/roadmap/dispatch-templates` (Zig 0.17.1 and 0.16.0), whose rank, invariant, measure,
 exit post and step proof were written by hand and whose theorem is now one `fsym` walk, and
 `tests/roadmap/loop-tactics/switch` (the same versions: an enum and an integer selector, a state that is entered only
-where an item is left, nested switches with a checked count, a pure function that counts down). Outside, each with its
-reason in the record:
+where an item is left, nested switches with a checked count, a pure function that counts down, a next state read from the
+input, selectors that count down and up, a nested one with a mirror), and the two loops of `countdown` in
+`tests/roadmap/dispatch` (hand-written AIR, both selectors words), whose invariants, measures and step proofs were written by
+hand. Outside, each with its reason in the record:
 
 * a cycle that passes no item (`spin`);
-* a next state that is computed (`follow`). The two loops of `countdown` in `tests/roadmap/dispatch` are of this kind: the
-  inner selector is the counter itself, and no function of a state says what is left;
+* a next state computed without an item passed, by anything but a number added or taken away (`halve`: `v / 2`);
+* a selector that counts, with a transition to a constant state against its direction (`bounce`);
 * a loop in a state that is no labelled `switch`, a store, an item read at another place than the index, and a step of
   more than 1.
 
@@ -2098,10 +2111,9 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 12 loops keep a hand-written invariant: 6 concurrent and 6 sequential.
+So 10 loops keep a hand-written invariant: 6 concurrent and 4 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2109,7 +2121,7 @@ themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two en
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
 waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
-(4) make it 15, and the receivers whose wait is a parameter (3) make it 12.
+(4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10.
 
 ### Engine ledger rows
 

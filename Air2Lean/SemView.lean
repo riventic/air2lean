@@ -1380,6 +1380,14 @@ theorem lenAs_cases (f : Func) (c : TyId) (v : Value) :
     · exact .inr ⟨_, _, _, rfl⟩
     · exact .inl rfl
 
+/-- A part of a slice is its item pointer or an integer. -/
+theorem slicePart_cases (f : Func) (len : Bool) (c : TyId) (v : Value) :
+    v.slicePart f len c = stuck ∨ (∃ p, v.slicePart f len c = pure (.ptr p)) ∨
+      ∃ s w n, v.slicePart f len c = pure (.int s w n) := by
+  cases len
+  · cases v <;> first | exact .inl rfl | exact .inr (.inl ⟨_, rfl⟩)
+  · exact (lenAs_cases f c v).imp_right .inr
+
 /-- The field of a copied value is that of the value (`fieldVal`), or stuck. -/
 theorem copyPart_cases (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     copyPart f t idx v = stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧ copyPart f t idx v = pure w := by
@@ -1805,8 +1813,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !f.volatileTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
-  | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => false
+  | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .memset .. | .memcpy .. | .tagName _ | .errorName _
+  | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2889,7 +2897,7 @@ pointer points into a read-only global block (`EnvOk`, `GlobalsRo`). -/
 theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
+      | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
         | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ f.volatileTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
@@ -3021,10 +3029,13 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
+    cases len
+    · exact hop.elim
     refine memFree_liftBind (operand_ptrsIn h _) fun w hw => ?_
     split
     · split
       · refine memFree_liftBind (P := Value.PtrsIn _) ?_ fun _ hv => memFree_pure hv
+        show OkR _ (Value.lenAs f _ _)
         rcases lenAs_cases f _ _ with e | ⟨_, _, _, e⟩ <;> rw [e]
         · exact okR_stuck
         · exact okR_pure trivial
@@ -3146,13 +3157,15 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
+    | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy ..
+        | .tagName _ | .errorName _ | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ f.volatileTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h
-  cases op <;> simp_all
+  cases op
+  case sliceFieldPtr len p => cases len <;> simp_all
+  all_goals simp_all
 
 theorem part_ptrsIn {R : Zig.Ptr → Prop} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
     v.part path = some w → w.PtrsIn R
@@ -3339,7 +3352,8 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     (hpure : prog.ticked f.name = false) (hg : GlobalsRo m₀ f)
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
-        ((call c.name vs).run m) ((callV c.name vs).run m₀)) :
+        ((call c.name vs).run m) ((callV c.name vs).run m₀))
+    (hdev : prog.device = none) :
     ∀ l env, roBody f V VT S l = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f)) (execBody ⟨prog, f, args, call, fun _ => none, []⟩ l env)
         (execBody ⟨prog, f, args, callV, V, []⟩ l env) := by
@@ -3525,7 +3539,9 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       split at hu
       · cases hu; exact hw
       · cases hu
-    | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
+    | _ =>
+      simp only [onEnv_closed hdev]
+      exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case18 =>
     intro i rest env p v hop ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3545,7 +3561,9 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       rw [← bind_pure_comp]
       exact sim_bind (sim_liftR _ (refStore_ok henv p v)) fun r hr =>
         sim_pure (henv.hold hargs hw hr)
-    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
+    | _ =>
+      simp only [onEnv_closed hdev]
+      exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
   case case19 =>
     intro i rest env name nr sp as hop e he hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3694,7 +3712,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h21; rfl)
       | (exfalso; apply h22; rfl)
       | (exfalso; apply h23; rfl)
-      | (simp only [execInst, evalStep_memM, asmOp, Bool.false_eq_true, ↓reduceIte]
+      | (simp only [execInst, evalStep_memM, onEnv_closed hdev, asmOp, Bool.false_eq_true, ↓reduceIte]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 
@@ -3725,7 +3743,7 @@ leaves every other field, including ticks, exactly as in `m₀`. The conclusion 
 function, may have no behaviour where the view has one (a step of a fixpoint induction, for
 recursion). The memory holds
 the blocks of the function's globals read-only (`GlobalsRo`; every memory does for a function
-without global blocks, `GlobalsRo.of_noBlocks`). -/
+without global blocks, `GlobalsRo.of_noBlocks`). The program has no device: an event of one is no read. -/
 theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (args : List Value)
     (call callV : Oracle) (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (S : List ViewCall)
@@ -3734,7 +3752,7 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((call c.name vs).run m) ((callV c.name vs).run m₀))
-    (hm : UpToReads m₀ m) :
+    (hm : UpToReads m₀ m) (hdev : prog.device = none := by rfl) :
     RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m) ((execFuncV prog callV V f args).run m₀) := by
   unfold execFunc execFuncV
@@ -3742,7 +3760,7 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     Bool.false_eq_true, ite_false, pure_bind]
   split
   · simp only [StateT.run_bind]
-    have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall f.body.toList
+    have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall hdev f.body.toList
       (fun _ => none) hro ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h)⟩ {} m
       (fun _ _ h => (by cases h)) hm
     refine relLe_bind hsim ?_
@@ -3760,11 +3778,11 @@ any oracle. -/
 theorem execFunc_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) (call : Oracle)
     (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (hro : roBody f V VT [] f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
-    (hpure : prog.ticked f.name = false) (hglob : GlobalsRo m₀ f) :
+    (hpure : prog.ticked f.name = false) (hglob : GlobalsRo m₀ f) (hdev : prog.device = none := by rfl) :
     RelR (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m₀) ((execFuncV prog call V f args).run m₀) :=
   relLe_false.1 (execFunc_viewCalls false prog f args call call V VT [] hro hargs hpure hglob
-    (fun _ h => by cases h) (UpToReads.refl m₀))
+    (fun _ h => by cases h) (UpToReads.refl m₀) hdev)
 
 /-! ## The program's own answers
 
@@ -4316,7 +4334,7 @@ theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : Li
     (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((callV c.name vs).run m₀) ((call c.name vs).run m))
-    (hm : UpToReads m₀ m) :
+    (hm : UpToReads m₀ m) (hdev : prog.device = none := by rfl) :
     RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFuncV prog callV V f args).run m₀) ((execFunc prog call f args).run m) := by
   -- `call`, without a behaviour where `callV` has none.
@@ -4326,7 +4344,7 @@ theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : Li
     split
     · exact FlatOrder.rel.bot
     · exact FlatOrder.rel.refl
-  have h := execFunc_viewCalls false prog f args cut callV V VT S hro hargs hpure hglob (fun c hc vs m hs hm => ?_) hm
+  have h := execFunc_viewCalls false prog f args cut callV V VT S hro hargs hpure hglob (fun c hc vs m hs hm => ?_) hm hdev
   · have hx : (execFunc prog cut f args).run m ⊑ (execFunc prog call f args).run m := execFunc_le hle prog f args m
     have h := relLe_false.1 h
     generalize (execFuncV prog callV V f args).run m₀ = y at h
@@ -4425,7 +4443,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
     (henc : ∀ v, (enc v).noPtr = true)
     (houter : ∀ c ∈ S, c.name ∉ ns → ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
-        ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
+        ((run p c.name vs).run m) ((G c.name vs).run m₀)) (hdev : p.device = none := by rfl) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
   have hle : viewAgreeing p ns G m₀ ⊑ G := viewAgreeing_le
   rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
@@ -4435,7 +4453,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
     rw [h]
     refine rel_of_eq ((hview.trans hG.symm).trans (ite_eq_left fun _ m hm => ?_).symm)
     have := execFunc_viewCalls_ge p f args (run p) (viewAgreeing p ns G m₀) V VT S hro hargs hpure hglob
-      (fun c hc vs m hs hm => ?_) hm
+      (fun c hc vs m hs hm => ?_) hm hdev
     · rw [h, hview, ← run_of_lookup hf] at this
       rw [hG]
       exact this.view_step rfl henc

@@ -73,13 +73,13 @@ def errorTable : Array Zig.ErrName := #["OutOfMemory", "ConcurrencyUnavailable",
   -- 0: fba.buffer
   (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 256)) .undef, 1, .global),
   -- 1: heap.FixedBufferAllocator.alloc
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 2: heap.FixedBufferAllocator.resize
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 3: heap.FixedBufferAllocator.remap
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 4: heap.FixedBufferAllocator.free
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 5: a constant
   (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
   -- 6: a constant

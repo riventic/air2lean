@@ -222,7 +222,8 @@ def lean(directory, limit_mib, *args):
     path = os.pathsep.join(filter(None, [str(directory), os.environ.get('LEAN_PATH')]))
     stopped = None
     # `AIR2LEAN_LEAN_BIN`: the toolchain's own binary, which `lake env` names.
-    with tempfile.TemporaryFile('w+') as out, tempfile.TemporaryFile('w+') as err:
+    # `replace`: the output of a stopped process may end within a character.
+    with tempfile.TemporaryFile('w+', errors='replace') as out, tempfile.TemporaryFile('w+', errors='replace') as err:
         run = subprocess.Popen([os.environ['AIR2LEAN_LEAN_BIN'], '--json', f'--root={directory}', *map(str, args)],
                                env=dict(os.environ, LEAN_PATH=path), stdout=out, stderr=err)
         while run.poll() is None:

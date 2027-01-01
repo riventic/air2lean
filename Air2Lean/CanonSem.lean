@@ -209,7 +209,7 @@ theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.us
     obtain ⟨id, ty, op⟩ := i
     -- A `line` and a `dbg` lose their id: no part of a place.
     cases op <;> simp only [eraseInst, mapDebugInst, h] <;>
-      simp only [partStep, cellStep, copyStep, lenStep, fieldOf, sliceLenOf, Option.any_none, Bool.false_and, Bool.and_false,
+      simp only [partStep, cellStep, copyStep, sliceStep, fieldOf, slicePartOf, Option.any_none, Bool.false_and, Bool.and_false,
         Bool.or_false]) _
 
 /-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
@@ -333,7 +333,7 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
       regAlloc_erase, allocVal?_erase, refStore_withBody, operand_withBody, selectorOf_withBody, cellVal_withBody, cellWrite_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody,
+      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody, onEnv_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
 

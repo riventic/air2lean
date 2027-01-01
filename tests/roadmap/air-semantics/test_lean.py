@@ -65,8 +65,12 @@ their panic handler calls back into the program with an argument, which no compi
     one check: over a program with models, and over one with an open interface, whose concurrent functions are
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
 (u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`);
-    compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`).
+    compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`); constants/constants.zig
+    and slices.zig: constants with pointers and slices in them as operands (`CONSTANT_MUTANTS`);
+    errstores/errstores.zig: stores in memory of errors of declared sets (`ERR_STORE_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
+(w) A call with an `Io` argument certifies and checks, and not without the equation of `Sem.valOk` at `Ty.io`
+    (`IO_EQUATIONS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -96,6 +100,17 @@ DEPS = certificate_check.census.load('lean-deps')
 QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
+SHARED_LAYOUT = '''def shared_2 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit SIZE)
+(@_root_.instOfNatNat
+(nat_lit SIZE))))
+'''
+
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
 # designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
 MUTATIONS = {
@@ -118,6 +133,10 @@ MUTATIONS = {
                             'lookup_digitOrZero', 'once'),
     # The equation of a call's answer (`Sem.answer_at`) at another name's place.
     'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
+    'callgen-equation-place': ('Pointers', 'answer_at callGen_names 0 rfl args', 'answer_at callGen_names 1 rfl args',
+                               'callGen_at_0', 'once'),
+    # The size of a layout that the functions share (`Reify.quote`): of an `i32`, 8 for 4 bytes.
+    'shared-layout-size': ('Pointers', *(SHARED_LAYOUT.replace('SIZE', size) for size in '48'), 'air_bumpOpt_layouts', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
@@ -179,14 +198,14 @@ MUTATIONS = {
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
-    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr errStore memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
     'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr '
     # The generated code names the dictionaries of these: of a nullable pointer, and of an optional one (a flag
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
     'boxSet fromOptional nodeRoundTrip optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
-NULL_EXCLUDED = {'errStore': 'an error of a declared set'}
+NULL_EXCLUDED = {'optEq': 'a comparison of values'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -240,7 +259,7 @@ BINDING_MUTANTS = {
     'renumber-wrong-function-metadata': 'native-renumber-binding: wrong function metadata rejected',
 }
 
-# The certificate embeds each function's AIR once, as a `source_<i>` term printed with explicit
+# The certificate embeds each function's AIR once, as a `source_<i>` term over its shared parts printed with explicit
 # names (`@_root_.Air2Lean.Op.arith …`); loop lemmas restate a body in the short form above.
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
@@ -289,11 +308,19 @@ def explicit(short):
     return rendered
 
 
-def source_block(source, fn):
-    """The span of the `source_<i>` definition that `air_<fn>` names."""
-    name = re.search(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)[1]
-    start = source.index(f'def {name} : _root_.Air2Lean.Func :=\n')
-    return start, source.index('\n\n', start)
+def source_block(source, fn, text):
+    """The span of the quotation that has `text` for the function `fn`: the `source_<i>` that `air_<fn>` names, or a
+    `shared_<k>` that it names."""
+    todo = re.findall(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)
+    blocks = {}
+    while todo:
+        if (name := todo.pop()) not in blocks:
+            start = source.index(f'def {name} : ')
+            blocks[name] = start, source.index('\n\n', start)
+            todo += re.findall(r'\bshared_\d+\b', source[slice(*blocks[name])])
+    found = [span for span in blocks.values() if text in source[slice(*span)]]
+    assert len(found) == 1, (fn, text, len(found))
+    return found[0]
 
 
 LEAN_SLOTS = threading.Semaphore(1)  # `--jobs`: how many Lean processes run at once
@@ -305,6 +332,11 @@ def lake_env(*command):
 
 
 BUILT, BUILD_LOCK = set(), threading.Lock()
+
+
+# Seconds for one translation with its certificate. That compiles the generated module (view-calls: minutes), and
+# waits while `build_imports` builds.
+TRANSLATE_TIMEOUT = 1800
 
 
 def build_imports(path):
@@ -387,10 +419,9 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         assert source.count(old) == 1, (name, theorem, old)
         mutated = source.replace(old, new)
     else:
-        # Mutate the theorem's own function where the certificate embeds its AIR: the
-        # `source_<i>` term that `air_<fn>` names.
+        # Mutate the theorem's own function where the certificate embeds its AIR (`source_block`).
         fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
-        start_def, end_def = source_block(source, fn)
+        start_def, end_def = source_block(source, fn, explicit(old))
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
@@ -432,7 +463,7 @@ def certify(binary, air, tmp, namespace, prefix, *flags):
     gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
     result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', namespace, '--prefix', prefix,
                              '--air-certificate', str(cert), '--air-certificate-import', gen.stem, *flags],
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     assert result.returncode == 0, result.stdout + result.stderr
     return gen, cert, re.findall(r'`([^`]+)`', re.search(r'^/-! Certified: (.*)$', cert.read_text(), re.M)[1])
 
@@ -527,7 +558,7 @@ def check_caller(binary, tmp):
     result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'),
                              '-o', str(gen), '--namespace', 'Caller', '--prefix', 'basic.',
                              '--air-certificate', str(cert), '--air-certificate-import', 'CallerGen'],
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     assert result.returncode == 0, result.stderr
     text = cert.read_text()
     for name in ('scale_run', 'scaleTwice_sound', 'scaleTwice_complete', 'scaleTwice_eq'):
@@ -548,7 +579,7 @@ def check_runner(binary, tmp):
         result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'), '-o', str(gen),
                                  '--namespace', certificate_check.NAMESPACE, '--air-certificate', str(cert),
                                  '--air-certificate-import', certificate_check.GEN],
-                                capture_output=True, text=True, timeout=300)
+                                capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
         assert result.returncode == 0, result.stderr
         text = change(cert.read_text())
         assert (text == cert.read_text()) == (name == 'good'), name
@@ -925,8 +956,8 @@ def check_array_values(binary, tmp):
 
 # The functions of tests/roadmap/global-init/escape.zig that certify, at every Zig version.
 GLOBAL_CERTIFIED = ['add', 'addressOf', 'bump', 'fineCode', 'finePayload', 'manyItem', 'passConstant', 'passCount',
-                    'pick', 'pickCount', 'returned', 'sum', 'swapped', 'throughGlobal', 'throughInterface', 'uPickBytes',
-                    'uPickCount', 'uPlainCode']
+                    'pick', 'pickCount', 'returned', 'sum', 'sumSlice', 'swapped', 'throughGlobal', 'throughInterface',
+                    'uPickBytes', 'uPickCount', 'uPlainCode']
 # Mutants of its generated module, as in `BIT_MUTANTS`: another byte of a global, and another global.
 GLOBAL_MUTANTS = {
     'global-other-offset': ('manyItem', '⟨some 0, 17⟩', '⟨some 0, 16⟩'),
@@ -1040,10 +1071,8 @@ def check_parts(binary, tmp):
     check_functions(binary, tmp, PART_FUNCTIONS, 'parts behind pointers', PART_MUTANTS)
 
 
-# The functions of places/places.zig without a certificate, and why: a word of the reason. Before Zig 0.17 a
-# lane of `f32` on wasm32 is an address of its own, not a place.
+# The functions of places/places.zig without a certificate, and why: a word of the reason.
 PLACE_EXCLUDED = {'getChoice': 'a result of the packed struct'}
-PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
 # Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
 # alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
 # another tag, a nested field without its base's offset, and of packed structs another first bit, alignment
@@ -1101,11 +1130,10 @@ def check_places(binary, tmp):
         here = tmp / f'{version}-{target}'
         here.mkdir()
         gen, cert, certified = certify(binary, air, here, 'Places', 'places.')
-        excluded = PLACE_EXCLUDED | (PLACE_FLOAT_LANE if target.startswith('wasm32') and version != '0.17.1' else {})
         names = {path.stem.removeprefix('places.') for path in air.glob('*.json')}
-        assert set(certified) == {f'places.{name}' for name in names - set(excluded)}, (version, target, certified)
+        assert set(certified) == {f'places.{name}' for name in names - set(PLACE_EXCLUDED)}, (version, target, certified)
         text = cert.read_text()
-        for name, reason in excluded.items():
+        for name, reason in PLACE_EXCLUDED.items():
             assert re.search(rf'^\* `places\.{name}`: .*{reason}', text, re.M), (version, target, name, reason)
         check_module(gen, cert, here)
         print(f'places {version} {target}: {len(certified)} certificates check')
@@ -1157,7 +1185,7 @@ CAST_MUTANTS = {
 
 
 def check_packed(binary, tmp, excluded, mutants):
-    """The sources of `mutants`, about packed structs: at every version, byte order and pointer width of its fixtures
+    """The sources of `mutants`: at every version, byte order and pointer width of its fixtures
     each function but the `excluded` ones (source -> name -> reason) has a certificate, and all check; the
     `mutants` (per source) of Zig 0.17.1 for x86_64 are rejected."""
     for source in mutants:
@@ -1203,6 +1231,63 @@ COMPARE_MUTANTS = {
 def check_compares(binary, tmp):
     """`==` and `!=` of packed structs, and a `switch` on one."""
     check_packed(binary, tmp, COMPARE_EXCLUDED, COMPARE_MUTANTS)
+
+
+# The functions of constants/ without a certificate, and why: a word of the reason.
+CONSTANT_EXCLUDED = {'slices': {'partly': 'an error constant'}}
+# Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
+CONSTANT_MUTANTS = {
+    'constants': {
+        'constant-address': ('noBytes', '(.ok (⟨none, 16⟩ : Zig.Ptr)', '(.ok (⟨none, 8⟩ : Zig.Ptr)'),
+        'constant-argument-offset': ('pass', 'use (.ok (⟨some 0, 4⟩', 'use (.ok (⟨some 0, 0⟩'),
+        'constant-stored-offset': (
+            'store', '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 8⟩',
+            '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 4⟩'),
+        'constant-returned-block': ('inferred', '.ret (.ok (⟨some 0, 0⟩', '.ret (.ok (⟨some 1, 0⟩'),
+        'constant-optional-null': ('storeOptional', '8 p0 (some (⟨some 0, 8⟩ : Zig.Ptr))', '8 p0 none'),
+        'constant-field-error': (
+            'row', 'result := (.ok (⟨some 1, 0⟩ : Zig.Ptr)', 'result := (.error "Bad"'),
+    },
+    'slices': {
+        'constant-empty-length': (
+            'noItems', '(⟨none, 16⟩ : Zig.Ptr), (0 : BitVec 64)', '(⟨none, 16⟩ : Zig.Ptr), (1 : BitVec 64)'),
+        'constant-slice-length': (
+            'name', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (3 '),
+        'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 6, 0⟩', '8 p0 (.ok (⟨(⟨some 5, 0⟩'),
+        'constant-slice-argument': (
+            'pass', 'size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (4 ', 'size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (5 '),
+        'constant-item-offset': ('pointers', '8 i1 (⟨some 0, 4⟩', '8 i1 (⟨some 0, 0⟩'),
+    },
+}
+
+
+def check_constants(binary, tmp):
+    """Constants with pointers and slices in them, at every position of an operand."""
+    check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
+
+
+# The functions of errstores/ without a certificate, and why: a word of the reason.
+ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(
+    ('inLoop', 'called', 'calledGlobal', 'copied', 'unionConstant', 'unionUndefined'),
+    'a store of a type outside the fragment: an error of a declared set')}
+# Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
+ERR_STORE_MUTANTS = {
+    'errstores': {
+        'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
+        'err-store-other-field-error': ('row', '(some "Other"))', '(some "Bad"))'),
+        'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
+        'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
+        'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
+        'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
+        'err-store-dropped-concurrent': (
+            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
+    },
+}
+
+
+def check_errstores(binary, tmp):
+    """Stores in memory of values with an error of a declared set."""
+    check_packed(binary, tmp, ERR_STORE_EXCLUDED, ERR_STORE_MUTANTS)
 
 
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
@@ -1344,6 +1429,30 @@ def check_sync(binary, tmp):
     reject_definitions(tmp / 'SyncAvailable0171Gen.lean', tmp / 'SyncAvailable0171Cert.lean', SYNC_MUTANTS, tmp)
 
 
+# Prints the names of the equations of `Sem.valOk` that decide an `Io` argument, by what they state. The last
+# equation is the case of no other one, which is not in `air_sem`.
+IO_EQUATIONS = '''import Air2Lean.Sem
+open Lean Elab Command in
+run_cmd
+  for eqn in ((← liftTermElabM (Meta.getEqnsFor? ``Air2Lean.Sem.valOk)).getD #[]).pop do
+    if (← getConstInfo eqn).type.getUsedConstants.contains ``Air2Lean.Ty.io then
+      IO.println s!"equation {eqn}"
+'''
+
+
+def check_io_argument(binary, tmp):
+    gen, cert = certify_some(binary, ROOT / 'tests/roadmap/sync-arms/air/0.17.1', 'sync_arms.', ['canceled'], tmp, 'IoArgument')
+    check_module(gen, cert, tmp)
+    query = tmp / 'IoEquations.lean'
+    query.write_text(IO_EQUATIONS)
+    equation, = re.findall(r'^equation (\S+)$', check_certificate(query, tmp).stdout, re.M)
+    # A command of its own: what a `run_cmd` takes out of `air_sem` is back after it.
+    source, first = cert.read_text(), '\nnoncomputable def '
+    without = source.replace(first, f'\nattribute [-air_sem] _root_.{equation}\n{first}', 1)
+    reject_first('io-argument-equation', without, 'canceled_step', tmp)
+    print('io argument: sync_arms.canceled checks')
+
+
 # Mutants of `Air2Lean/SemTree.lean`: the edits (the definition and the proof about it), and the checks of
 # SemArms.lean that must fail.
 DISPATCH_MUTANTS = {
@@ -1411,8 +1520,11 @@ MODEL_DEFINITIONS = {
 }
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
-OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.destroy',
-                  'pair.swap', 'pair.take']
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits',
+                  'mem.Allocator.allocBytesWithAlignment', 'mem.Allocator.create', 'mem.Allocator.destroy', 'pair.first',
+                  'pair.make', 'pair.swap', 'pair.take']
+OPEN_CERTIFIED_017 = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.allocBytesAligned',
+                      'mem.Allocator.destroy', 'pair.swap', 'pair.take']
 OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
 # Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
 REGISTRY_MUTANTS = {
@@ -1438,7 +1550,8 @@ def check_registry(binary, tmp):
             shutil.copy(fixtures / 'atomic-arms/air' / version / f'{name}.json', air)
         gen, open_cert, certified = certify(binary, air, tmp, here, 'pair.', '--model-registry',
                                             str(fixtures / 'interfaces/registry-alloc.json'))
-        assert plain(certified) == OPEN_CONCURRENT + OPEN_CERTIFIED, (version, certified)
+        names = OPEN_CERTIFIED_017 if version == '0.17.1' else OPEN_CERTIFIED
+        assert plain(certified) == OPEN_CONCURRENT + names, (version, certified)
         assert f'\nvariable [{here}.Ext]\n' in open_cert.read_text(), open_cert
     source = cert.read_text()
     check_module(models, cert, tmp)
@@ -1557,6 +1670,8 @@ def check_round_trip():
     # RoundTrip's line per table: the complete original program binds the certified names.
     assert len(re.findall(r'original AIR terms and \d+ certified names bound', result.stdout)) == tables, \
         result.stdout
+    assert result.stdout.count('another shared layout rejected') == 1, result.stdout
+    log_kill(SELF, 'shared-layout-other', SELF)
     print(result.stdout, end='')
 
 
@@ -1585,8 +1700,9 @@ def main():
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
-                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_compares, check_parts, check_long_quotation)])
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_io_argument, check_modeled_panic_cycle,
+                     check_places, check_registry, check_casts, check_compares, check_constants, check_errstores, check_parts,
+                     check_long_quotation)])
     print('AIR semantics Lean checks passed')
 
 

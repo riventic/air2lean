@@ -135,10 +135,10 @@ def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
         else p.targetsReason (table.filterMap (·.2))
 
 /-- What a body reads of the program besides its tick policy: the functions by type and block, the open
-types, and what an assembly block computes. -/
+types, and the program's environment. -/
 def Program.fnLookup (p : Program) :
-    (String → Option (List (Nat × Option String))) × (String → Bool) × AsmRun :=
-  (p.fnTable, p.isOpen, p.asm)
+    (String → Option (List (Nat × Option String))) × (String → Bool) × ProgramEnv :=
+  (p.fnTable, p.isOpen, p.toProgramEnv)
 
 /-- The table reads the functions' globals, types, conversions and names only. -/
 theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
@@ -165,14 +165,14 @@ theorem Program.isOpen_map (p q : Program) (g : Func → Func) (hq : q.funcs = p
     Function.comp_def, hopen]
 
 /-- The lookup reads the functions' globals, types, conversions, open types and names, the models, and the
-assembly blocks. -/
+program's environment. -/
 theorem Program.fnLookup_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hmodels : q.models = p.models) (hasm : q.asm = p.asm)
+    (hmodels : q.models = p.models) (hgiven : q.toProgramEnv = p.toProgramEnv)
     (hname : ∀ f, (g f).name = f.name) (hglobals : ∀ f, (g f).globals = f.globals)
     (htypes : ∀ f, (g f).types = f.types) (habi : ∀ f, (g f).abiCalls = f.abiCalls)
     (hio : ∀ f, (g f).ioModel = f.ioModel) (hopen : ∀ f, (g f).openFnTys = f.openFnTys) :
     q.fnLookup = p.fnLookup :=
   Prod.ext (Program.fnTable_map p q g hq hname hglobals htypes habi hio)
-    (Prod.ext (Program.isOpen_map p q g hq hmodels hname hopen) hasm)
+    (Prod.ext (Program.isOpen_map p q g hq hmodels hname hopen) hgiven)
 
 end Air2Lean

@@ -100,6 +100,62 @@
     },
 
     {
+      "out": "fixtures/errstores/{version}/x86_64-linux",
+      "source": "errstores/errstores.zig",
+      "filter": "errstores.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/errstores/{version}/s390x-linux",
+      "source": "errstores/errstores.zig",
+      "filter": "errstores.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/errstores/{version}/wasm32-freestanding",
+      "source": "errstores/errstores.zig",
+      "filter": "errstores.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/constants/{version}/x86_64-linux",
+      "source": "constants/constants.zig",
+      "filter": "constants.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/constants/{version}/s390x-linux",
+      "source": "constants/constants.zig",
+      "filter": "constants.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/constants/{version}/wasm32-freestanding",
+      "source": "constants/constants.zig",
+      "filter": "constants.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/slices/{version}/x86_64-linux",
+      "source": "constants/slices.zig",
+      "filter": "slices.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/slices/{version}/s390x-linux",
+      "source": "constants/slices.zig",
+      "filter": "slices.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
       "out": "fixtures/switches/{version}",
       "source": "switches/switches.zig",
       "filter": "switches.",
@@ -153,6 +209,41 @@
       "filter": "oslibc.",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline", "-lc"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/x86_64-linux",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/s390x-linux",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/wasm32-freestanding",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/takencalls/{version}/x86_64-linux",
+      "source": "takencalls/takencalls.zig",
+      "filter": "takencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/takencalls/{version}/wasm32-freestanding",
+      "source": "takencalls/takencalls.zig",
+      "filter": "takencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
 }

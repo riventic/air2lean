@@ -84,6 +84,10 @@ theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofAr
   ext i hi
   simp [List.getD, h]
 
+/-- The number of parts of an array's value (`Value.hasCount`). -/
+theorem count_ofArr (v : Vector α n) : (Value.ofArr enc v).items?.map (·.length) = some n := by
+  simp only [items?_ofArr, Option.map_some, List.length_map, Vector.length_toList]
+
 /-- `p` of every item. The predicates of an array's value are stated as one of its items (as for an
 optional, `noCell_ofOpt`), not under a hypothesis about each item: `simp` proves one that holds by
 unfolding alone and then rejects its own proof (`Encodes`). -/
@@ -207,16 +211,6 @@ theorem Stored.memset_undef {e : Zig.Enc α} (h : Stored f.noBody (f.types.size 
   simp only [memsetItem, hs, Option.all_none, ↓reduceIte]
   exact he.memset al p k none (fun _ ha => by cases ha)
 
-/-- The generated code of a 32-bit target counts the items in a `BitVec 32` (`Zig.memsetOf`), the interpreter
-in 64 bits. The other operations with a count or an index in a `usize` (`Zig.memcpyOf`, `Ptr.elemOf`, `readSliceOf`,
-`indexOf`) are outside the certificate fragment there (`ptr64`, `slice64`). -/
-@[air_sem] theorem memsetOf_32 {e : Zig.Enc α} (al : Nat) (p : Zig.Ptr) (k : BitVec 32) (v : Option α) :
-    @Zig.memsetOf α e 32 al p k v = @Zig.memset α e al p (.ofNat 64 k.toNat) v := by
-  have h : (BitVec.ofNat 64 k.toNat).toNat = k.toNat := by simp only [BitVec.toNat_ofNat]; omega
-  unfold Zig.memsetOf Zig.memset
-  rw [h]
-  rfl
-
 /-! ## Operations
 
 A certificate keeps an array in the form `Value.ofArr enc v`: a constant and an `aggregate_init` become one
@@ -256,7 +250,7 @@ theorem storeAs_ofArr {motive : Type} (v : Vector α n)
   unfold Value.ofArr
   cases v.toList.map enc <;> rfl
 
-attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrAll_true arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
+attribute [air_sem] toArr_ofArr count_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrAll_true arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
   List.map_cons List.map_nil Option.or_some Option.or_none Option.none_or
 
 /-! ## Slicing

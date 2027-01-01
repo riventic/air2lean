@@ -3707,13 +3707,13 @@ def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
   | none => stuck
 
 /-- The pointer operand `v` of a cast or of `@intFromPtr`, which use the address only, with the alignment of its
-type: any pointer value (`Func.ptrTy`, `Func.placeTy`). A pointer to a function has no alignment in the export; it
-promises none (1), as in the generated code (`FCtx.ptrAlignOf`). -/
+type (`ptrAlign?`): any pointer value (`Func.ptrTy`, `Func.placeTy`). An unknown one promises none (1), as in the
+generated code (`FCtx.ptrAlignOf`). -/
 def castOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
     match f.ptrTy t || f.placeTy t, ← operand f env v with
-    | true, .ptr p => pure (p, (ptrAlignOf f t).getD 1)
+    | true, .ptr p => pure (p, (ptrAlign? f.types f.layouts f.dialect.arch t).getD 1)
     | _, _ => stuck
   | none => stuck
 
@@ -3929,6 +3929,27 @@ def Value.lenAs (f : Func) (c : TyId) : Value → Result Value
     else if intTy? f c == some (false, 32) then pure (.int false 32 (s.len.setWidth 32))
     else stuck
   | _ => stuck
+
+/-- The type of the item pointer of the slice that a pointer of the type `t` points to, if `rt` is the type of a
+pointer to it that the slice's place aligns: a `ptr_slice_ptr_ptr` that a read-only copy may have (`copyAlloc`). The
+item pointer has the slice's items, alignment and address zero. -/
+def itemsPart? (f : Func) (t rt : TyId) : Option TyId :=
+  if f.ptrTy t && f.ptrTy rt && alignedAt f t rt 0 then
+    (pointee? f t).bind fun s => (pointee? f rt).filter fun c =>
+      f.sliceTy s && f.ptrTy c && (pointee? f s).isSome && pointee? f c == pointee? f s &&
+        (ptrAlignOf f s).isSome && ptrAlignOf f c == ptrAlignOf f s && f.nullable c == f.nullable s
+  else none
+
+/-- The type of a part of a slice, its length (`len`) or its item pointer: `lenPart?`, `itemsPart?`. -/
+def slicePart? (f : Func) (len : Bool) (t rt : TyId) : Option TyId :=
+  if len then lenPart? f t rt else itemsPart? f t rt
+
+/-- A part of the slice `v` as a value of the type `c` (`slicePart?`): its length, or its item pointer as
+`slice_ptr` gives it. -/
+def Value.slicePart (f : Func) (len : Bool) (c : TyId) (v : Value) : Result Value :=
+  if len then v.lenAs f c else match v with
+    | .slice s => pure (.ptr s.ptr)
+    | _ => stuck
 
 /-- The type of the field `idx` of the struct (`packed` or not), the tuple or the union `t`. -/
 def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
@@ -4873,18 +4894,12 @@ def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
   | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
   | _ => false
 
-/-- The alignment that a cast from the type `src` to the pointer type `t` must check. A pointer to a function has
-none in the export: its type promises the target's function alignment (`minFnAlign`), which the generated code does
-not check (it takes 1), so there is a meaning only where nothing is left to check: at a target without one, or from
-another pointer to a function. Any other pointer type without an alignment in the export has none, nor has a cast of a
-nullable pointer to a `volatile` one, which no rule tests for null. -/
+/-- The alignment that a cast from the type `src` to the pointer type `t` must check (`ptrAlign?`: a pointer to a
+function without `align` asserts the target's function alignment). A pointer type of unknown alignment has none, nor
+has a cast of a nullable pointer to a `volatile` one, which no rule tests for null. -/
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
   if f.volatileTy t && src.any f.nullable then none
-  else match ptrAlignOf f t with
-    | some b => some b
-    | none =>
-      let toFn (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome
-      if toFn t && (minFnAlign f.dialect.arch == 1 || src.any toFn) then some 1 else none
+  else ptrAlign? f.types f.layouts f.dialect.arch t
 
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
 stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
@@ -5138,9 +5153,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   -- A slice in memory: its item pointer at offset 0, its length after it (`Zig.Enc Slice`).
   | .sliceFieldPtr len p => do
     match ← StateT.lift (operand f env p) with
-    -- The length of a read-only copy of a slice is the address of that length.
-    | .ref t v => match (operandTy env p).bind fun u => if len && pointee? f u == some t then lenPart? f u i.ty else none with
-      | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    -- The pointer to a part of a read-only copy of a slice is the address of that part.
+    | .ref t v => match (operandTy env p).bind fun u => if pointee? f u == some t then slicePart? f len u i.ty else none with
+      | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
       | none => StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (ptrOperand f env p)
@@ -5354,14 +5369,15 @@ def fieldOf (a : InstId) : Op → Option Nat
 def cellStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
   (fieldOf a i.op).any fun idx => (cellField? f t idx i.ty).isSome
 
-/-- `op` is the pointer to the length of the slice at `a` (`ptr_slice_len_ptr`). -/
-def sliceLenOf (a : InstId) : Op → Bool
-  | .sliceFieldPtr true (.inst b) => b == a
-  | _ => false
+/-- The part of the slice at `a` whose pointer `op` makes: the length (`ptr_slice_len_ptr`, `true`) or the item
+pointer (`ptr_slice_ptr_ptr`). -/
+def slicePartOf (a : InstId) : Op → Option Bool
+  | .sliceFieldPtr len (.inst b) => if b == a then some len else none
+  | _ => none
 
-/-- `i` is the pointer to the length of the slice at `a`, whose pointers have the type `t`. -/
-def lenStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  sliceLenOf a i.op && (lenPart? f t i.ty).isSome
+/-- `i` is the pointer to a part of the slice at `a`, whose pointers have the type `t`. -/
+def sliceStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  (slicePartOf a i.op).any fun len => (slicePart? f len t i.ty).isSome
 
 /-- `i` is the pointer to a field of the read-only copy at `a`, whose pointers have the type `t`. -/
 def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
@@ -5369,18 +5385,18 @@ def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
 
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
 pointers to the fields of its place (`cellStep`) and, with `copy`, those of a read-only copy: to a field of a
-union or a `packed` struct too (`copyStep`), and to the length of a slice (`lenStep`). -/
+union or a `packed` struct too (`copyStep`), and to the length or the item pointer of a slice (`sliceStep`). -/
 structure Uses where
   use : InstId → Op → Bool
   copy : Bool
 
-/-- The uses of an address of a register local. The length of a slice is no part of a cell (`Value.part`), nor
-is a field of a union or a `packed` struct. -/
+/-- The uses of an address of a register local. The length or the item pointer of a slice is no part of a cell
+(`Value.part`), nor is a field of a union or a `packed` struct. -/
 def regUses : Uses := ⟨regUse, false⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
 def partStep (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  cellStep f a t i || (u.copy && (copyStep f a t i || lenStep f a t i))
+  cellStep f a t i || (u.copy && (copyStep f a t i || sliceStep f a t i))
 
 mutual
 
@@ -5509,8 +5525,8 @@ def readUse (b : InstId) : Op → Bool
   | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
   | op => regUse b op
 
-/-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length of a slice
-included. -/
+/-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length and the item
+pointer of a slice included. -/
 def readUses : Uses := ⟨readUse, true⟩
 
 /-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
@@ -5553,7 +5569,7 @@ def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
 /-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
 body gives it its value, that of an instruction; every other use casts it to a const pointer of the
 same pointee and no stricter alignment; and such a cast is only the pointer of a `load`, or the base of a
-pointer to a field or to the length that is used as the cast is (`onlyUses`). -/
+pointer to a field or to a part of a slice that is used as the cast is (`onlyUses`). -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
   f.plainPtr pt &&
@@ -6037,8 +6053,8 @@ def asmInput (f : Func) (env : Env) (o : AsmOperand) : Result (AsmSlot Value) :=
   | none => stuck
 
 /-- An assembly block of the allowlist (`runAsm`), with the function that `run` gives it, and the frame's cells
-before it: its value, and the new value of each output. A block without an entry is a device event of a device
-contract, whose meaning is its trace (stuck). -/
+before it: its value, and the new value of each output. A block without an entry has a meaning only as an event of a
+declared device (`envStep?`), and is stuck here. -/
 def evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
     MemM (Value × List Value) :=
   match i.op with
@@ -6074,24 +6090,205 @@ def asmStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i
     pure r.1
   else liftR stuck
 
-/-- Why a block that a device contract declares has no meaning here. -/
+/-- Why a block outside the allowlist has no meaning. -/
 def deviceAsmReason : String :=
-  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)"
+  "assembly outside the allowlist that no device contract of the program declares as an event (`ProgramEnv.device`)"
 
 def asmOp : Op → Bool
   | .asm .. => true
   | _ => false
 
+/-! ## Steps on the program's device
+
+A `volatile` access and a declared `asm volatile` are events of the device that the program's contract declares
+(`ProgramEnv.device`, premise DEV-01): ZigLean's operations on it (`ZigLean/Mem/Device.lean`), the ones that the emitted
+code calls. Without a contract such an instruction is `evalMem`'s or `asmStep`'s, where it is stuck. -/
+
+/-- A step on the environment, before it is lifted into a body: on state that every thread shares (`BodyMonad.shared`:
+a concurrent body stops first), or not. -/
+inductive EnvStep where
+  | event (x : MemM Value)
+  | address (x : MemM Value)
+
+/-- The step on the memory. -/
+def EnvStep.mem : EnvStep → MemM Value
+  | .event x | .address x => x
+
+def EnvStep.run [Monad M] [BodyMonad M Tgt] : EnvStep → StateT Frame M Value
+  | .event x => StateT.lift (BodyMonad.shared x)
+  | .address x => liftMem x
+
+/-- `f` with each `volatile` pointer type as the plain one: the same address, pointee and offsets. -/
+def _root_.Air2Lean.Func.unvolatile (f : Func) : Func :=
+  { f with layouts := f.layouts.map ({ · with isVolatile := false }) }
+
+/-- The sign and width of the type `t` if a device register has it: the widths that a contract declares. -/
+def regTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  (intTy? f t).filter fun r => [8, 16, 32, 64].contains r.2
+
+/-- The `volatile` pointer operand `v` of the type `t`, with the alignment of its type. -/
+def volatileOperand (f : Func) (env : Env) (t : TyId) (v : Val) : Result (Zig.Ptr × Nat) := do
+  match ptrAlignOf f t, ← operand f env v with
+  | some a, .ptr q => pure (q, a)
+  | _, _ => stuck
+
+/-- The step through the `volatile` pointer `p` (`Func.volatileTy`) on the declared device: `step` gets the device,
+the function without `volatile` types, the type of `p`, its address and its alignment. It asks for the device last, so an
+access through any other pointer is the same in every program. -/
+def deviceStep? (w : ProgramEnv) (f : Func) (env : Env) (p : Val) (mk : MemM Value → EnvStep)
+    (step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value) : Option EnvStep :=
+  match operandTy env p with
+  | some t =>
+    if f.volatileTy t then w.device.map fun c =>
+      mk (StateT.lift (volatileOperand f env t p) >>= fun q => step c.toDevice f.unvolatile t q.1 q.2)
+    else none
+  | none => none
+
+/-- The read of the register of the type `rt` at `q`: one event. -/
+def deviceLoad (d : Zig.Device) (f : Func) (rt : TyId) (align : Nat) (q : Zig.Ptr) : MemM Value :=
+  match regTy? f rt with
+  | some (s, b) => .int s b <$> Zig.vload d b align q
+  | none => StateT.lift stuck
+
+/-- The pointer of the `volatile` type `rt` that `project` makes from `q`: inside the declared register window
+(`Zig.ptrProjectDevice`), or as any pointer. -/
+def deviceProject (d : Zig.Device) (q : Zig.Ptr) (project : Zig.Ptr → Zig.Ptr) : MemM Value :=
+  .ptr <$> Zig.ptrProjectDevice d q project
+
+/-- An input of a declared block, as its event records it. -/
+def asmWord (f : Func) (env : Env) (o : AsmOperand) : Result Nat :=
+  match o.ref with
+  | some r => do match ← operand f env r with
+    | .int _ _ x => pure x.toNat
+    | _ => stuck
+  | none => stuck
+
+/-- A declared block: one event with its inputs, and its result, if it has an output. -/
+def deviceAsm (d : Zig.Device) (f : Func) (env : Env) (rt : TyId) (source : String)
+    (outputs inputs : Array AsmOperand) : MemM Value := do
+  let ins ← StateT.lift (inputs.toList.mapM (asmWord f env))
+  if outputs.isEmpty then do Zig.vasmEffect d source ins; pure .void
+  else match intTy? f rt with
+    | some (s, b) => .int s b <$> Zig.vasm d source ins b
+    | none => StateT.lift stuck
+
+/-- The step of `i` on the program's device, or `none` if `i` is none: an access through a `volatile` pointer, the
+pointer to a field or an item behind one, or a declared assembly block. The operands are read as `evalMem` reads
+them. -/
+def envStep? (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) : Option EnvStep :=
+  match i.op with
+  | .load p => deviceStep? w f env p .event fun d g _ q a => deviceLoad d g i.ty a q
+  | .store p v => deviceStep? w f env p .event fun d g t q a =>
+      match (pointee? g t).bind (regTy? g) with
+      | some (_, b) => do
+        Zig.vstore d b a q (← StateT.lift (do (← operand f env v).asInt b))
+        pure .void
+      | none => StateT.lift stuck
+  | .ptrElemVal p idx => deviceStep? w f env p .event fun d g t q a => do
+      let k ← StateT.lift (indexOperand f env idx)
+      match itemLayout g i.ty a with
+      | some (size, align) => do
+        checkCount g t k
+        deviceLoad d g i.ty align (itemPtr g t false size k q)
+      | none => StateT.lift stuck
+  | .fieldPtr base idx => deviceStep? w f env base .address fun d g t q _ =>
+      match fieldPtrOffset? g t idx i.ty, f.volatileTy i.ty with
+      | some off, true => deviceProject d q (·.add off)
+      | _, _ => StateT.lift stuck
+  | .ptrAdd sub p n => deviceStep? w f env p .address fun d g t q _ => do
+      let k ← StateT.lift (indexOperand f env n)
+      match (pointee? g i.ty).bind (layoutOf g), f.volatileTy i.ty with
+      | some (size, _), true => deviceProject d q (itemPtr g t sub size k)
+      | _, _ => StateT.lift stuck
+  | .elemPtr p idx => if f.laneTy i.ty then none else deviceStep? w f env p .address fun d g t q _ => do
+      let k ← StateT.lift (indexOperand f env idx)
+      checkCount g t k
+      match (pointee? g i.ty).bind (layoutOf g), f.volatileTy i.ty with
+      | some (size, _), true => deviceProject d q (itemPtr g t false size k)
+      | _, _ => StateT.lift stuck
+  | .asm source _ _ outputs inputs => match w.device with
+    | some c => if i.op.isAsmEvent w.device f.dialect.arch then
+        some (.event (deviceAsm c.toDevice f env i.ty source outputs inputs)) else none
+    | none => none
+  | _ => none
+
+/-- The instruction `i` as a step on the program's device, or else `other`. -/
+def onEnv [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env) (i : Inst)
+    (other : StateT Frame M Value) : StateT Frame M Value :=
+  match envStep? w f env i with
+  | some s => s.run
+  | none => other
+
+theorem deviceStep?_some {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk : MemM Value → EnvStep}
+    {step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value} {s : EnvStep} (h : deviceStep? w f env p mk step = some s) :
+    ∃ c t, w.device = some c ∧ f.volatileTy t = true ∧
+      s = mk (StateT.lift (volatileOperand f env t p) >>= fun q => step c.toDevice f.unvolatile t q.1 q.2) := by
+  unfold deviceStep? at h
+  split at h
+  · split at h
+    · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact ⟨c, _, hc, ‹_›, rfl⟩
+    · cases h
+  · cases h
+
+theorem deviceStep?_closed {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env) (p : Val)
+    (mk : MemM Value → EnvStep) (step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value) :
+    deviceStep? w f env p mk step = none := by
+  unfold deviceStep?
+  rw [h]
+  split
+  · exact ite_self _
+  · rfl
+
+theorem envStep?_closed {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env) (i : Inst) :
+    envStep? w f env i = none := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [envStep?, deviceStep?_closed h, h, ite_self]
+
+/-- An access through no `volatile` pointer is no step on a device. -/
+theorem deviceStep?_plain {w : ProgramEnv} {f : Func} {env : Env} {p : Val} {mk : MemM Value → EnvStep}
+    {step : Zig.Device → Func → TyId → Zig.Ptr → Nat → MemM Value}
+    (h : ∀ t, operandTy env p = some t → f.volatileTy t = false) : deviceStep? w f env p mk step = none := by
+  unfold deviceStep?
+  split
+  · rename_i ht
+    rw [h _ ht]; rfl
+  · rfl
+
+/-- What `i` runs on the memory, if it is no access of the device: its step on the device, or `evalMem`'s. -/
+def evalOn (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) : MemM Value :=
+  match envStep? w f env i with
+  | some s => s.mem
+  | none => evalMem f env i
+
+/-- An operation that the device may have a step for (`envStep?`). -/
+def deviceOp : Op → Bool
+  | .load _ | .store .. | .ptrElemVal .. | .fieldPtr .. | .ptrAdd .. | .elemPtr .. | .asm .. => true
+  | _ => false
+
+theorem envStep?_none {op : Op} (h : deviceOp op = false) (w : ProgramEnv) (f : Func) (env : Env) (id : InstId)
+    (ty : TyId) : envStep? w f env ⟨id, ty, op⟩ = none := by
+  cases op <;> first | rfl | cases h
+
+theorem evalOn_plain {op : Op} (h : deviceOp op = false) (w : ProgramEnv) (f : Func) (env : Env) (id : InstId)
+    (ty : TyId) : evalOn w f env ⟨id, ty, op⟩ = evalMem f env ⟨id, ty, op⟩ := by
+  rw [evalOn, envStep?_none h]
+
+/-- A program without a device contract has no such step. -/
+theorem onEnv_closed [Monad M] [BodyMonad M Tgt] {w : ProgramEnv} (h : w.device = none) (f : Func) (env : Env)
+    (i : Inst) (other : StateT Frame M Value) : onEnv w f env i other = other := by
+  rw [onEnv, envStep?_closed h]
+
 /-- The value of an instruction without control flow or a call, in a body: an atomic op
-(`evalAtomic`), an assembly block (`asmStep`), or `evalMem`'s. -/
-def evalStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
+(`evalAtomic`), a step on the program's device (`envStep?`), an assembly block (`asmStep`), or `evalMem`'s. -/
+def evalStep [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
   if atomicOp i.op then liftC (evalAtomic f env i)
-  else if asmOp i.op then asmStep run f env i else liftMem (evalMem f env i)
+  else onEnv w f env i (if asmOp i.op then asmStep w.asm f env i else liftMem (evalMem f env i))
 
 /-- Over memory only there is no atomic op. -/
-theorem evalStep_memM (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
-    (evalStep run f env i : SM Value) =
-      if asmOp i.op then asmStep run f env i else liftMem (evalMem f env i) := by
+theorem evalStep_memM (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) :
+    (evalStep w f env i : SM Value) =
+      onEnv w f env i (if asmOp i.op then asmStep w.asm f env i else liftMem (evalMem f env i)) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> first | rfl | (funext fr m; rfl)
 
@@ -6242,7 +6439,8 @@ end Bound
 A call of an OS primitive (`OsFn`, the rows of `Air2Lean/StdModels.lean` with a premise OSM, OSY, OSK, OSF or
 OSL) runs the ZigLean definition that the emitted code calls (`FCtx.osCall`), on the same operands. A row
 of the scheduler (`OsFn.sync`) has no meaning in a sequential body; a page mapping stops first in a concurrent
-one (`OsFn.shared`). The clocks read what the program's run is given of the OS (`SpawnTargets.osEnv`). -/
+one (`OsFn.shared`). The clocks and the CPU mask read what the program is given of the OS (`ProgramEnv.os`), or what its
+concurrent run is (`SpawnTargets.osEnv`). -/
 
 section Os
 
@@ -6282,14 +6480,20 @@ def osRun [Monad M] [BodyMonad M Tgt] {X α : Type} (enc : α → Value) (r : Re
   let x ← liftR r
   StateT.lift (enc <$> step x)
 
+/-- Has the row a rule in a certificate? The CPU mask has none: a sequential function reads the OS environment of the
+program (`ProgramEnv.os`), and a certificate's program has none. Reducible, as `callsBack` is. -/
+@[reducible] def osRule : OsFn → Bool
+  | .cGetaffinity => false
+  | _ => true
+
 /-- The value of a call of the row `fn` on `args`. -/
-def evalOs [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+def evalOs [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
     StateT Frame M Value :=
   let ptr (v : Val) : Result Zig.Ptr := do (← operand f env v).asPtr
   let optPtr (v : Val) : Result (Option Zig.Ptr) := do (← operand f env v).asOptPtr
   let int (w : Nat) (v : Val) : Result (BitVec w) := do (← operand f env v).asInt w
   let bits (v : Val) : Result (BitVec 32) := bits32 f env v
-  let osEnv : Option Zig.Os.Env := (BodyMonad.targets M : SpawnTargets Tgt).osEnv
+  let osEnv : Option Zig.Os.Env := w.os.or (BodyMonad.targets M : SpawnTargets Tgt).osEnv
   let usize : BitVec 64 → Value := .int false 64
   let cInt : BitVec 32 → Value := .int true 32
   match fn, args with
@@ -6311,6 +6515,10 @@ def evalOs [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (fn : OsFn) (args 
   | .cSchedYield, [] => osRun cInt (pure ()) fun _ => BodyMonad.conc Zig.Os.Darwin.sched_yield
   | .cErrno, [] => osRun .ptr (pure ()) fun _ => BodyMonad.mem Zig.Os.Darwin.__error
   | .cErrnoLinux, [] => osRun .ptr (pure ()) fun _ => BodyMonad.mem Zig.Os.Linux.__errno_location
+  | .cGetaffinity, [pid, size, set] => match osEnv with
+    | some os => osRun (fun r => cInt (r.setWidth 32)) (do pure (← int 32 pid, ← int 64 size, ← ptr set))
+        fun (pid, size, set) => BodyMonad.mem (Zig.Os.Linux.sched_getaffinity os pid size set)
+    | none => liftR stuck
   | .clockGettime, [clock, tp] => match osEnv with
     | some os => osRun usize (do pure (← bits clock, ← ptr tp))
         fun (clock, tp) => BodyMonad.conc (Zig.Os.Linux.clock_gettime os clock tp)
@@ -6425,7 +6633,7 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
       let r ← StateT.lift (c.call step.1.1 step.1.2)
       pure (futureVal { task := none, result := some r })
   | some (.thread fn), vals => liftC (evalBound T c.func env fn worker vals)
-  | some (.os fn), vals => evalOs c.func env fn vals
+  | some (.os fn), vals => evalOs c.prog.toProgramEnv c.func env fn vals
 
 /-! The rewrites of a certificate, one per kind of callee: `callValue` has no equations of its own there. -/
 
@@ -6511,7 +6719,7 @@ theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option St
       match boundFn? c.func name with
       | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs
       | some (.thread _) => liftR stuck
-      | some (.os fn) => evalOs c.func env fn args.toList := by
+      | some (.os fn) => evalOs c.prog.toProgramEnv c.func env fn args.toList := by
   unfold callValue
   split <;> simp_all <;> rfl
 
@@ -6577,7 +6785,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
       match ← liftR (operand c.func env p) with
       | .cell k _ path => liftR (cellRead c.func i.ty ((← get).cells k) path)
       | .ref t v => liftR (if t = i.ty then pure v else stuck)
-      | _ => liftMem (evalMem c.func env i))
+      | _ => onEnv c.prog.toProgramEnv c.func env i (liftMem (evalMem c.func env i)))
     execBody c rest (env.set i.id i.ty v)
   | .store p v => do
     let held ← (do
@@ -6588,7 +6796,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
         modify (·.setCell k w)
         pure none
       | .refNew => some <$> liftR (refStore c.func env p v)
-      | _ => do let _ ← liftMem (evalMem c.func env i); pure none)
+      | _ => do let _ ← onEnv c.prog.toProgramEnv c.func env i (liftMem (evalMem c.func env i)); pure none)
     execBody c rest ((env.hold p held).set i.id i.ty .void)
   | .call (.func name _ worker) args => do
     match panicOf? name with
@@ -6640,7 +6848,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
     let v ← callPtr c env callee args
     execBody c rest (env.set i.id i.ty v)
   | _ => do
-    let v ← evalStep c.prog.asm c.func env i
+    let v ← evalStep c.prog.toProgramEnv c.func env i
     execBody c rest (env.set i.id i.ty v)
 termination_by (sizeOf i + sizeOf rest, 1)
 decreasing_by
@@ -6970,13 +7178,38 @@ def nameReason : String :=
   "a name without a block in the interpreter's initial memory: the program has none (constants on a " ++
     "cycle; `withGlobals`, not staged)"
 
+/-- Has the step of `i` through a `volatile` pointer a meaning on a device for the types of its operands (`envStep?`)? -/
+def deviceShape (f : Func) (ty : Val → Option TyId) (i : Inst) : Bool :=
+  let g := f.unvolatile
+  let through (p : Val) (ok : TyId → Bool) : Bool := (ty p).any fun t => f.volatileTy t && ok t
+  let item (t : TyId) : Bool := byteLanes g t && (regTy? g i.ty).isSome && (layoutOf g i.ty).isSome
+  let address : Bool := f.volatileTy i.ty && ((pointee? g i.ty).bind (layoutOf g)).isSome
+  match i.op with
+  | .load p => through p fun _ => (regTy? g i.ty).isSome
+  | .store p v => through p fun t => match (pointee? g t).bind (regTy? g), (ty v).bind (intTy? g) with
+    | some (_, b), some (_, b') => b == b'
+    | _, _ => false
+  | .ptrElemVal p _ => through p item
+  | .fieldPtr base idx => through base fun t => f.volatileTy i.ty && (fieldPtrOffset? g t idx i.ty).isSome
+  | .ptrAdd _ p _ => through p fun _ => address
+  | .elemPtr p _ => through p fun t => address && byteLanes g t
+  | _ => false
+
+/-- Has the declared block `i` a meaning as one event for the types of its operands (`deviceAsm`)? -/
+def asmEventShape (f : Func) (ty : Val → Option TyId) (i : Inst) : Bool :=
+  match i.op with
+  | .asm _ _ _ outputs inputs =>
+    (outputs.isEmpty || (intTy? f i.ty).isSome) && inputs.all fun o => (o.ref.bind ty).any fun t => (intTy? f t).isSome
+  | _ => false
+
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
 switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
 `isCell`: the instruction of this id is an address outside the memory (`noMemPtr`);
-`tyOf`: the type of each instruction. -/
-def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
-    List String :=
+`tyOf`: the type of each instruction. `w`: the environment of
+the program. -/
+def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst)
+    (w : ProgramEnv := {}) : List String :=
   let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
   -- An integer or an enum (whose value is its tag).
@@ -7029,7 +7262,14 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   -- Only a cast, `@intFromPtr` and a use as a value take a `volatile` pointer.
   let device (v : Val) : Bool := !(i.op matches .bitcast ..) && (valTy tyOf v).any f.volatileTy
   if i.op.effects.places.any device || i.op.effects.derives.any device || i.op.effects.access.any (device ·.1) then
-    ["`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"]
+    if w.device.isNone then
+      ["`volatile` pointers: an access is a device's, and the program has no device contract (`ProgramEnv.device`)"]
+    else if deviceShape f (valTy tyOf) i then []
+    else ["`volatile` pointers: a device's step that is no load or store of an 8-, 16-, 32- or 64-bit integer, and no " ++
+      "`volatile` pointer to a field or an item (not staged)"]
+  else if i.op.isAsmEvent w.device f.dialect.arch then
+    if asmEventShape f (valTy tyOf) i then []
+    else ["a declared assembly block with an operand that is no integer (not staged)"]
   else match i.op with
   | .load p => if cell p || bitsVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
@@ -7093,9 +7333,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
           "between the bytes of values (`reprCast`) (stage 4)") ++
       (if !target then []
         else if (castAlign? f (valTy tyOf a) i.ty).isNone then
-          ["a cast to a pointer to a function at a target that aligns functions, whose alignment the generated code " ++
-            "does not check, to another pointer without an alignment in the export, or of a nullable pointer to a " ++
-            "`volatile` one (not staged)"]
+          ["a cast to a pointer whose alignment is not known, or of a nullable pointer to a `volatile` one (not staged)"]
         else match a with
           | .inst _ => []
           | _ => if (valTy tyOf a).any usize
@@ -7277,17 +7515,17 @@ def boundReason (f : Func) (callOk : String → Bool) (first : Option TyId) (fn 
     if worker.any callOk then none else some "a spawn of a function outside the program (stage 6)"
   | _ => none
 
-/-- Why a call of the OS row `fn` has no meaning here (`evalOs`), or `none`. -/
-def osReason : OsFn → Option String
-  | .cGetaffinity => some "the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)"
-  | _ => none
+/-- Why a call of the OS row `fn` has no meaning in a program with the environment `w` (`evalOs`), or `none`. -/
+def osReason (w : ProgramEnv) (fn : OsFn) : Option String :=
+  if fn.env && w.os.isNone then some "a clock or the CPU mask in a program that is given no OS environment (`ProgramEnv.os`)"
+  else none
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
 for the kinds of its operands. `isCell`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
 to this name has a meaning (a function of the program). `fnReason`: why a call through a pointer of this
-type has none (`Program.fnTypeReason`). -/
+type has none (`Program.fnTypeReason`). `w`: the environment of the program. -/
 def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId)
-    (callOk : String → Bool) (fnReason : TyId → Option String) (i : Inst) : List String :=
+    (callOk : String → Bool) (fnReason : TyId → Option String) (i : Inst) (w : ProgramEnv := {}) : List String :=
   match outside? i.op with
   | some reason => [reason]
   | none =>
@@ -7299,7 +7537,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
         if panicCall then [] else
         match boundFn? f callee with
         | some (.thread fn) => (boundReason f callOk (args[0]?.bind (valTy tyOf)) fn worker).toList
-        | some (.os fn) => (osReason fn).toList
+        | some (.os fn) => (osReason w fn).toList
         | none =>
           if callOk callee then []
           else ["a function outside the program (an external model, stage 6)"]
@@ -7325,7 +7563,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
-      ++ (carriedReasons f tyOf i).getD (shapeReasons f isCell tyOf i) ++ exprReasons f isCell tyOf i).eraseDups
+      ++ (carriedReasons f tyOf i).getD (shapeReasons f isCell tyOf i w) ++ exprReasons f isCell tyOf i).eraseDups
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/
@@ -7979,6 +8217,8 @@ class LoopMonad (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCP
     (h : ∀ a, Q a → Returns P (f a)) : Returns P (x >>= f)
   returns_mem {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) :
     Returns P (BodyMonad.mem x)
+  returns_shared {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) :
+    Returns P (BodyMonad.shared x)
   returns_conc {α : Type} {P : α → Prop} {x : ConcM Tgt α}
     (h : ∀ n m, AllLeaves (fun r : α × Zig.Mem => P r.1) (x n m)) : Returns P (BodyMonad.conc x)
   returns_adm {α : Type} (P : α → Prop) : admissible (fun x : M α => Returns P x)
@@ -8018,6 +8258,7 @@ instance : LoopMonad MemM where
     obtain ⟨p, hp, hf⟩ := Result.bind_ok hr
     exact h _ (hx m p hp) _ _ hf
   returns_mem h := h
+  returns_shared h := h
   returns_conc _ _ _ hr := by cases hr
   returns_adm {α} P := by
     apply admissible_pi; intro m
@@ -8773,10 +9014,13 @@ attribute [air_sem ↓] reduceIte
 -- is an optional or error union (`valOk_ofOpt`), and an unfolded `match` on it would stay stuck.
 -- Not by its last case, whose side conditions `simp` would try at every value: only an undefined
 -- value needs it.
-attribute [air_sem]
-  valOk.eq_1 valOk.eq_2 valOk.eq_3 valOk.eq_4 valOk.eq_5 valOk.eq_6 valOk.eq_7 valOk.eq_8
-  valOk.eq_9 valOk.eq_10 valOk.eq_11 valOk.eq_12 valOk.eq_13 valOk.eq_14 valOk.eq_15 valOk.eq_16
-  valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
+-- The names are asked for: in a list of numbers, a new case moves the later ones out.
+open Lean Elab Command in
+run_cmd
+  let some eqns ← liftTermElabM (Meta.getEqnsFor? ``valOk) | throwError "valOk has no equations"
+  for eqn in eqns.pop do
+    elabCommand (← `(attribute [air_sem] $(mkIdent eqn)))
+attribute [air_sem] valOk_undef
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
@@ -8810,8 +9054,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? minFnAlign undefCast Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? ptrAlign? fnAlign? undefCast Env.hold_none
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
@@ -8833,6 +9077,11 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   coerces reprApplies reprSide Bool.false_and
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
 
+-- A step through a `volatile` pointer: the type of the pointer decides, in every program. From the outside in, so
+-- that `simp` never visits the step on a device where there is none. A lemma with a hypothesis would never apply:
+-- `simp` proves it by unfolding definitions that are not reducible.
+attribute [air_sem ↓] onEnv envStep? deviceStep?
+
 /-- Does `v` hold a pointer? -/
 def _root_.Air2Lean.Sem.Value.isPtr : Value → Bool
   | .ptr _ => true
@@ -8844,6 +9093,17 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   intro v h
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
+
+/-! The program of a certificate is a constant whose fields name what it is given (`ProgramEnv`). These read that it has
+no device (`envStep?` of an assembly block) or no OS environment (`evalOs`), without unfolding the program elsewhere. -/
+
+/-- `none`, if `e` is it by unfolding. -/
+private def reduceNone (e : Lean.Expr) : Lean.Meta.SimpM Lean.TransformStep := do
+  let v ← Lean.Meta.whnfD e
+  if v.isAppOfArity ``Option.none 1 then return .done v else return .continue
+
+dsimproc [air_sem] reduceNoDevice (ProgramEnv.device _) := reduceNone
+dsimproc [air_sem] reduceNoOs (ProgramEnv.os _) := reduceNone
 
 /-! The value of a `?*T` need not be a constructor: `Value.asOptPtr` stays folded until it is one, or the encoding of
 an `Option Zig.Ptr`, and the operand of a cast or a comparison (`optPtrOperand`) is read by it. -/

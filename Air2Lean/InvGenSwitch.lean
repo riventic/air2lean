@@ -13,6 +13,11 @@ it: a graph of transitions. The family reads off it
   may not end there. The measure is `B * data + rank`, with `B` above every rank;
 * what every transition to a state has tested of locals that it leaves alone: these facts hold in that state.
 
+A next state may be **computed**, by a transition that passes an item: it is any state then. Where no item is passed, the
+selector itself has to count (`else => |v| continue :sw v - 1`): every transition takes a number away from it, or every one
+adds one below a bound. The selector is the data then, the states have no ranks, and a local that the iterations set to
+the next state is the selector (a **mirror** of it).
+
 What the loop computes is said by a **function of the specification** (`--contract`), `f state … items`: what is left to
 compute from the state on the items left. Its other parameters are locals that the iterations move, by their types in
 order. If `f` is a number and one more word local is moved, that local counts and `f` is what is still to be added to it,
@@ -21,7 +26,8 @@ the entry (`ZigLean/Sep/Inv/Switch.lean`: `Pending`), an exit that it is the val
 generator knows no function: it takes the first given one of a fitting type with which `fsym` checks the step.
 
 A `switch` in a state of another one may continue the outer one. It is read first; a path of the outer body that runs it
-goes on by one of its exits. Its exits to the outer `switch` have the value of the outer one's function there.
+goes on by one of its exits. Its exits to the outer `switch` have the value of the outer one's function there. If the two
+have states of one type, each given function of it is tried for the outer one.
 -/
 
 open Lean Meta
@@ -57,6 +63,12 @@ def selector? (structName ε again : Name) : MetaM (Option Selector) := do
     let states := (← enumeration? ty.bindingDomain!).getD #[]
     return some { field, again := c, ty := ty.bindingDomain!, states }
   return none
+
+/-- The exit `res` of a loop, which does not repeat it, goes on in an outer `switch` (by the translator's names). -/
+def isOuter (res : Expr) : Bool :=
+  match res.getAppFn.constName? with
+  | some (.str _ n) => res.getAppNumArgs == 1 && n.startsWith "dispatch"
+  | _ => false
 
 /-- What a path does to the data: it leaves it, passes one item, or (an inner loop) passes at least `n`. -/
 inductive Move where
@@ -148,12 +160,20 @@ partial def throughInner (structName : Name) (inner : Array Inner) (r : Run) : M
     else return #[r]
   go 0 r
 
+/-- The word `e` as another one with a number added (`true`) or taken away, checked or modulo the word's size. (A wrong
+guess of the second kind fails at the step's check: the measure does not go down.) -/
+def moved? (r : Run) (e : Expr) : MetaM (Option (Bool × Expr × Nat)) := do
+  let checked := (r.ops.find? (·.1 == e)).map (·.2)
+  let wrapped := if e.isAppOfArity `Zig.addWrap 3 || e.isAppOfArity `Zig.subWrap 3 then
+    some (e.getAppFn.constName!, e.getArg! 1, e.getArg! 2) else none
+  let some (op, a, b) := checked <|> wrapped | return none
+  return (← Swept.bvLit? b).map fun n => (op == `Zig.add || op == `Zig.addWrap, a, n)
+
 /-- What a path that leaves `new` in the local with the old value `old` does to it. -/
 partial def moveOf (structName : Name) (inner : Array Inner) (d : Data) (r : Run) (old new : Expr) : MetaM (Option Move) := do
   if new == old then return some (.exactly 0)
-  if let some (_, op, a, b) := r.ops.find? (·.1 == new) then
-    let some n ← Swept.bvLit? b | return none
-    unless op == (if d.up then `Zig.add else `Zig.sub) do return none
+  if let some (up, a, n) ← moved? r new then
+    unless up == d.up do return none
     return match ← moveOf structName inner d r old a with
       | some (.exactly m) => some (.exactly (m + n))
       | some (.atLeast m) => some (.atLeast (m + n))
@@ -202,6 +222,62 @@ structure Reference where
   used : Array Name
   deriving Inhabited
 
+/-- The next state `n` is computed: it is no state by name and no number. -/
+def Selector.computed (sel : Selector) (n : Expr) : MetaM Bool := do
+  if sel.states.isEmpty then return (← Swept.bvLit? n).isNone
+  return !sel.states.contains n
+
+/-- The computed next state `n` in a reason. -/
+def computedText (n : Expr) : MetaM String := do
+  if n.hasExprMVar then return "a next state that the iteration reads or computes"
+  return s!"the computed next state `{← Offer.show' .anonymous n}`"
+
+/-- The state in which a path begins that has found the selector `sel` equal to a number. -/
+def stateOn? (sel : Expr) (r : Run) : MetaM (Option Nat) :=
+  r.conds.findSomeM? fun (c, o) => do
+    unless o && c.isAppOfArity ``BEq.beq 4 && c.getArg! 2 == sel do return none
+    Swept.bvLit? (c.getArg! 3)
+
+/-- The direction in which the selector counts (`true`: up), its mirrors, and the steps with their moves. `steps`: the
+paths from any state, at least one of which computes the next one. `field e f`: the local `f` of the locals `e`. -/
+def counting (structName : Name) (inner : Array Inner) (s : Expr) (sel : Selector) (field : Expr → Name → MetaM Expr)
+    (steps : Array Step) : MetaM (Bool × Array Name × Array Step) := do
+  let k ← field s sel.field
+  let repeats := steps.filterMap fun st => st.next?.map (st, ·)
+  let mirrors ← (getStructureFields (← getEnv) structName).filterM fun f => do
+    let v ← field s f
+    if f == sel.field || !repeats.any fun (st, n) =>
+        (n.find? (· == v)).isSome || st.run.ops.any fun (x, _, a, _) => x == n && a == v then return false
+    repeats.allM fun (st, n) => return (← field st.run.locals f) == n
+  let olds ← mirrors.mapM (field s)
+  -- what a path does to the selector, or why it does not count
+  let moveIn (up : Bool) (st : Step) (n : Expr) : MetaM (Except String Move) := do
+    let way := if up then "up" else "down"
+    if let some c ← Swept.bvLit? n then
+      let some j ← stateOn? k st.run | return .ok (.atLeast 1)
+      return if (if up then j < c else c < j) then .ok (.exactly (if up then c - j else j - c))
+        else .error s!"the state {j} goes to {c}, and the others count {way}: the loop may not end"
+    let some m ← moveOf structName inner { field := sel.field, up } (olds.foldl (·.subst · k) st.run) k
+        (olds.foldl (fun n v => n.replace fun x => if x == v then some k else none) n)
+      | return .error s!"{← computedText n} is not the state moved {way} by a number"
+    return if m.passes then .ok m else .error "a transition repeats its state: the loop may not end"
+  let mut why := ""
+  for up in [false, true] do
+    let moves ← repeats.mapM fun (st, n) => moveIn up st n
+    let refused? := moves.findSome? fun
+      | .error e => some e
+      | .ok _ => none
+    match refused? with
+    | none => return (up, mirrors, ← steps.mapM fun st => do
+        let some n := st.next? | return st
+        let .ok move ← moveIn up st n | return st
+        return { st with move })
+    -- (the reason of the direction in which the computed states go)
+    | some e =>
+      let fits ← (repeats.zip moves).allM fun ((_, n), m) => return m.toOption.isSome || !(← sel.computed n)
+      if fits || why.isEmpty then why := e
+  throwError why
+
 /-- The loop as a machine, and what its definitions are written from. -/
 structure Machine where
   xs : Array Expr
@@ -216,14 +292,19 @@ structure Machine where
   states : Array Expr
   steps : Array Step
   data? : Option Data
+  /-- The selector is the data: the states are the numbers that it counts through. -/
+  counts : Bool
+  /-- The locals that are the selector at the start of each iteration (where it counts). -/
+  mirrors : Array Name
   inner : Array Inner
 
 /-- The value of the local `f` at `e`. -/
 def Machine.field (m : Machine) (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (m.structName ++ f) []) e)
 
 /-- The machine that the loop `body` is, with its parameters `xs` and its code `code`; `k` gets it. `inner`: the inner
-loops, read already. -/
-def withMachine {α : Type} (body again : Name) (inner : Array Inner) (k : Machine → MetaM α) : MetaM (Option α) := do
+loops, read already. `counts`: as a selector that counts, or `none` if it is no word or no next state is computed. -/
+def withMachine {α : Type} (body again : Name) (inner : Array Inner) (counts : Bool) (k : Machine → MetaM α) :
+    MetaM (Option α) := do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   lambdaTelescope (nameInsts 0 d.value) fun xs code => do
   let ty ← inferType code
@@ -244,6 +325,16 @@ def withMachine {α : Type} (body again : Name) (inner : Array Inner) (k : Machi
     (← (← runs.filterMapM decided?).flatMapM (throughInner structName inner)).mapM fun r => do
       let next? := if r.res.isAppOfArity sel.again 1 then some r.res.appArg! else none
       return { state?, run := r, next? }
+  let readable (steps : Array Step) : MetaM Unit := do
+    unless steps.all (·.run.stores.isEmpty) do throwError "a store: the states say nothing of the memory"
+  if counts then
+    if (bitVecWidth? (← whnfR sel.ty)).isNone then return none
+    let steps ← runsAt none
+    unless ← (steps.filterMap (·.next?)).anyM sel.computed do return none
+    readable steps
+    let (up, mirrors, steps) ← counting structName inner s sel field steps
+    return some (← k { xs, σ, ε, structName, pure_ := ty.isAppOf `Zig.M, s, sel, states := #[], steps,
+                       data? := some { field := sel.field, up }, counts, mirrors, inner })
   -- the states: an enumeration's, or the words that a transition goes to and any other one
   let (states, steps) ← if !sel.states.isEmpty then
       pure (sel.states, ← sel.states.flatMapM fun k => runsAt (some k))
@@ -252,18 +343,14 @@ def withMachine {α : Type} (body again : Name) (inner : Array Inner) (k : Machi
       let mut known : Array Expr := #[]
       for st in any do
         let some k := st.next? | continue
-        if (← Swept.bvLit? k).isNone then
-          throwError "the next state `{← Offer.show' .anonymous k}` is computed: the states are no fixed ones"
+        if ← sel.computed k then continue
         let n ← Swept.bvLit? k
         unless ← known.anyM (fun k' => return (← Swept.bvLit? k') == n) do known := known.push k
       -- (by their numbers)
       let nums ← known.mapM fun k => return ((← Swept.bvLit? k).getD 0, k)
       let states := (nums.qsort (·.1 < ·.1)).map (·.2)
       pure (states, (← states.flatMapM fun k => runsAt (some k)) ++ any)
-  for st in steps do
-    if let some n := st.next? then
-      if n.hasExprMVar || n.hasFVar then throwError "the next state is computed: the states are no fixed ones"
-    unless st.run.stores.isEmpty do throwError "a store: the states say nothing of the memory"
+  readable steps
   -- the data: a local that every path leaves alone or moves in one direction, an index first
   let fields := getStructureFields (← getEnv) structName
   let movesOf (d : Data) : MetaM (Option (Array Move)) := do
@@ -283,7 +370,13 @@ def withMachine {α : Type} (body again : Name) (inner : Array Inner) (k : Machi
   let steps := match found with
     | some (_, ms) => (steps.zip ms).map fun (st, m) => { st with move := m }
     | none => steps
-  some <$> k { xs, σ, ε, structName, pure_ := ty.isAppOf `Zig.M, s, sel, states, steps, data? := found.map (·.1), inner }
+  -- (a computed state is any one, so the ranks say nothing of the way there)
+  for st in steps do
+    if let some n := st.next? then
+      if !st.move.passes && (← sel.computed n) then
+        throwError "{← computedText n}, on a path that passes no item: the loop may not end"
+  some <$> k { xs, σ, ε, structName, pure_ := ty.isAppOf `Zig.M, s, sel, states, steps, data? := found.map (·.1),
+               counts, mirrors := #[], inner }
 
 /-- The state `k` among the machine's, by its place; a word that no transition goes to is after them. -/
 def Machine.place (m : Machine) (k? : Option Expr) : MetaM Nat := do
@@ -317,7 +410,8 @@ def Machine.items? (m : Machine) : MetaM (Option Items) := do
       | none => out := some { base := a.base, item := T }
   return out
 
-/-- The bound of the index: the length that it is checked against, or compared with. -/
+/-- The bound of the index: the length that it is checked against, or compared with. (Of a selector that counts up, a
+number is the last choice: most tests of the state are no bounds.) -/
 def Machine.bounds (m : Machine) : MetaM (Array Expr) := do
   let some d := m.data? | return #[]
   let i ← m.field m.s d.field
@@ -329,7 +423,9 @@ def Machine.bounds (m : Machine) : MetaM (Array Expr) := do
       else none
     for n in (st.run.bounds.filter (·.1 == i)).map (·.2) ++ tests do
       unless n.hasExprMVar || n.containsFVar m.s.fvarId! || out.contains n do out := out.push n
-  return out
+  unless m.counts do return out
+  let numbers ← out.filterMapM fun n => return (← Swept.bvLit? n).map (·, n)
+  return (← out.filterM fun n => return (← Swept.bvLit? n).isNone) ++ (numbers.qsort (·.1 > ·.1)).map (·.2)
 
 /-- The locals that no path changes. -/
 def Machine.pinned (m : Machine) : MetaM (Array Name) := do
@@ -390,7 +486,9 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   -- the rank
   let B := (rank.foldl max 0) + 1
   let mut rankText := s!"/-- The rank of a state of `{name}`: the longest way from it by transitions that pass no item. -/\n"
-  if m.sel.states.isEmpty then
+  if m.counts then
+    rankText := ""
+  else if m.sel.states.isEmpty then
     rankText := rankText ++ s!"def {name}.rank (k : {K}) : Nat :=\n  "
     for (k, i) in m.states.zipIdx do
       if rank[i]! != rank[m.states.size]! then rankText := rankText ++ s!"if k = {← text k} then {rank[i]!} else "
@@ -398,6 +496,7 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   else
     rankText := rankText ++ s!"def {name}.rank : {K} → Nat\n"
     for (k, i) in m.states.zipIdx do rankText := rankText ++ s!"  | {← text k} => {rank[i]!}\n"
+  unless m.counts do rankText := rankText ++ "\n"
   let listTy? ← items?.mapM fun it => mkAppM ``List #[it.item]
   let resT ← mkAppM ``Prod #[m.ε, m.σ]
   withLocalDeclD `s0 m.σ fun s0 => withLocalDeclD `r resT fun r => do
@@ -474,7 +573,9 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   let mut facts : Array String := #[]
   for (k, i) in m.states.zipIdx do
     let into ← m.steps.filterM fun st => match st.next? with
-      | some n => return (← m.place (some n)) == i
+      | some n => do
+        if ← m.sel.computed n then return true
+        return (← m.place (some n)) == i
       | none => return false
     let tested ← into.mapM fun st => do
       st.run.conds.filterM fun (c, _) => do
@@ -495,14 +596,16 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   -- (the premise of a checked sum reads the value at the first item left, and so does what an inner loop starts with)
   let due := if (checked || !m.inner.isEmpty) && F.list then #[now.replace "Pending (" "Due ("] else #[]
   let left? ← m.data?.mapM fun _ => leftAt m.s
-  -- (the state that an inner loop leaves is not known here: `% B` says that its rank is below `B`)
-  let rankNow := s!"{name}.rank s.{m.sel.field}{if m.inner.isEmpty then "" else s!" % {B}"}"
+  -- (the state that an inner loop leaves, or a computed one, is not known here: `% B` says that its rank is below `B`)
+  let unknown ← pure !m.inner.isEmpty <||> (m.steps.filterMap (·.next?)).anyM m.sel.computed
+  let rankNow := s!"{name}.rank s.{m.sel.field}{if unknown then s!" % {B}" else ""}"
   let meas ← match left? with
     | none => pure rankNow
-    | some n => pure s!"{if B == 1 then "" else s!"{B} * "}({← text n}) + {rankNow}"
+    | some n => if m.counts then text n else pure s!"{if B == 1 then "" else s!"{B} * "}({← text n}) + {rankNow}"
   -- (a walk puts the state that it splits on for the selector in the hypotheses: this one then says the measure there)
   let ranked := if m.sel.states.isEmpty then #[] else #[s!"{name}.meas {bodyArgs}s = {meas}"]
-  let inv := assn (given ++ (← place m.s) ++ pins "s" ++ facts ++ ranked ++ due ++ #[now])
+  let mirrored := m.mirrors.map fun f => s!"s.{f} = s.{m.sel.field}"
+  let inv := assn (given ++ (← place m.s) ++ pins "s" ++ mirrored ++ facts ++ ranked ++ due ++ #[now])
   -- the exits, by their constructor
   let s' ← mkAppM ``Prod.snd #[r]
   let mut arms : Array (Name × String × String) := #[]
@@ -523,7 +626,7 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
       | #[p] => do
         let ty ← inferType p
         withLocalDeclD `v ty fun v => do
-          let says ← if c.toString.splitOn ".dispatch" |>.length |> (· > 1) then do
+          let says ← if isOuter st.run.res then do
               let some G ← outer.findM? fun G => do
                   forallTelescope (← getConstInfo G.fn).type fun ps _ => return ps.size > 0 && (← isDefEq (← inferType ps[0]!) ty)
                 | throwError "an exit to the outer `switch`, and no given function of its state"
@@ -552,9 +655,13 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
     | _ => pure #[s!"(match r.1 with\n{String.join (arms.toList.map fun (_, pat, says) => s!"      | {pat} => {says}\n")}\
         {if arms.size < ((← getConstInfoInduct m.ε.constName!).ctors.length) then "      | _ => False" else ""})"]
   let post := assn (lazyOr ((← place s') ++ pins "r.2" ++ exits))
-  let machine := s!"a machine of {m.states.size} states, by what `{relName ns F.fn}` says is left"
-  let out := s!"{rankText}\n\
-    /-- The measure of `{name}`: the items left, and among states that pass none their rank. -/\n\
+  let states := if m.counts then s!"whose state counts {if m.data?.any (·.up) then "up" else "down"}"
+    else s!"of {m.states.size} states"
+  let machine := s!"a machine {states}, by what `{relName ns F.fn}` says is left"
+  let measure := if m.counts then "how far its state still counts"
+    else "the items left, and among states that pass none their rank"
+  let out := s!"{rankText}\
+    /-- The measure of `{name}`: {measure}. -/\n\
     @[fsym_inv] def {name}.meas {bodyBinders}(s : {σT}) : Nat :=\n  {meas}\n\n\
     /-- The invariant of `{name}`, {machine}. `s0` holds the locals at loop entry. -/\n\
     @[fsym_inv] def {name}.inv {binders}(s0 s : {σT}) : FAssn :=\n  {inv}\n\n\
@@ -594,7 +701,7 @@ partial def read (ns body again : Name) (contracts : Array (Name × Name)) : Met
   let inner ← (← loopApps code).mapM fun (b, a) => do
     let some (_, i) ← read ns b a contracts | throwError "an inner loop that is no labelled `switch`"
     return i
-  withMachine body again inner fun m => do
+  let attempt (counts : Bool) := withMachine body again inner counts fun m => do
     let n := m.states.size
     let edges ← m.steps.filterMapM fun st => do
       if st.move.passes then return none
@@ -611,21 +718,29 @@ partial def read (ns body again : Name) (contracts : Array (Name × Name)) : Met
     let pinned ← m.pinned
     let fields := getStructureFields (← getEnv) m.structName
     -- (the selectors of other loops are no values)
-    let moved := fields.filter fun f =>
+    let changed := fields.filter fun f =>
       f != m.sel.field && m.data?.all (·.field != f) && !pinned.contains f && !f.toString.startsWith "dispatchValue"
+    -- (what a mirror holds is in the state)
+    let moved := changed.filter (!m.mirrors.contains ·)
     let fns := (contracts.filter fun (f, r) => f == r).map (·.1)
-    let left? : Option (Expr → MetaM Expr) := if m.data?.isSome then some pure else none
-    let ref (K : Expr) (f : Name) := withNewMCtxDepth <| reference? m K moved (items?.map (·.item)) left? f
-    let refs ← fns.filterMapM (ref m.sel.ty)
+    let left? : Option (Expr → MetaM Expr) := if m.data?.isSome && !m.counts then some pure else none
+    let ref (moved : Array Name) (K : Expr) (f : Name) :=
+      withNewMCtxDepth <| reference? m K moved (items?.map (·.item)) left? f
+    let refs ← fns.filterMapM (ref moved m.sel.ty)
     if refs.isEmpty then
       throwError "no given function (`--contract`) says what is left from a state of the type `{← show' ns m.sel.ty}`"
     -- the references for the outer switches' states
     let mut outerTys : Array Expr := #[]
     for st in m.steps do
-      if st.next?.isNone && st.run.res.getAppNumArgs == 1 then
+      if st.next?.isNone && isOuter st.run.res then
         let ty ← inferType st.run.res.appArg!
-        unless outerTys.contains ty || ty == m.sel.ty do outerTys := outerTys.push ty
-    let outer ← outerTys.flatMapM fun ty => fns.filterMapM (ref ty)
+        unless outerTys.contains ty do outerTys := outerTys.push ty
+    let outer ← (outerTys.filter (· != m.sel.ty)).flatMapM fun ty => fns.filterMapM (ref changed ty)
+    -- (an outer `switch` with states of this one's type: nothing says which function is whose)
+    let outersFor (F : Reference) : MetaM (Array (Array Reference)) := do
+      unless outerTys.contains m.sel.ty do return #[outer]
+      let same ← fns.filterMapM (ref changed m.sel.ty)
+      return (same.filter (·.fn != F.fn) ++ same.filter (·.fn == F.fn)).map (#[·] ++ outer)
     let uses := (← Value.equations contracts)
     let uses ← uses.filterM fun rule => do
       forallTelescope (← getConstInfo rule).type fun _ ty => do
@@ -634,12 +749,13 @@ partial def read (ns body again : Name) (contracts : Array (Name × Name)) : Met
     let mut why : Option String := none
     let mut out? : Option (String × Bool) := none
     for F in refs do
-      if out?.isSome then break
-      let st ← saveState
-      try out? := some (← define ns body again m rank items? bounds moved F outer uses)
-      catch ex =>
-        st.restore
-        why := why <|> some (← reasonOf ex)
+      for outer in ← outersFor F do
+        if out?.isSome then break
+        let st ← saveState
+        try out? := some (← define ns body again m rank items? bounds moved F outer uses)
+        catch ex =>
+          st.restore
+          why := why <|> some (← reasonOf ex)
     let some (text, checked) := out? | throwError (why.getD "no reference")
     -- (a value that the inner loop computes is an unknown of the outer one)
     let exits ← (m.steps.filter (·.next?.isNone)).mapM fun st => do
@@ -650,6 +766,20 @@ partial def read (ns body again : Name) (contracts : Array (Name × Name)) : Met
               credits := Json.mkObj [("none", "the steps of a machine are not counted")],
               imports := #[`ZigLean.Sep.Inv.Switch] },
             { body, exits := exits.foldl (fun es e => if es.contains e then es else es.push e) #[], pinned, data? := m.data?, checked, text })
+  -- a selector that counts first: a local that goes with it would be read as the data, without the state
+  let st ← saveState
+  let mut why : Option String := none
+  try
+    if let some out ← attempt true then return some out
+  catch ex =>
+    st.restore
+    why := some (← reasonOf ex)
+  try attempt false
+  catch ex =>
+    let some first := why | throw ex
+    let second ← reasonOf ex
+    if second == first then throw ex
+    throwError "{first}; as a machine of fixed states: {second}"
 
 end Switch
 

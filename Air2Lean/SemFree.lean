@@ -369,10 +369,38 @@ theorem evalAsm_off (run : AsmRun) (cells : InstId → Option Value) (i : Inst) 
     simp only [evalAsm, mapM_agree _ _ _ ho, mapM_agree _ _ _ hi]
   all_goals rfl
 
-theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (run : AsmRun) (i : Inst)
-    (hf : freeOp x i.op = true) : (evalStep run f env i : StateT Frame M Value) = evalStep run f env' i := by
+/-- A step on the program's device reads the environment only through its operands. -/
+theorem envStep?_off (w : ProgramEnv) (i : Inst) (hf : freeOp x i.op = true) :
+    envStep? w f env i = envStep? w f env' i := by
+  obtain ⟨id, ty, op⟩ := i
+  simp only [freeOp] at hf
+  cases op
+  case asm source vol clobbers outs ins =>
+    have hi : ∀ o ∈ ins.toList, asmWord f env o = asmWord f env' o := fun o ho => by
+      cases h' : o.ref with
+      | none => simp only [asmWord, h']
+      | some r =>
+        simp only [asmWord, h', operand_off h f
+          (List.all_eq_true.mp hf r (List.mem_filterMap.2 ⟨o, List.mem_append_right _ ho, h'⟩))]
+    simp only [envStep?, deviceAsm, mapM_agree _ _ _ hi]
+  case load | store | ptrElemVal | fieldPtr | ptrAdd | elemPtr =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [envStep?, deviceStep?, volatileOperand, indexOperand, operand_off h f, operandTy_off h, hf]
+  all_goals rfl
+
+theorem evalOn_off (w : ProgramEnv) (i : Inst) (hf : freeOp x i.op = true) :
+    evalOn w f env i = evalOn w f env' i := by
+  rw [evalOn, evalOn, envStep?_off h f w i hf, evalMem_off h f i hf]
+
+theorem onEnv_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (i : Inst)
+    (hf : freeOp x i.op = true) (other : StateT Frame M Value) :
+    onEnv w f env i other = onEnv w f env' i other := by
+  rw [onEnv, onEnv, envStep?_off h f w i hf]
+
+theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (w : ProgramEnv) (i : Inst)
+    (hf : freeOp x i.op = true) : (evalStep w f env i : StateT Frame M Value) = evalStep w f env' i := by
   unfold evalStep
-  simp only [asmStep, asmCells_off h f i.op hf, evalAtomic_off h f i hf, fun cells => evalAsm_off h f run cells i hf,
+  simp only [onEnv_off h f w i hf, asmStep, asmCells_off h f i.op hf, evalAtomic_off h f i hf, fun cells => evalAsm_off h f w.asm cells i hf,
     evalMem_off h f i hf]
 
 end Off
@@ -555,7 +583,8 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     have hp : freeVal x p = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
-    simp only [execInst, operand_off h c.func hp, evalMem_off h c.func ⟨id, ty, .load p⟩ (freeInst_op hi)]
+    simp only [execInst, operand_off h c.func hp, onEnv_off h c.func _ ⟨id, ty, .load p⟩ (freeInst_op hi),
+      evalMem_off h c.func ⟨id, ty, .load p⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case18 =>
     intro i rest env p v hop ih env' h hf
@@ -565,7 +594,8 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
         freeInst_op hi
     simp only [execInst, operand_off h c.func hpv.1, cellVal_off h c.func hpv.2,
-      refStore_off h c.func hpv.1 hpv.2, evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
+      refStore_off h c.func hpv.1 hpv.2, onEnv_off h c.func _ ⟨id, ty, .store p v⟩ (freeInst_op hi),
+      evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
     exact bind_congr fun held => ih held _ ((h.hold p held).set _ _ _) hrest
   case case19 =>
     intro i rest env name nr sp args hop e he env' h hf
@@ -670,7 +700,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
-      evalStep_off h c.func c.prog.asm ⟨id, ty, op⟩ (freeInst_op hi)]
+      evalStep_off h c.func c.prog.toProgramEnv ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
 end Body
