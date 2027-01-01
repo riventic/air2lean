@@ -6548,8 +6548,10 @@ def computes (f : Func) : Bool :=
 simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
 before the simp set unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
+  -- In `typedCert` a tagged union has the hypothesis of its encoding only.
+  let known := if hyps.isEmpty then (sig f).hypRules else (sig f).errNames
   if computes f then "rfl"
-  else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
+  else s!"by{first}\n  simp only [{", ".intercalate (defs ++ known ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
 that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
