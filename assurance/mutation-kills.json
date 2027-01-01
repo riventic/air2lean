@@ -17751,6 +17751,48 @@
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
       "entry_sha256": "6bd09680f77abf6206c7915bc34827704df8624b686490a3c7f20ac00c3fdbc9"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#shift-check-other-width": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "12ddf1c64e13c0031a1fa6a21582f285daf9b591dc0dd42d14d7a77b39da7d1e"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#shift-other-sign": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "267b7bbef8e15932a4c278fddb48db35198574c210189e3a9bce98b54b6e9a47"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#shift-other-way": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "40c5cede67bd426e30d383676583bef8356e5f86cc7f7f65d8052e997367de95"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#shift-unchecked-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "56ee3ddf06c0590a4bcf9692a098ce9512d89bfacc8ed00d1e7438be92c6e850"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#shift-unchecked-path": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "520e024dab38e0b68e719931c49ed0644459963f0db52b02c9c372a3d7e338d4"
+    },
+    "tests/roadmap/air-semantics/shift_certificates.py#untagged-union-tag-stored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/shift_certificates.py"
+      },
+      "entry_sha256": "291fb837a40a4207691a619362c2ce9414f2961b127b7763bafe336cca4a9dc7"
     }
   },
   "schema": "air2lean-mutation-kills/1"

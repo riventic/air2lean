@@ -22,6 +22,7 @@ import Air2Lean.SemCarried
 import Air2Lean.SemDefined
 import Air2Lean.SemDiscard
 import Air2Lean.SemUndefPtr
+import Air2Lean.SemShift
 import Air2Lean.ReifyShared
 import Air2Lean.PolicyCert
 
@@ -1166,6 +1167,20 @@ def osFlags : OsFn → List Nat
 def osFlagVals (f : Func) : Array Val :=
   (osCalls f).flatMap fun (fn, args) => (osFlags fn).toArray.filterMap (args[·]?)
 
+/-- Where Sema checks the count of the shift `i` of `f`, whose width is not a power of two, if the generated code
+relies on it (`shiftCountCheck?`). -/
+def shiftCheck? (f : Func) (i : Inst) : Option Bool := match i.op, f.types[i.ty]? with
+  | .shift .shl _ b, some (.int _ w) | .shift .shr _ b, some (.int _ w) =>
+    if b matches .int .. || w &&& (w - 1) == 0 then none else
+      let opOf? : Val → Option Op
+        | .inst k => ((allInsts f.body).find? (·.id == k)).map (·.op)
+        | _ => none
+      shiftCountCheck? opOf? (bodyLists f.body) i.id b w
+  | _, _ => none
+
+/-- Has `f` a shift without a check of its own after Sema's? -/
+def checksShift (f : Func) : Bool := (allInsts f.body).any (shiftCheck? f · == some true)
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
@@ -1352,14 +1367,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   | .shift op a b => do
     intRes
     vals [a, b]
-    -- Without a count check on either side (`Sem.shlChk_log2`, `Sem.shlChk_const`): the emitted code
-    -- of any other shift checks its count or not by a path condition (`FCtx.shiftCountGuarded`).
-    if op matches .shl | .shr then
-      let some (.int _ w) := f.types[i.ty]? | intRes
-      let inRange := match b with
-        | .int _ k => 0 ≤ k && k < w
-        | _ => w != 0 && w &&& (w - 1) == 0
-      unless inRange do throw s!"inst {i.id}: a shift whose count can reach the width"
+    -- The semantics checks the count, and so does the emitted code, but where the width or Sema's check before the
+    -- shift says that it is in range (`Sem.shlChk_log2`, `Sem.shlChk_const`, `Sem.shlChk_lt`).
+    if (f.types[i.ty]? matches some (.int _ 0)) && op matches .shl | .shr then
+      throw s!"inst {i.id}: a shift of an integer without bits"
+    if shiftCheck? f i == some false then
+      throw s!"inst {i.id}: a shift before the check of its count, illegal in the semantics and a panic in the generated code"
   | .countBits _ a | .permuteBits _ a | .abs a => do
     numRes
     vals [a]
@@ -1434,6 +1447,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   -- The tag of a tagged union in memory, at its offset.
   | .setUnionTag p tag => do
     let u := (Sem.pointee? f (← ptrVal p)).getD 0
+    -- Both sides do nothing (`untaggedTags`).
+    if Sem.untaggedUnion f u && !isReg p then return
     let some tt := unionTag? f u | throw s!"inst {i.id}: a tag of a union without one"
     unless !isReg p && Sem.unionTy f u && (Sem.unionOffsets? f u).isSome && memTy f tt do
       throw s!"inst {i.id}: a tag of a union outside the fragment{memNote f u}"
@@ -1857,6 +1872,9 @@ def tagUnions (f : Func) : Array TyId :=
   (allInsts f.body).filterMap fun i => match i.op with
     | .setUnionTag p _ => (valTy? tys p).bind (Sem.pointee? f)
     | _ => none
+
+/-- The `extern` and `packed` unions whose tag an old AIR of `f` sets: they have none. -/
+def untaggedTags (f : Func) : Array TyId := ((tagUnions f).filter (Sem.untaggedUnion f)).toList.eraseDups.toArray
 
 /-- The types with a dictionary of their own (`memDict`) that `f` stores to memory. -/
 def writtenTys (f : Func) : Array TyId :=
@@ -4060,6 +4078,16 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
     s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
+/-- At Sema's check of a shift count, the rules for the branch `h` where it holds: the semantics' check holds too. One
+group for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
+def shiftRules (f : Func) : Array String :=
+  let widths : Array Nat := (allInsts f.body).filterMap fun i => do
+    guard (shiftCheck? f i == some true)
+    let .int _ w ← f.types[i.ty]? | none
+    return w
+  (widths.toList.eraseDups.toArray.qsort (fun v w => decide (v < w))).map fun w =>
+    s!"shlChk_lt (n := {w}) h (by decide), shrChk_lt (n := {w}) h (by decide)"
+
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
 def loadedUnions (f : Func) : Array TyId := ((readTys f).filter (definedLoad f)).toList.eraseDups.toArray
 
@@ -4144,7 +4172,10 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
   let bind := "    | (refine bind_congr fun _ => ?_)"
   -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
   let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
-  boundsStep f conc ++ discardAlts f conc ++
+  boundsStep f conc ++
+  (shiftRules f).map (fun rules =>
+    s!"    | (refine ite_congr rfl (fun h => ?_) fun _ => ?_; simp{stepOpt opt} only [{rules}, {set}])") ++
+  discardAlts f conc ++
   -- The store of a future needs that the result of its task has a declared error (`<fn>_errs_ok`).
   (tasks.toArray.map fun t => s!"    | (with_reducible refine bind_congr_returns (returns_async ({t})) fun _ h => ?_; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{set}] at h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])") ++
   (if isErr then #[s!"    | (with_reducible refine errUnionAt_congr (fun _ h => ?_) (fun _ h => ?_) <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])"] else #[]) ++
@@ -4161,7 +4192,7 @@ def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "")
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
-    if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(calls ++ definedSteps f air).isEmpty || !tasks.isEmpty then
+    if enumSwitch f || hasTry f || checksBounds f || checksShift f || hasCarried f || !(calls ++ definedSteps f air).isEmpty || !tasks.isEmpty then
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc calls same tasks
     else #[]
 
@@ -4489,6 +4520,9 @@ def unionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
       if exhaustive then
         s!"  enumCast_tree (tr := {c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) "tags"}) rfl rfl (by decide) (by decide) safe v"
       else s!"  enumCast_open (dec := {enumName n}.ofBits) rfl rfl (fun _ => rfl) (fun _ => rfl) (by decide) safe v"]
+  for t in untaggedTags f do
+    names := names ++ [s!"{air}_untagged{t}"]
+    out := out.push s!"theorem {air}_untagged{t} : untaggedUnion {air} {t} = true ∧ unionOffsets? {air} {t} = none := ⟨rfl, rfl⟩"
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
 
@@ -6088,7 +6122,9 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   pure <| out ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
-    s!"         intro r _; {simplify})",
+    s!"         intro r _; {simplify})"] ++
+    (shiftRules decl.source).map (fun rules =>
+      s!"      | (split; (rename_i h; simp only [{rules}, {simpSet}, *]); simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])") ++ #[
     s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
     -- The value and memory of a bind are two variables, as in `closeAlts`.
     (if mem && hasTry decl.source then
@@ -7735,6 +7771,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
+      (if frag.any checksShift then "\nimport Air2Lean.SemShift" else "") ++
       (if models.any (!calledDirectly program ·.func.name) then "\nimport Air2Lean.CertTaken" else "") ++
       (if (certTargets parts.spawn frag).1.any (·.wrapped.any id) then "\nimport Air2Lean.CertSpawn" else "") ++
       (if frag.any hasFuture || !parts.spawn.futures.isEmpty then "\nimport Air2Lean.CertFuture" else "") ++
