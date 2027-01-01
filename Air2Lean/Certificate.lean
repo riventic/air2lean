@@ -5578,6 +5578,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"theorem {d}_loop{n}_keeps {vb}{xBinders} (s : {L}) : mapRes id {keep} <$> {native} = {native} :=",
         s!"  ({d}_loop{n}_all {va}{" ".intercalate ownXs.toList} s).2", ""]
     -- The equation of the loops from that of a round; with kept fields, of the loop of `atKept`.
+    let round (body : String) : String := if keeps then s!"Cert.round_kept ({body})" else body
     let result (res : String) : Array String := if !keeps then #[] else
       #[s!"  refine Eq.trans ?_ (congrArg (fun y => {res} <$> y) ({d}_loop{n}_all {va}{" ".intercalate ownXs.toList} s).1)"]
     if rm.mem then
@@ -5587,8 +5588,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"      {res} <$> {native} := by",
         s!"  {info.unfold}"] ++ result s!"({res})" ++
         ((info.rule "loop_comm" d again enc (stateMap "st") ""
-          (if rm.conc.isSome then s!"(fun t => {d}_loop{n}_body {bodyArgs roundAt})"
-           else s!"(fun t => StateT.ext fun m => {d}_loop{n}_body {bodyArgs roundAt} m)") "s").map ("  " ++ ·)).toArray ++ #[""]
+          (if rm.conc.isSome then s!"(fun t => {round s!"{d}_loop{n}_body {bodyArgs roundAt}"})"
+           else s!"(fun t => {round s!"StateT.ext fun m => {d}_loop{n}_body {bodyArgs roundAt} m"})") "s").map ("  " ++ ·)).toArray ++ #[""]
     else
       let res := s!"(fun r => ({info.resMap d enc (stateMap "st")} r, m))"
       out := out ++ commHead ++ #[
@@ -5596,7 +5597,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"      {res} <$> {native} := by",
         s!"  {info.unfold}"] ++ result res ++
         ((info.rule "loop_comm_pure" d again enc (stateMap "st") ""
-          s!"(fun t m => {d}_loop{n}_body {bodyArgs roundAt} m)" "s m").map ("  " ++ ·)).toArray ++ #[""]
+          s!"(fun t m => {round s!"{d}_loop{n}_body {bodyArgs roundAt} m"})" "s m").map ("  " ++ ·)).toArray ++ #[""]
     let envTerm := bound.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
     let byEnv := " ".intercalate (List.replicate bound.length "(by simp [env, Env.set])" ++ List.replicate blocks.length "rfl")

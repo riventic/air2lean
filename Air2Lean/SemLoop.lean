@@ -30,6 +30,10 @@ variable {M : Type → Type} [Monad M] {σ ε : Type}
 /-- `b` from the state with the fields that `ρ` sets. -/
 def atKept (ρ : σ → σ) (b : StateT σ M ε) : StateT σ M ε := fun s => b.run (ρ s)
 
+/-- The equation of a round, for `atKept`. Without it, the unifier unfolds the whole body to compare it with `atKept`. -/
+theorem round_kept {α : Type} {x : M α} {f : ε × σ → α} {b : StateT σ M ε} {ρ : σ → σ} {s : σ}
+    (h : x = f <$> b.run (ρ s)) : x = f <$> (atKept ρ b).run s := h
+
 variable [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
 
 /-- A loop whose rounds keep the fields that `ρ` sets, from a state with these values: it is the loop of the round that
