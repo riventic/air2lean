@@ -569,10 +569,17 @@ def check_caller(binary, tmp):
 
 def check_runner(binary, tmp):
     """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
-    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it. Likewise in parts, where the failed
+    theorem is in an earlier module than what uses it, and for a proof by `sorry`."""
     env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
-    for name, change in (('good', lambda text: text),
-                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+    def broken(text):
+        return text.replace(explicit(old), explicit(new), 1)
+
+    def unproved(text):
+        return re.sub(r'(?m)^(theorem policy_basic_scale : .* := ).*', r'\1sorry', text)
+    for name, change, part_size in (
+            ('good', str, certificate_check.PART_SIZE), ('broken', broken, certificate_check.PART_SIZE),
+            ('parts-good', str, 6000), ('parts-broken', broken, 6000), ('parts-sorry', unproved, 6000)):
         directory = tmp / f'runner-{name}'
         directory.mkdir()
         gen, cert = certificate_check.files_of(directory)
@@ -582,19 +589,24 @@ def check_runner(binary, tmp):
                                 capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
         assert result.returncode == 0, result.stderr
         text = change(cert.read_text())
-        assert (text == cert.read_text()) == (name == 'good'), name
+        assert (text == cert.read_text()) == name.endswith('good'), name
         cert.write_text(text)
         output = directory / 'result.json'
         with LEAN_SLOTS:
-            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+            run = subprocess.run(certificate_check.command_of(directory, output, certificate_check.MEMORY_MIB,
+                                                             part_size), cwd=ROOT, env=env, capture_output=True,
                                  text=True, timeout=1800)
         assert run.returncode == 0, run.stdout + run.stderr
-        found = certificate_check.verdict(text, json.loads(output.read_text()))
-        if name == 'good':
-            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        record = json.loads(output.read_text())
+        assert (record['parts'] > 2) == name.startswith('parts'), record
+        found = certificate_check.verdict(text, record)
+        if name.endswith('good'):
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, (found, record['errors'])
         else:
             assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
-    print('certificate_check.py: a good certificate checks, a broken one is reported')
+        if name == 'parts-sorry':
+            assert 'policy_basic_scale' in found['basic.scale'], found
+    print('certificate_check.py: a good certificate checks, a broken one is reported, whole and in parts')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
