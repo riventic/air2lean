@@ -4,9 +4,9 @@ import Air2Lean.SemRun
 What a step of `simp` costs in a body (`Air2Lean/SemRun.lean`, docs/air-semantics.md §Locals): each instruction once.
 
 `body exit 8` stores a parameter to a register local and has eight blocks with a register local each. `simp` finds the
-result in about 250 steps for each block (350 with a branch in it, 2000 with a switch), also as a
-round of a loop, and in `values` a fixed number for each step. Where it visits the rest of a body before it knows the value that the rest starts with, the steps
-double with each block, and the limit here stops it. A wrong result has no proof.
+result in about 200 steps for each block (250 with a branch in it, 1400 with a switch), also as a round of a loop, and in
+`values` in about 500 for each instruction. Where it visits the rest of a body before it knows the value that the rest
+starts with, the steps double with each block, and the limit here stops it. A wrong result has no proof.
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
 -/
@@ -107,7 +107,7 @@ def chosen : Bool := by
       have r := regs (f := func known 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 4000) only [air_sem, r]
+      simp (maxSteps := 14000) only [air_sem, r]
     exact true
   | exact false
 
