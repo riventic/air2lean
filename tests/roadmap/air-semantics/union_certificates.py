@@ -4,8 +4,9 @@
     python3 -B tests/roadmap/air-semantics/union_certificates.py BINARY [--jobs N]
 
 fixtures/union_results (union_results/union_results.zig): at every exported Zig version and target each function but
-those of `EXCLUDED` has a certificate, and Lean checks them all. Each mutant of the generated module of `MUTATED` must
-fail the certificate at the theorems it names, and nowhere else. The runner is test_lean.py's.
+those of `EXCLUDED` (and of `SLICES`, at wasm32) has a certificate, and Lean checks them all. Each mutant of the
+generated module of `MUTATED` must fail the certificate at the theorems it names, and nowhere else. The runner is
+test_lean.py's.
 """
 import argparse
 from pathlib import Path
@@ -30,6 +31,9 @@ EXCLUDED = {
     'useDown': FOR_UNION % ('down', 'calls itself for one'),
     'down': FOR_UNION % ('down', 'calls itself for one'),
 }
+# No function with a slice parameter has a certificate at a 32-bit target.
+SLICES = ('from', 'itemOf', 'search', 'sized', 'summed', 'total', 'twice', 'useSized')
+NO_SLICE = 'a parameter that is not an integer'
 # name -> (function or theorems, text of the generated module of the export `MUTATED`, its replacement).
 MUTATED = '0.17.1/x86_64-linux'
 MUTANTS = {
@@ -67,8 +71,9 @@ def main():
             gen, cert, certified = test_lean.certify(args.binary, air, here, 'UnionResults', 'union_results.')
             names = {p.stem.removeprefix('union_results.') for p in air.glob('*.json')}
             text = cert.read_text()
-            assert {n.removeprefix('union_results.') for n in certified} == names - EXCLUDED.keys(), (export, certified)
-            for name, reason in EXCLUDED.items():
+            excluded = EXCLUDED | (dict.fromkeys(SLICES, NO_SLICE) if 'wasm32' in export else {})
+            assert {n.removeprefix('union_results.') for n in certified} == names - excluded.keys(), (export, certified)
+            for name, reason in excluded.items():
                 assert re.search(rf'^\* `union_results\.{name}`: .*{re.escape(reason)}', text, re.M), (export, name)
             checks.append((check, gen, cert, here, export))
         assert len(checks) == EXPORTS, 'an export is gone'
