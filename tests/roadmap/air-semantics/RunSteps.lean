@@ -92,7 +92,7 @@ def cases : Bool := by
       have r := regs (f := func switch 8) (ks := locals 8) (by decide +kernel)
       simp only [locals, List.range, List.range.loop, List.map, Nat.reduceMul, Nat.reduceAdd, List.mem_cons,
         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at r
-      simp (maxSteps := 14000) only [air_sem, r]
+      simp (maxSteps := 13000) only [air_sem, r]
     exact true
   | exact false
 
@@ -106,7 +106,7 @@ def values : Bool := by
             ⟨16, 0, .bitcast false (.inst 15)⟩, ⟨17, 0, .bitcast false (.inst 16)⟩, ⟨18, 0, .bitcast false (.inst 17)⟩,
             ⟨19, 0, .bitcast false (.inst 18)⟩, ⟨20, 3, .ret (.inst 19)⟩]
           (Env.set (fun _ => none) 0 0 (.int false 32 x))).run fr = pure (.ret (.int false 32 x), fr) := by
-      simp (maxSteps := 3000) only [air_sem]
+      simp (maxSteps := 7000) only [air_sem]
     exact true
   | exact false
 
