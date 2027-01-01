@@ -816,8 +816,9 @@ generated accessor's; with safety Sema checks the tag first). In memory a union 
 payload at the compiler's offsets (`unionOffsets?`), the rest undefined (`unionEnc`, the generated
 `Zig.Enc`); `set_union_tag` writes the tag and keeps the payload's bytes, as the generated code does,
 and a field pointer points to the payload. A `noreturn` field is never active (`uninhabitedTy`): it takes no
-part in the layout, and bytes with its tag are no value. A tagged union whose layout is not the
-compiler's rule (0.16.0 stores no tag for a union with one inhabited field) has no memory dictionary
+part in the layout, and bytes with its tag are no value. 0.16.0 stores no tag for a union with one inhabited
+field: where the export gives such a union the size of that field, no byte is left for a tag, so the bytes are
+the field's and the tag is the field's (`soleUnion?`). A tagged union of any other layout has no memory dictionary
 (stuck). An `extern` or `packed` union is its bytes (§Extern and packed
 unions); every field pointer of one is its address (`unionFieldOffset?`). -/
 
@@ -1348,13 +1349,55 @@ theorem mem_of_unionParts {f : Func} {fields : Array (String × TyId)} {x : Stri
     (h : (x, k) ∈ unionParts f fields) : x ∈ fields :=
   Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 (List.mem_filter.1 h).1)
 
+/-- The tag `tag` that no byte stores: a decode gives it. -/
+@[instance_reducible] def soleTagEnc (tag : Value) : Zig.Enc Value :=
+  encVia (inferInstance : Zig.Enc Unit) (fun _ => tag) fun _ => some ()
+
 /-- `unionEnc` from the tag's dictionary, the offsets (`unionOffsets?`), the exporter's layout and
-the fields' tags and dictionaries; `none` when a part is missing. -/
+the fields' tags and dictionaries; `none` when a part is missing. Without offsets, a union with one inhabited field
+that fills it stores no tag (`soleUnion?`). -/
 def unionEncOf (te : Option (Zig.Enc Value)) (offs l : Option (Nat × Nat))
     (parts : Option (List (Value × Zig.Enc Value))) : Option (Zig.Enc Value) :=
   match te, offs, l, parts with
   | some te, some (to, po), some (size, align), some parts => some (unionEnc size align to po te parts)
+  | _, none, some (size, align), some [(tag, e)] =>
+    if e.size == size then some (unionEnc size align 0 0 (soleTagEnc tag) [(tag, e)]) else none
   | _, _, _, _ => none
+
+/-- The tag and the type of the one inhabited field of the tagged union `t`, when the union has the size of that
+field and not the layout of a stored tag (`unionOffsets?`): the field is then at offset 0, and its tag, the only one
+that a value can have, is in no byte. Both follow from the export's sizes, for every version. -/
+def soleUnion? (f : Func) (t : TyId) : Option (Value × TyId) :=
+  match tyOf f t, unionOffsets? f t, layoutOf f t with
+  | .union _ _ (some _) fields, none, some (size, _) => match unionParts f fields with
+    | [((_, ft), k)] =>
+      if (layoutOf f ft).map (·.1) == some size then (unionTagVal? f t k).map (·, ft) else none
+    | _ => none
+  | _, _, _ => none
+
+theorem soleUnion?_field {f : Func} {t c : TyId} {g : Value} {name layout : String} {tag : Option TyId}
+    {fields : Array (String × TyId)} (h : soleUnion? f t = some (g, c))
+    (ht : f.types[t]? = some (.union name layout tag fields)) : ∃ x ∈ fields, x.2 = c := by
+  unfold soleUnion? at h
+  simp only [tyOf, ht, Option.getD_some] at h
+  split at h
+  · next heq _ _ =>
+    cases heq
+    split at h
+    · next hp =>
+      split at h
+      · obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.1 h
+        cases h
+        exact ⟨_, mem_of_unionParts (hp ▸ List.mem_singleton.2 rfl), rfl⟩
+      · cases h
+    · cases h
+  · cases h
+
+/-- Is `tag` the constant of the tag that every value of the union `t` has (`soleUnion?`)? -/
+def soleTag (f : Func) (t : TyId) (tag : Val) : Bool :=
+  (soleUnion? f t).any fun (g, _) => match (constVal f tag).run with
+    | some (.ok v) => v == g
+    | _ => false
 
 /-- An `extern` or `packed` union of `size` bytes: its bytes as they are, the generated `instance :
 Zig.Enc U` (`encode v := v.bytes.toArray`, `decode bs := pure ⟨Zig.Raw.ofArray size bs⟩`). A decode
@@ -1968,7 +2011,9 @@ def copyOf (f : Func) : Nat → TyId → Zig.Bytes.Copy
           match (List.range fs.size).find? fun k => unionTagVal? f t k == some tv with
           | some k => let c := (fs[k]?.map (·.2)).getD f.types.size; (byteSize f c, copyOf f n c)
           | none => (0, Zig.Bytes.Copy.fields 0 [])
-        | _, _ => fun _ _ => stuck
+        | _, _ => match soleUnion? f t with
+          | some (_, c) => Zig.Bytes.Copy.fields (byteSize f t) [(0, byteSize f c, copyOf f n c)]
+          | none => fun _ _ => stuck
       | _ => @Zig.Bytes.Copy.leaf Value e
 
 /-- The value of the type `t` whose bytes the carried value `v` is (`Zig.Bytes.get`): an undefined byte in it is
@@ -2613,6 +2658,11 @@ def Value.item (k : BitVec 64) (v : Value) : Result Value :=
   | some vs => Zig.index vs.toArray k
   | none => stuck
 
+/-- The alignment that a cast takes for the pointer type `t` (`ptrAlign?`): the exported one, or that of the target's
+functions for a pointer to a function without `align`. The one rule for the operand and the result of every pointer
+cast, optional or not, as in the generated code (`FCtx.ptrAlignOf`); `none` where it is not known. -/
+def castAlignOf (f : Func) (t : TyId) : Option Nat := ptrAlign? f.types f.layouts f.dialect.arch t
+
 /-- The alignment of a plain pointer or slice type `t`, or of its optional's payload (`ptrOpt`),
 and whether it is a slice. -/
 def castOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
@@ -2620,7 +2670,7 @@ def castOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
     | some (.optional c) => if ptrOpt f t then some c else none
     | _ => some t
   p.bind fun c =>
-    if f.plainPtr c || f.plainSlice c then ((f.layouts[c]?).bind (·.ptrAlign)).map (·, f.plainSlice c)
+    if f.plainPtr c || f.plainSlice c then (castAlignOf f c).map (·, f.plainSlice c)
     else none
 
 /-- `optCast` from the type `s` to the type `t` has a meaning: `t` is an optional plain pointer or
@@ -3707,13 +3757,13 @@ def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
   | none => stuck
 
 /-- The pointer operand `v` of a cast or of `@intFromPtr`, which use the address only, with the alignment of its
-type (`ptrAlign?`): any pointer value (`Func.ptrTy`, `Func.placeTy`). An unknown one promises none (1), as in the
+type (`castAlignOf`): any pointer value (`Func.ptrTy`, `Func.placeTy`). An unknown one promises none (1), as in the
 generated code (`FCtx.ptrAlignOf`). -/
 def castOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
     match f.ptrTy t || f.placeTy t, ← operand f env v with
-    | true, .ptr p => pure (p, (ptrAlign? f.types f.layouts f.dialect.arch t).getD 1)
+    | true, .ptr p => pure (p, (castAlignOf f t).getD 1)
     | _, _ => stuck
   | none => stuck
 
@@ -3855,7 +3905,7 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
     then some (bit / 8) else none
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
-of type `t` points to. Both are `Func.ptrTy`: a tagged union's payload (`unionOffsets?`); byte 0 of an
+of type `t` points to. Both are `Func.ptrTy`: a tagged union's payload (`unionOffsets?`, `soleUnion?`); byte 0 of an
 `extern` union, and of a `packed` one (every field starts at bit 0), at a big-endian target only where
 every field has the union's width (`packedOf`: a narrower one is not in the union's first bytes). Or both are
 bit-pointers with the same host and bit offset, to a `packed` union inside a packed struct and its
@@ -3867,7 +3917,7 @@ def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat
     | some (u, .union _ layout tag fields) =>
       if idx < fields.size then
         match tag with
-        | some _ => if unionTy f u then (unionOffsets? f u).map (·.2) else none
+        | some _ => if unionTy f u then ((unionOffsets? f u).map (·.2)).or ((soleUnion? f u).map fun _ => 0) else none
         | none =>
           if layout == "extern" || (layout == "packed" && (!f.dialect.bigEndian || (packable? f u).isSome))
           then some 0 else none
@@ -4663,15 +4713,15 @@ def alignTo (a b : Nat) (q : Zig.Ptr) : MemM Value := do
   pure (.ptr q)
 
 /-- The pointer or `?*T` operand `v` of a cast, as the generated code's `Option Zig.Ptr`, with its
-alignment: a pointer (`Func.ptrTy`) is `some`. -/
+alignment (`castAlignOf`): a pointer (`Func.ptrTy`) is `some`. -/
 def optPtrOperand (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
     if f.ptrTy t then do
-      let (p, a) ← ptrOperand f env v
+      let (p, a) ← castOperand f env v
       pure (some p, a)
     else match f.types[t]? with
-      | some (.optional c) => match f.ptrTy c, ptrAlignOf f c, ← operand f env v with
+      | some (.optional c) => match f.ptrTy c, castAlignOf f c, ← operand f env v with
         | true, some a, .optSome (.ptr p) => pure (some p, a)
         | true, some a, .optNone => pure (none, a)
         | _, _, _ => stuck
@@ -4690,8 +4740,8 @@ def optPtrVal (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr) := do
 /-- Is `t` an optional plain pointer: `?*T`, a value `Option Zig.Ptr` whose `none` is address zero? -/
 def plainOptPtr (f : Func) (t : TyId) : Bool := ptrOpt f t && optPtrTy f t
 
-/-- The `align(N)` of the pointer in the optional type `t`. -/
-def optAlignOf (f : Func) (t : TyId) : Option Nat := (optPayloadTy? f t).bind (ptrAlignOf f)
+/-- The alignment of the pointer in the optional type `t`, for a cast (`castAlignOf`). -/
+def optAlignOf (f : Func) (t : TyId) : Option Nat := (optPayloadTy? f t).bind (castAlignOf f)
 
 /-- `@ptrFromInt` to a `?*T` of alignment `align`: address zero is `null` (`Zig.optPtrFromAddr`). -/
 def optPtrOfAddr (align n : Nat) : MemM Value := do
@@ -4744,17 +4794,17 @@ is on one side and the other is a pointer, a `?*T` or, of a `?*T`, `usize`, with
 def nullCast? (f : Func) (s t : TyId) : Option (NullCast × Nat) :=
   let opt := plainOptPtr f
   if f.nullPtr t then
-    if f.ptrTy s || opt s then (ptrAlignOf f t).map (NullCast.toNull, ·) else none
+    if f.ptrTy s || opt s then (castAlignOf f t).map (NullCast.toNull, ·) else none
   else if f.nullPtr s then
-    if f.plainPtr t then (ptrAlignOf f t).map (NullCast.toPlain, ·)
+    if f.plainPtr t then (castAlignOf f t).map (NullCast.toPlain, ·)
     else if opt t then (optAlignOf f t).map (NullCast.toOpt, ·)
     else none
   else if opt t then
-    match if opt s then optAlignOf f s else if f.plainPtr s then ptrAlignOf f s else none, optAlignOf f t with
+    match if opt s then optAlignOf f s else if f.plainPtr s then castAlignOf f s else none, optAlignOf f t with
     | some a, some b => if a < b then some (.wrap, b) else none
     | _, _ => none
   else if opt s then
-    if f.plainPtr t then (ptrAlignOf f t).map (NullCast.unwrap, ·)
+    if f.plainPtr t then (castAlignOf f t).map (NullCast.unwrap, ·)
     else (usizeOf? f t).map (NullCast.addr ·, 0)
   else none
 
@@ -4894,12 +4944,10 @@ def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
   | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
   | _ => false
 
-/-- The alignment that a cast from the type `src` to the pointer type `t` must check (`ptrAlign?`: a pointer to a
-function without `align` asserts the target's function alignment). A pointer type of unknown alignment has none, nor
-has a cast of a nullable pointer to a `volatile` one, which no rule tests for null. -/
+/-- The alignment that a cast from the type `src` to the pointer type `t` must check (`castAlignOf`). A pointer type of
+unknown alignment has none, nor has a cast of a nullable pointer to a `volatile` one, which no rule tests for null. -/
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
-  if f.volatileTy t && src.any f.nullable then none
-  else ptrAlign? f.types f.layouts f.dialect.arch t
+  if f.volatileTy t && src.any f.nullable then none else castAlignOf f t
 
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
 stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
@@ -5021,8 +5069,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))
       | none => StateT.lift (undefField f i.ty q)
   -- `set_union_tag`: the tag of the tagged union at `p`, at its offset (`unionOffsets?`), the
-  -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). Old AIR's vestigial write to an `extern` or
-  -- `packed` union, which has no tag, does nothing.
+  -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). A tag that no byte stores (`soleTag`) is no write, and
+  -- old AIR's vestigial write to an `extern` or `packed` union, which has no tag, does nothing.
   | .setUnionTag p tag => do
     let (q, a) ← StateT.lift (ptrOperand f env p)
     match (operandTy env p).bind (pointee? f) with
@@ -5031,7 +5079,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         match unionTy f u, layoutOf f tt with
         | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void
         | _, _ => StateT.lift stuck
-      | _, _ => if untaggedUnion f u then pure .void else StateT.lift stuck
+      | _, _ => if untaggedUnion f u || (unionTy f u && soleTag f u tag) then pure .void else StateT.lift stuck
     | none => StateT.lift stuck
   -- To a pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
   -- of the integer constant 0 to a pointer is Sema's placeholder for a comptime-known local
@@ -6080,10 +6128,19 @@ def asmCells (f : Func) (env : Env) : Op → List (Option AsmCell)
   | .asm _ _ _ outputs _ => outputs.toList.map (asmCell? f env)
   | _ => []
 
-/-- An assembly block in a body: `evalAsm` on the frame, then the writes of its outputs that are locals. -/
+/-- Is `i` the spin hint of the target's allowlist (`std.atomic.spinLoopHint`), an instruction without a value? -/
+def spinHint (f : Func) (i : Inst) : Bool :=
+  i.op.isSpinHint && f.types[i.ty]? == some .void &&
+    (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .spinHint)
+
+/-- An assembly block in a body: `evalAsm` on the frame, then the writes of its outputs that are locals. A spin hint
+is the stop of the thread model where another thread can run first (`Zig.yieldC`, the definition of the
+`Zig.spinLoopHintC` that the generated code calls: `SemArms.spinHint_generated`). In a sequential body it is stuck, as
+every sync op is. -/
 def asmStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
     StateT Frame M Value :=
-  if asmApart ((asmCells f env i.op).filterMap id) then do
+  if spinHint f i then liftC (do Zig.yieldC; pure .void)
+  else if asmApart ((asmCells f env i.op).filterMap id) then do
     let fr ← get
     let r ← liftMem (evalAsm run f env fr.cells i)
     asmWrites f ((asmCells f env i.op).zip r.2)
@@ -6341,7 +6398,7 @@ def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option Str
 def resultEnc? (r : ResultTy) : Option (Zig.Enc Value) := itemEnc? r.func r.ret
 
 /-- `Io.async` of the function `name` on `vs` up to the task that the caller runs itself: the pending future, or
-`none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`callValue_futureAsync`). -/
+`none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`futureTask_via`). -/
 def futureAsyncStep {σ : Type} (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
     Zig.CM Tgt σ (Option Value) :=
   match (T.worker name).bind resultEnc? with
@@ -6654,8 +6711,9 @@ def threadRow : Option BoundFn → ThreadFn
   | some (.thread fn) => fn
   | _ => .groupAsync
 
-/-- Every other row (`callValue_groupAsync` and `callValue_futureAsync` in `Air2Lean/SemConc.lean` are about those two). `h` names the row for
-`simp`, which finds `fn` by it: it is one side of `h`, since `simp` does not solve for it below a constructor. -/
+/-- Every other row: `callValue_groupAsync` (`Air2Lean/SemConc.lean`) and `callValue_futureTask`
+(`Air2Lean/CertFuture.lean`) are about those two. `h` names the row for `simp`, which finds `fn` by it: it is one
+side of `h`, since `simp` does not solve for it below a constructor. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
     (h : threadRow (boundFn? c.func name) = fn) (hf : callsBack fn = false) (env : Env)
     (worker : Option String) (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
@@ -7380,13 +7438,15 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
     if !valued i.ty || (unionTagVal? f i.ty idx).isSome then []
     else if untaggedUnion f i.ty then if (rawField? f i.ty idx).isSome then [] else [rawFieldReason]
     else ["`union_init` of a field without a tag"]
-  | .setUnionTag p _ => operand p (fun t => (pointee? f t).any fun u =>
-        (unionTy f u && (unionOffsets? f u).isSome) || untaggedUnion f u)
+  | .setUnionTag p tag => operand p (fun t => (pointee? f t).any fun u =>
+        (unionTy f u && ((unionOffsets? f u).isSome || soleTag f u tag)) || untaggedUnion f u)
       "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)" ++
-    -- The tag is stored through its type's memory encoding (`storeAs`).
-    (match ((valTy tyOf p).bind (pointee? f)).map (Sem.tyOf f) with
-      | some (.union _ _ (some tt) _) => mem (some tt)
-      | _ => [])
+    -- A tag in memory is stored through its type's encoding (`storeAs`).
+    (match (valTy tyOf p).bind (pointee? f) with
+      | some u => match Sem.tyOf f u, unionOffsets? f u with
+        | .union _ _ (some tt) _, some _ => mem (some tt)
+        | _, _ => []
+      | none => [])
   | .runtimeNavPtr g => if (navKey? f g i.ty).isSome then [] else [noBlockReason]
   | .libm .. => if (libmImpl? f).isSome then [] else
       ["a transcendental function at a profile without a libm key (`BuildProfile.libmKey`; the translator rejects it)"]
@@ -7426,7 +7486,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   | .asm _ _ _ outs ins => match i.op.asmAllowEntry? f.dialect.arch with
     | none => [deviceAsmReason]
     | some entry => match entry.semantics with
-      | .spinHint => ["a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)"]
+      | .spinHint => if spinHint f i then [] else ["a spin hint with operands or a value (no such Zig)"]
       | .opaque => ["an assembly block that the instruction model does not cover (premise ASM-01: any function)"]
       | .isa | .envRead =>
         -- A region's base is a plain pointer.
@@ -9054,7 +9114,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? ptrAlign? fnAlign? undefCast Env.hold_none
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? castAlignOf ptrAlign? fnAlign? undefCast Env.hold_none
   onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?

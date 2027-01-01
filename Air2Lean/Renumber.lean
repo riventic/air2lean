@@ -742,6 +742,11 @@ theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
   case agg t elems => cases elems; rfl
   all_goals rfl
 
+theorem soleTag_ren (ρ : InstId → InstId) (f : Func) (t : TyId) (v : Val) :
+    soleTag f t (renVal ρ v) = soleTag f t v := by
+  unfold soleTag
+  rw [constVal_ren]
+
 theorem ptrInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (p : Val) :
     ptrInit f b (renVal ρ p) = ptrInit f b p := by
   cases p
@@ -1024,7 +1029,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
-    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
+    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2, soleTag_ren]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
@@ -1058,7 +1063,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, ptrVal, optPtrVal,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castOperand, ptrOperand, ptrVal, optPtrVal,
       fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
       laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
@@ -1106,6 +1111,15 @@ theorem asmAllowEntry?_renFlat (ρ : InstId → InstId) (arch : String) (op : Op
   case asm source vol clobbers outputs inputs =>
     simp [renFlat, Op.asmAllowEntry?, asmConstraints, Array.map_map, Function.comp_def, renAsm]
   all_goals rfl
+
+/-- Nor does the test of a spin hint. -/
+theorem spinHint_ren (ρ : InstId → InstId) (f : Func) (id₁ id₂ : InstId) (ty : TyId) (op : Op) :
+    spinHint f ⟨id₁, ty, renFlat ρ op⟩ = spinHint f ⟨id₂, ty, op⟩ := by
+  have hs : (renFlat ρ op).isSpinHint = op.isSpinHint := by
+    cases op
+    case asm source vol clobbers outputs inputs => cases vol <;> simp [renFlat, Op.isSpinHint, Array.isEmpty]
+    all_goals rfl
+  simp only [spinHint, hs, asmAllowEntry?_renFlat]
 
 /-- An assembly block reads the environment only through its operands. -/
 theorem evalAsm_congr (ρ : InstId → InstId) (run : AsmRun) (f : Func) (E₁ E₂ : Env) (cells : InstId → Option Value)
@@ -1197,7 +1211,7 @@ theorem evalStep_congr {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M T
     (evalStep w f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep w f E₂ ⟨id₂, ty, op⟩ := by
   have ha : atomicOp (renFlat ρ op) = atomicOp op := by cases op <;> rfl
   have hb : asmOp (renFlat ρ op) = asmOp op := by cases op <;> rfl
-  simp only [evalStep, ha, hb, onEnv_congr (envStep?_congr ρ w f E₁ E₂ id₁ id₂ ty op h) rfl, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, asmStep, asmCells_congr ρ f E₁ E₂ op h,
+  simp only [evalStep, ha, hb, onEnv_congr (envStep?_congr ρ w f E₁ E₂ id₁ id₂ ty op h) rfl, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, asmStep, spinHint_ren ρ f id₁ id₂ ty op, asmCells_congr ρ f E₁ E₂ op h,
     fun cells => evalAsm_congr ρ w.asm f E₁ E₂ cells id₁ id₂ ty op h, evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
 
 /-! ## Values without cell names -/
@@ -1589,14 +1603,11 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
       evalMem f env ⟨id, ty, .bitcast safe (.inst a)⟩ = StateT.lift (pure v) := by
   have ho : operand f env (.inst a) = pure v := by simp only [operand, ha]
   have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have hpo : ptrOperand f env (.inst a) = stuck := by
-    simp only [ptrOperand, hty, ho, pure_bind]
-    rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hco : castOperand f env (.inst a) = stuck := by
     simp only [castOperand, hty, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hop : optPtrOperand f env (.inst a) = stuck := by
-    simp only [optPtrOperand, hty, hpo, ho, pure_bind]
+    simp only [optPtrOperand, hty, hco, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩
     all_goals
       split
@@ -2814,6 +2825,9 @@ theorem ok_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
     Ok (Value.noCell · = true) (asmStep run f env i : StateT Frame M Value) := by
   unfold asmStep
   split
+  · letI : SpawnTargets Tgt := BodyMonad.targets M
+    exact ok_liftC (ok_bind fun _ => ok_pure rfl)
+  split
   · exact ok_bind fun fr => ok_bind' (Q := fun r : Value × List Value => r.1.noCell = true)
       (ok_liftMem (mok_evalAsm run f env fr.cells i)) fun r hr => ok_bind fun _ => ok_pure hr
   · exact ok_stuck
@@ -3649,6 +3663,10 @@ theorem offFrame_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) :
   have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
   exact ⟨BodyMonad.conc y, fun s => by simp only [run_liftC, hrun, LawfulBody.conc_map]⟩
 
+/-- Nor does a spin hint. -/
+theorem offFrame_spin : OffFrame (M := M) (liftC (do Zig.yieldC; pure Value.void)) :=
+  offFrame_liftC (.bind (.lift _) fun _ => .pure _)
+
 theorem sim_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Sim ρ id x x := by
   obtain ⟨y, h⟩ := h
   intro s
@@ -3842,7 +3860,9 @@ theorem sim_asmStep (hρ : Inj ρ) {run : AsmRun} {f : Func} {env : Env} (hinv :
         fun o _ => asmOutput_ren hρ f env fr ty o,
       mapM_map_congr (renAsm ρ) (asmInput f (renEnv ρ env)) (asmInput f env) _ fun o ho =>
         asmInput_congr o fun v hv => agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv]
-  simp only [asmStep, hcells, filterMap_ren, asmApart_ren hρ]
+  simp only [asmStep, spinHint_ren ρ f (ρ id) id, hcells, filterMap_ren, asmApart_ren hρ]
+  split
+  · exact sim_offFrame offFrame_spin
   split
   · intro s
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hev]
