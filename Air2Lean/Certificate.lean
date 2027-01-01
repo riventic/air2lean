@@ -3805,6 +3805,8 @@ structure DefinedStep where
   rule : String
   /-- The rule says instead that the result passes the test of its errors (`errTest`). -/
   errs : Bool := false
+  /-- The rule that the result passes that test too, for a result with both laws. -/
+  also : Option String := none
 
 /-- How the certificate runs a function: in `Zig.MemM` (the generated code runs over the same
 memory) or without memory (`Zig.M`), possibly with views of its slice parameters (`ViewParam`). -/
@@ -4100,17 +4102,21 @@ def DefinedStep.finish (s : DefinedStep) (simp : String → String) : String :=
     let known := s!"(try simp only [{errRules}] at h); (first | {simp "h, "} | {simp ""})"
     if s.wraps.isEmpty then known else s!"rcases r with {s.wraps.foldr (fun _ p => s!"(_ | {p})") "_"} <;> ({known})"
   else
-  let known (h : String) := s!"replace h := {h}; (try dsimp only at h); {simp "↓h, "}"
+  -- At a case without an error `he` goes away.
+  let (test, close) := if s.also.isNone then ("", simp) else
+    (s!"(try simp only [{errRules}] at he); ", fun hyps => s!"(first | {simp s!"{hyps}he, "} | {simp hyps})")
+  let known (h : String) := s!"replace h := {h}; (try dsimp only at h); {test}{close "↓h, "}"
   if s.wraps.isEmpty then known "h" else
     let pat := s.wraps.foldr (fun _ p => s!"(_ | {p})") "_"
     let h := s.wraps.foldl (fun h w => s!"({if w then "Option.some" else "Except.ok"}.inj {h})") "h"
     -- The other cases have no union: `replace` fails there.
-    s!"rcases r with {pat} <;> first | ({known h}) | {simp ""}"
+    s!"rcases r with {pat} <;> first | ({known h}) | ({test}{close ""})"
 
 /-- `h`, the equation of a run whose result is `r`, says that `r` is defined. Reducible: a rule of another call would
 unfold both functions. -/
 def DefinedStep.known (s : DefinedStep) : String :=
-  s!"(with_reducible_and_instances replace h := {if s.run == .conc then s!"h _ ({s.rule})" else s!"{s.rule} h"})"
+  let have_ (h rule : String) := s!"(with_reducible_and_instances {h} := {if s.run == .conc then s!"h _ ({rule})" else s!"{rule} h"})"
+  (s.also.map (have_ "have he" · ++ "; ")).getD "" ++ have_ "replace h" s.rule
 
 /-- The alternatives of `closeAlts` at the step `s`. `same`: also where the step is the last one of an equation
 `f <$> x = x` or `f <$> x = g <$> x` (`resultCert`). -/
@@ -4139,7 +4145,7 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
   -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
   let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
   boundsStep f conc ++ discardAlts f conc ++
-  -- The store of a future needs that the result of its task has a declared error (`errs_<fn>`).
+  -- The store of a future needs that the result of its task has a declared error (`<fn>_errs_ok`).
   (tasks.toArray.map fun t => s!"    | (with_reducible refine bind_congr_returns (returns_async ({t})) fun _ h => ?_; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{set}] at h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])") ++
   (if isErr then #[s!"    | (with_reducible refine errUnionAt_congr (fun _ h => ?_) (fun _ h => ?_) <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])"] else #[]) ++
   (calls ++ definedSteps f air).flatMap (·.alts set opt conc same) ++
@@ -7883,8 +7889,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- The called functions that give a tagged union. Those with sync ops are in `concCert`.
   let resultOf (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name)
   let calledFor := resultOf .defined
-  let definedOf (f : Func) := (unionCalls f).filterMap (fun n => (frag.find? (·.name == n)).map calledFor) ++
-    errSteps f (airName f) (fun n => (errLaws.find? (·.name == n)).map (resultOf .errs)) (structs.errs f)
+  let definedOf (f : Func) :=
+    let (unions, facts) := (unionCalls f, structs.errs f)
+    let errsOf (n : String) := (errLaws.find? (·.name == n)).map (resultOf .errs)
+    (unions.filterMap fun n => (frag.find? (·.name == n)).map fun g =>
+      { calledFor g with also := if facts.contains (.call n) then (errsOf n).map (·.rule) else none }) ++
+    errSteps f (airName f) errsOf (facts.filter fun
+      | .call n => !unions.contains n
+      | _ => true)
   for g in definedOrder frag frag do
     unless concFuncs.contains g.name do
       lines := lines ++ resultCert .defined g (genName g) (airName g) (stem g) (isMem g) none (definedOf g)

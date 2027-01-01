@@ -174,6 +174,16 @@ noinline fn twice(n: u32) E!u32 {
     return x +% x;
 }
 
+/// The result has an error and a tagged union: a theorem for each.
+const Shape = union(enum) { side: u32, filled: bool };
+pub fn calledShape(p: *E!Shape, n: u32) void {
+    p.* = shape(n);
+}
+noinline fn shape(n: u32) E!Shape {
+    const side = try source(n);
+    return if (side > 100) .{ .filled = true } else .{ .side = side };
+}
+
 /// Not certified: the error of the larger set is one of the smaller set in the prongs of its errors only.
 pub fn narrowed(p: *E, e: Wide) void {
     switch (e) {
@@ -240,6 +250,7 @@ comptime {
     _ = &itemsCopied;
     _ = &calledWith;
     _ = &calledPair;
+    _ = &calledShape;
     _ = &narrowed;
     _ = &calledLoop;
     _ = &unionConstant;
