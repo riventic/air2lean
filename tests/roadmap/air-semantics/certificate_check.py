@@ -18,9 +18,10 @@ A large certificate is elaborated in parts (`Command`, `cuts`), one Lean process
 the one before it, which Lean has written with its failed theorems, and repeats the commands whose effect ends
 with a file (`repeated`). The cuts are made by the weight of the text (`PART_WEIGHT`), where the theorems of
 another function begin if there is such a place near the middle. A part above the limits of one process
-(`TIMEOUT_S`, `MEMORY_MIB`) is cut again: the command that it had reached is alone, what is before it is halved. A theorem that alone is
-above them is left out: it has no axiom report, so its function fails, and a theorem that uses it does not
-elaborate. A definition that is fails the whole certificate. The last part audits the theorems of all parts.
+(`TIMEOUT_S`, `MEMORY_MIB`) is cut again: the command that it had reached is alone, what is before it is halved.
+A theorem that alone is above them is left out: it has no axiom report, so its function fails, and a theorem that
+uses it does not elaborate. A definition that is fails the whole certificate. The last part audits the theorems of
+all parts.
 
 Equal pairs of a module and a certificate are one unit, elaborated once. A result is kept in the
 state directory (default .lake/certificate-check) under the hash of the pair, the sources of the
