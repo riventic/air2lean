@@ -48,7 +48,7 @@
  "src": {
   "file": "constants.zig",
   "module": "constants",
-  "decl_line": 56
+  "decl_line": 58
  },
  "params": [],
  "noalias": [],

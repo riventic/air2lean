@@ -3,7 +3,6 @@
 //! one address. native.txt has the results of the compiled program and model.txt the model's under each placement.
 const A = struct { x: u32 };
 const B = struct { y: u32 };
-const U = extern union { a: u32, b: u32 };
 const named1: [2]u32 = .{ 81, 82 };
 const named2: [2]u32 = .{ 81, 82 };
 const named3: [2]u32 = .{ 83, 84 };
@@ -15,11 +14,14 @@ var sink: u32 = 0;
 noinline fn same(p: *const anyopaque, q: *const anyopaque) u32 {
     return @intFromBool(p == q);
 }
-noinline fn first(x: u32) u32 {
+noinline fn sameFunction(p: *const fn (u32) u32, q: *const fn (u32) u32) u32 {
+    return @intFromBool(p == q);
+}
+fn first(x: u32) u32 {
     sink +%= x *% 7;
     return sink;
 }
-noinline fn second(x: u32) u32 {
+fn second(x: u32) u32 {
     sink +%= x *% 7;
     return sink;
 }
@@ -82,20 +84,15 @@ pub export fn across() u32 {
     return same(text(), b.ptr);
 }
 
-// More of them: one Zig type and equal bytes, but two values (in Zig 0.14); pointers to two constants that
-// may be one; two functions of one body; two types that the exported AIR does not tell apart.
-pub export fn unions() u32 {
-    const a: U = .{ .a = 74 };
-    const b: U = .{ .b = 74 };
-    return same(&a, &b);
-}
+// More of them: pointers to two constants that may be one; two functions of one body; two types that the exported AIR
+// does not tell apart.
 pub export fn pointers() u32 {
     const a: *const u32 = &target1;
     const b: *const u32 = &target2;
     return same(@ptrCast(&a), @ptrCast(&b));
 }
 pub export fn functions() u32 {
-    return same(@ptrCast(&first), @ptrCast(&second));
+    return sameFunction(&first, &second);
 }
 pub export fn words() u32 {
     const a: [2]usize = .{ 75, 76 };

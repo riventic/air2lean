@@ -48,7 +48,7 @@
  "src": {
   "file": "constants.zig",
   "module": "constants",
-  "decl_line": 97
+  "decl_line": 94
  },
  "params": [],
  "noalias": [],
@@ -63,7 +63,7 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 2,
-   "column": 16
+   "column": 24
   },
   {
    "id": 1,
@@ -71,7 +71,7 @@
    "ty": 0,
    "callee": {
     "ty": 2,
-    "func": "constants.same",
+    "func": "constants.sameFunction",
     "module": "root",
     "noreturn": false
    },
@@ -155,14 +155,13 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (*const anyopaque, *const anyopaque) u32"
+   "name": "noinline fn (*const fn (u32) u32, *const fn (u32) u32) u32"
   },
   {
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 6,
-   "ptr_align": 1,
+   "child": 5,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -176,11 +175,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (u32) u32"
-  },
-  {
-   "k": "other",
-   "name": "anyopaque"
+   "name": "fn (u32) u32"
   }
  ],
  "fn_types": [

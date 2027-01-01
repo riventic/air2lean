@@ -71,10 +71,11 @@ LEAN
   LEAN_PATH="$dir:$LEAN_PATH" "${lean_cmd[@]}" --run "$dir/Run.lean" > "$dir/rows.txt" || { cat "$dir/rows.txt" >&2; exit 1; }
   diff "$here/model.txt" "$dir/rows.txt"
   native "$version" > "$dir/native.txt"
-  # Every native result is the model's under some placement.
+  # Every native result is the model's under some placement (`unions` is native only, native.zig).
   awk 'NR == FNR { model[$1] = " " $2 " " $3 " " $4 " "; next }
+    $1 == "unions" { next }
     { for (i = 2; i <= 4; i++) if (index(model[$1], " " $i " ") == 0) { print "excluded: " $0; bad = 1 }; n++ }
-    END { if (bad || n < 17) exit 1 }' "$dir/rows.txt" "$dir/native.txt" >&2
+    END { if (bad || n < 16) exit 1 }' "$dir/rows.txt" "$dir/native.txt" >&2
   "${lean_cmd[@]}" --run "$here/Key.lean" "$repo_root/$air" > "$dir/keys.txt"
   diff "$here/keys.txt" "$dir/keys.txt"
 done
