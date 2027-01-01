@@ -168,7 +168,12 @@ These runners also report kills of mutants that are not edits of a retained tran
   at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/cast_certificates.py` (V02): changes of the generated casts of arrays, `extern` structs
   and slices: another order of the items, defined padding, another byte order, other bits of a NaN, no check of the
-  alignment, an error lost in a coercion. The certificate must fail at the step theorem of the changed function.
+  alignment, an error lost in a coercion, a null item as the payload zero, an error of any set, its code in another byte
+  order. The certificate must fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/vector_certificates.py` (V02): changes of the generated operations on vectors: another
+  order of the lanes of a constant or of a `@select`, another `@reduce` of floats, a store to another lane, width or
+  stride; and of flagged float operations: other operands, no observed result, another operation. The certificate must
+  fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/operand_certificates.py` (V02): changes of the generated `==` of optionals: another
   operand, another constant. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows

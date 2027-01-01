@@ -2673,6 +2673,10 @@ is an error of the run.
   them, of a slice's cast to a stricter alignment and of a
   coercion of an error union into a larger error set; each mutant of a generated cast fails the step theorem of its
   function.
+* `tests/roadmap/air-semantics/vector_certificates.py`: the certificates of vector operations with a constant operand,
+  of `@reduce` of floats, of stores to a lane at a runtime index (`laneops/`) and of flagged float operations
+  (`tests/roadmap/fast-math`), at every exported version, 64-bit little- and big-endian and 32-bit; each mutant of a
+  generated operation fails the step theorem of its function.
 * `tests/roadmap/air-semantics/operand_certificates.py`: the certificates of casts of constants, of slicings whose
   bounds come from a product or a quotient, and of `==` of optionals (`optionals/`), with mutants of the generated code;
   and the reasons of the slicings and constants that are refused.
