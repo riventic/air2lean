@@ -91,7 +91,8 @@ class FocusedLibraries(unittest.TestCase):
             self.assertIn("root", error)
             self.assertEqual(build.call_count, 1)
             self.assertEqual(build.call_args.args[0],
-                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
+                             ["lake", "build", "Air2Lean.Air.Anon", "Air2Lean.Air.Normalize", "Air2Lean.Census",
+                              "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
                               "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
     def test_prepare_the_whole_root_package_for_a_step_its_job_hands_it_to(self):
