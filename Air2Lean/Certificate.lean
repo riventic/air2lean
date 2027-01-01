@@ -993,7 +993,7 @@ def osFlagVals (f : Func) : Array Val :=
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
-partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
+partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made : Array InstId) (i : Inst) :
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
     match vs.find? (!simpleVal f ·) with
@@ -1027,7 +1027,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   -- A value carried as bytes is loaded, stored, passed and returned, and its parts are read.
   let carries (v : Val) : Bool := v matches .inst _ && typed (isCarried f) v
   if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any carries then
-    if (madeConsts f).any (·.1.id == i.id) then return
+    if made.contains i.id then return
     match partOperand? i.op with
     | some a =>
       if let some r := partReason? f i ((match a with | .inst x => tyOfInst x | _ => none).getD 0) then
@@ -1046,7 +1046,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | _ => throw s!"inst {i.id}: a vector operand outside the fragment"
   if let some (vs, op) := Sem.laneOf? i.op then if let some (n, c) := Sem.vecTy? f i.ty then
     let cs ← vs.mapM (vecOf (some n))
-    return ← instReason f (cs[·]?) #[] ⟨i.id, c, op⟩
+    return ← instReason f (cs[·]?) #[] #[] ⟨i.id, c, op⟩
   let numRes : Except String Unit := unless isFloat i.ty do intRes
   let floatRes : Except String Unit :=
     unless isFloat i.ty do throw s!"inst {i.id}: a float operation on a type outside the fragment"
@@ -2542,8 +2542,9 @@ def localReason (f : Func) (mem : Bool) (errTasks : Array Func) : Except String 
   let tyOfInst (x : InstId) := tys[x]?
   let cells := cellPtrs f
   let errs := errStores f errTasks
+  let made := (madeConsts f).map (·.1.id)
   for i in insts do
-    instReason f tyOfInst cells i
+    instReason f tyOfInst cells made i
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
     if let .store p v := i.op then if errs.contains i.id && !constStored f v && !(match p with | .inst x => cells.contains x | _ => false) then
