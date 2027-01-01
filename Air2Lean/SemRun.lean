@@ -157,9 +157,9 @@ theorem execBody_bind {β : Type} (c : Ctx M) (l : List Inst) (env : Env) (fr : 
 
 /-- The instruction `i`, then `rest`, from the frame `fr`, then `k` (`execInst`, by `after_execInst`). Where a value that
 may stay unknown selects what follows (`try`), `k` is after the selection, as in the generated code. An instruction that
-no `rest` follows is as `execInst` has it. An instruction that ends the run has its `throw` in `afterRes` itself: with the
-`match` on `panicOf?` there, `simp` proves the congruence rule's hypothesis by the `rfl` of the name's table, whose type
-it does not accept, and visits `k`. -/
+no `rest` follows is as `execInst` has it. A panic has its `throw` in `afterRes` itself: with the `match` on `panicOf?`
+there, `simp` proves the congruence rule's hypothesis by the `rfl` of the name's table, whose type it does not accept, and
+visits `k`. -/
 def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) : M β :=
   match i.op with
   | .arg index => afterRes (lead (match c.args[index]? with | some v => pure v | none => stuck)) fun v => bodyTo rest c (env.set i.id i.ty v) fr k
@@ -216,9 +216,7 @@ def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   | .br t v => afterRes (lead (operand c.func env v)) fun v => k (.br t v) fr
   | .«repeat» t => k (.rep t) fr
   | .ret v => afterRes (lead (operand c.func env v)) fun v => k (.ret v) fr
-  | .unreach => afterRes (lead (throw .illegal)) fun e => k e fr
-  | .trap => afterRes (lead (throw .panic)) fun e => k e fr
-  | .loop _ | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
+  | .loop _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
     after (lead ((execInst c i rest env).run fr)) k
   | _ => after (lead ((evalStep c.prog.toProgramEnv c.func env i).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
 
@@ -376,8 +374,6 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
-  case unreach => simp only [execInst, execTo, lead, after_throw]
-  case trap => simp only [execInst, execTo, lead, after_throw]
   all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead] <;> exact after_run_bind ..)
 
 omit [LawfulMonad M] in
