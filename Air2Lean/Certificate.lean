@@ -2631,31 +2631,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
   openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
-  -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
-  -- of the steps after its first store through a pointer (ledger `cert-late-register`).
-  let early : Array InstId := (top.extract 0 (firstLoop.getD top.size)).map fun (i : Inst) => i.id
-  let parts := insts.foldl (init := regs) fun ps i => match i.op with
-    | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
-    | _ => ps
-  let steps := (loopCtx [] [] f.body).any fun (_, body, _, _) =>
-    -- An inner loop is one step: its lemma.
-    let inner := (allInsts body).flatMap fun i => if isLoop i.op then ((allInsts #[i]).map (·.id)).filter (· != i.id) else #[]
-    let stores := (allInsts body).filterMap fun i => match i.op with
-      | .store p _ => if inner.contains i.id then none else some p
-      | _ => none
-    let later := stores.toList.dropWhile fun p => match p with | .inst b => parts.contains b | _ => false
-    later.length > 2
-  for a in regs do
-    let late := s!"inst {a}: a register local set late in a function with a loop"
-    if hasLoop && !conc && steps && !early.contains a then throw late
-    if let some j := top.findIdx? (·.id == a) then
-      let between := (top.extract (j + 1) top.size).takeWhile fun i => !(allInsts #[i]).any fun k => match k.op with
-        | .store _ (.undef _) => false
-        | .fieldPtr .. | .dbg .. => false
-        | op => (instIdsOf (opVals op)).contains a
-      if hasLoop && !conc && !between.all (·.op matches .line _ | .dbg ..) then
-        if let some i := top[j + 1 + between.size]? then
-          if i.op matches .store (.inst _) _ then throw late
   for (k, t) in sh.blockTys do
     if sh.brT.contains k && !(f.types[t]? matches some .void) && (blockScalar? f t).isNone then
       throw s!"inst {k}: a block value outside the fragment"
