@@ -82,6 +82,10 @@ structure ErrSource where
   noLaw : Array (String × String) := #[]
   tasks : Bool := false
 
+/-- Why the function `n` has no law. -/
+def ErrSource.why (src : ErrSource) (n : String) : String :=
+  ((src.noLaw.find? (·.1 == n)).map (·.2)).getD "which nothing describes"
+
 /-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes,
 `brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
 itself (register locals and read-only copies), and `stored` the values that the function writes to each and to its parts. -/
@@ -175,11 +179,11 @@ partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v 
             if law.func.params.any (hasDeclaredErr law.func) then
               throw s!"that the task `{w}` gives, which takes a declared error"
             else own #[.task w]
-          else throw s!"that the task `{w}` gives, {((src.noLaw.find? (·.1 == w)).map (·.2)).getD "which nothing describes"}"
+          else throw s!"that the task `{w}` gives, {src.why w}"
         | none => other
       | some _ => throw s!"from `{n}`"
       | none => match src.laws.find? (·.func.name == n) with
-        | none => throw s!"from the call of `{n}`, {((src.noLaw.find? (·.1 == n)).map (·.2)).getD "which nothing describes"}"
+        | none => throw s!"from the call of `{n}`, {src.why n}"
         | some law =>
           let g := law.func
           unless sameErrs g g.ret f i.ty do throw s!"from the call of `{n}`, whose type is another one there"
@@ -259,15 +263,16 @@ def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource :=
 
 /-- For each store of `f` of a value with an error of a declared set: what says that the set has it, or why nothing does.
 A store of `undefined` writes no error. A function with a loop does not use the theorems about tasks, as the lemmas of its
-parts have no such rule. -/
-def errStores (f : Func) (locals : Array InstId) (src : ErrSource) : Array (InstId × Except String (Array ErrFact)) :=
+parts have no such rule. `needed`: does the store of a value to a place need the fact? -/
+def errStores (f : Func) (locals : Array InstId) (needed : Val → Val → Bool) (src : ErrSource) :
+    Array (InstId × Except String (Array ErrFact)) :=
   let regions := errRegions f locals
   let types : Std.HashMap InstId TyId := regions.foldl (fun m (is, _) => is.foldl (fun m i => m.insert i.id i.ty) m) {}
   let src := { src with tasks := regions.size == 1 }
   regions.flatMap fun (insts, r) => insts.filterMap fun i => match i.op with
     | .store p v => match (match v with | .inst x => types[x]? | _ => v.constTy?) with
       | some t =>
-        if !hasDeclaredErr f t || (match p with | .inst p => (r.localOf p).isSome | _ => false) then none
+        if !hasDeclaredErr f t || !needed p v || (match p with | .inst p => (r.localOf p).isSome | _ => false) then none
         else some (i.id, if v matches .undef _ then (if hasErrTest f t then pure #[] else errFacts src f r t v) else errFacts src f r t v)
       | none => none
     | _ => none
