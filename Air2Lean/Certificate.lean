@@ -3936,21 +3936,21 @@ def definedHyp : String := "(by first | assumption | simp only [*, air_sem])"
 
 /-- The steps of `f` that load a tagged union or take one out of a defined value. `air`: the name of its AIR. -/
 def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
-  let mut out := (loadedUnions f).map fun t => ⟨.mem, [], s!"{air}_loaded{t}"⟩
+  let mut out := (loadedUnions f).map fun t => { run := .mem, wraps := [], rule := s!"{air}_loaded{t}" }
   for t in structTys f do
     let some (.union n _ _ fields) := f.types[t]? | continue
     for ((_, p), k) in fields.zipIdx do
-      if hasUnion f p then out := out.push ⟨.pure, wrapsOf f p, s!"{unionName n}.got_{k} {definedHyp}"⟩
+      if hasUnion f p then out := out.push { run := .pure, wraps := wrapsOf f p, rule := s!"{unionName n}.got_{k} {definedHyp}" }
   for i in allInsts f.body do
     unless hasUnion f i.ty do continue
     let some sc := scalar? f i.ty | continue
-    let rule (name : String) : DefinedStep := ⟨.pure, wrapsOf f i.ty, s!"{name} (g := {sc.encF}) (d := {sc.decF}) {definedHyp}"⟩
+    let rule (name : String) : DefinedStep := { run := .pure, wraps := wrapsOf f i.ty, rule := s!"{name} (g := {sc.encF}) (d := {sc.decF}) {definedHyp}" }
     match i.op with
     | .optPayload _ => out := out.push (rule "optPayload_ok")
     | .errPayload _ => out := out.push (rule "unwrapPayload_ok_of")
     | _ => pure ()
   for v in (viewParams f).toOption.getD #[] do
-    if v.unions then out := out.push ⟨.pure, [], s!"index_ok ho{v.idx}"⟩
+    if v.unions then out := out.push { run := .pure, wraps := [], rule := s!"index_ok ho{v.idx}" }
   return out
 
 /-- After a step whose result `r` is defined, by `h`: each case of the optionals and error unions around the union is a
