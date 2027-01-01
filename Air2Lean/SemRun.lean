@@ -10,6 +10,7 @@ all its arms, and the environment after it is a stuck term too. The laws here ru
 * `after`, `afterMem` and `afterRes` are `>>=` with a congruence rule that takes `simp` into the first argument only.
   Their laws pass its value on; where it stays a step of the memory, the last law turns them into `>>=`, and the
   rest is normalized once, with the value's variable.
+* A function's body starts with the addresses of its stack blocks (`slotsTo`), one step after the other.
 * `execTo` is an instruction, the rest of its body and what follows that body, in these terms. So a body is no value
   that `simp` normalizes first and then again with what follows.
 -/
@@ -108,6 +109,17 @@ def switchTo {β : Type} (l : List SwitchCase) (c : Ctx M) (x : Value) (el : Arr
     (k : Exit → Frame → M β) : bodyTo l c env fr k = bodyTo l' c env fr k := h ▸ rfl
 @[congr] theorem switchTo_congr {β : Type} {l l' : List SwitchCase} (h : l = l') (c : Ctx M) (x : Value) (el : Array Inst)
     (env : Env) (fr : Frame) (k : Exit → Frame → M β) : switchTo l c x el env fr k = switchTo l' c x el env fr k := h ▸ rfl
+
+/-- `allocSlots`, and `k` on the addresses. -/
+def slotsTo {β : Type} (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) : M β := allocSlots ss >>= k
+
+@[congr] theorem slotsTo_congr {β : Type} {ss ss' : List (InstId × Nat × Nat)} (h : ss = ss')
+    (k : List (InstId × Zig.Ptr) → M β) : slotsTo ss k = slotsTo ss' k := h ▸ rfl
+
+theorem allocSlots_bind {β : Type} (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
+    allocSlots ss >>= k = slotsTo (lead ss) k := rfl
+theorem execBody_bind {β : Type} (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) (k : Exit × Frame → M β) :
+    (execBody c l env).run fr >>= k = bodyTo (lead l) c env fr fun e fr => k (e, fr) := rfl
 
 /-- The instruction `i`, then `rest`, from the frame `fr`, then `k` (`execInst`, by `after_execInst`). Where a value that
 may stay unknown selects what follows (`try`), `k` is after the selection, as in the generated code. An instruction that
@@ -215,6 +227,14 @@ theorem run_liftMem_bind (x : MemM α) (k : α → StateT Frame M β) (fr : Fram
     (liftMem x >>= k).run fr = afterMem (lead x) fun a => (k a).run fr := liftMem_bind_run x k fr
 theorem run_liftR_bind (x : Result α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftR x >>= k).run fr = afterRes (lead x) fun a => (k a).run fr := liftMem_bind_run _ k fr
+
+omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
+theorem slotsTo_nil (k : List (InstId × Zig.Ptr) → M β) : slotsTo [] k = k [] := pure_bind ..
+omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
+theorem slotsTo_cons (a : InstId) (size align : Nat) (ss : List (InstId × Nat × Nat)) (k : List (InstId × Zig.Ptr) → M β) :
+    slotsTo ((a, size, align) :: ss) k =
+      afterMem (lead (Zig.allocStack size align)) fun p => slotsTo ss fun ps => k ((a, p) :: ps) := by
+  simp only [slotsTo, allocSlots, afterMem, lead, bind_assoc, pure_bind]
 
 omit [MonadExceptOf Zig.Error M] [LawfulBody M] in
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
@@ -331,9 +351,9 @@ dsimproc ↓ [air_sem] reduceAfter (after (lead _) _) := fun e => do
   return .visit (.app (.app e.appFn!.appFn! (.app lead.appFn! x')) e.appArg!)
 
 attribute [air_sem ↓] run_bind_after after_run_bind after_run_ite after_lead_ite after_after after_afterMem after_afterRes
-attribute [air_sem ↓] run_execBody after_bodyTo execTo execTo_ofExcept
-attribute [air_sem ↓] bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
-attribute [air_sem] bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons lead_eq
+attribute [air_sem ↓] allocSlots_bind execBody_bind run_execBody after_bodyTo execTo execTo_ofExcept
+attribute [air_sem ↓] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
+attribute [air_sem] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons lead_eq
 attribute [air_sem high] after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
   afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
 attribute [air_sem low] after_eq afterMem_eq afterRes_eq
