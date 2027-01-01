@@ -6083,7 +6083,7 @@ structure EmitParts where
   declNames : Array (String × String)
   /-- Each named type's Lean name, by its Zig name. -/
   structNames : Array (String × String) := #[]
-  /-- The `Zig.Enc` instance of a struct or enum that the module declares without one (no function
+  /-- The `Zig.Enc` instance of a struct, enum or tagged union that the module declares without one (no function
   has it in memory), by its Zig name: the caller of a function that takes a slice of them has them in
   memory (`Zig.readSlice`), so a certificate declares it. -/
   dictionary : String → Option String := fun _ => none
@@ -6340,7 +6340,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
-      if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
+      if encNames.contains name || !(s.ty matches .struct .. | .enum .. | .union _ _ (some _) _) then none
       else some (emitEnc structNames s) }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The

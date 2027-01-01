@@ -2244,12 +2244,13 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
       "  cases u <;> first | rfl | exact absurd rfl h"]
   return out ++ #[s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
-/-- The structs and enums among the type `t` and its fields or items, by Zig name: a type after those of its
-fields. -/
+/-- The structs, enums and tagged unions among the type `t` and its fields, payloads or items, by Zig name: a type
+after those of its parts. -/
 partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? with
   | some (.struct n _ fields) => fields.flatMap (fun (_, c) => namedIn f c) |>.push n
   | some (.enum n ..) => #[n]
-  | some (.optional c) | some (.array _ c _) => namedIn f c
+  | some (.union n _ (some tag) fields) => (#[tag] ++ fields.map (·.2)).flatMap (namedIn f) |>.push n
+  | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) => namedIn f c
   | _ => #[]
 
 /-- Does `f` switch on an exhaustive enum? The generated code matches on its constructors, the semantics
@@ -6850,13 +6851,15 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let structs : StructCtx := { ns, structNames := parts.structNames }
   let mut declared : Array String := #[]
   let mut instances : Array String := #[]
+  -- The dictionaries of the values in memory (a viewed slice's items) that the generated module has not. Before all
+  -- declarations of `unionDecls`, whose theorem `<U>.tag` would hide the generated `<U>.tag`.
   for f in frag do
-    -- The dictionaries of the values in memory (a viewed slice's items) that the generated module has not.
     for n in (storedTys f).flatMap (namedIn f) do
       if let some text := parts.dictionary n then
         unless instances.contains n do
           instances := instances.push n
           lines := lines ++ #[text, ""]
+  for f in frag do
     for t in structTys f do
       let some (n, decls) := (match f.types[t]? with
         | some (.struct n ..) => some (n, structDecls)
