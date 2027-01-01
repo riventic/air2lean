@@ -2086,7 +2086,7 @@ certificate with the first reason found:
 | Reason | Functions |
 |---|---|
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these; an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a local that the translator and the semantics place differently | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
