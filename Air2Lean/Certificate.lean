@@ -892,6 +892,16 @@ structure ViewParam where
   narrow : Bool
   /-- The items are tagged unions that a read gives defined (`definedLoad`). -/
   unions : Bool
+  /-- The dictionary that the caller names at its read (`namedDict?`); `none` for the registered instance. -/
+  dict : Option String
+
+/-- The caller's read of the items of `slice`. -/
+def ViewParam.readSlice (v : ViewParam) (slice : String) : String :=
+  let item := s!"({v.sc.lean})"
+  let head := match v.dict with
+    | some dict => s!"@Zig.readSlice {item} ({dict})"
+    | none => s!"Zig.readSlice {item}"
+  s!"{head} {v.align} {slice}"
 
 /-- The Lean type of the slice. -/
 def ViewParam.lean (v : ViewParam) : String := if v.narrow then "Zig.Slice32" else "Zig.Slice"
@@ -903,8 +913,9 @@ def ViewParam.slice (v : ViewParam) (s : String) : String := if v.narrow then s!
 def ViewParam.sizeRules (v : ViewParam) : List String :=
   [s!"{if v.narrow then "lenOf_of_size" else "len_of_size"} hs{v.idx}", s!"hs{v.idx}"]
 
-/-- The view parameters of `f`, or why a slice parameter cannot be one. -/
-def viewParams (f : Func) : Except String (Array ViewParam) := do
+/-- The view parameters of `f`, or why a slice parameter cannot be one. `structNames`: the names of the generated types,
+which the text of a read needs (`ViewParam.dict`). -/
+def viewParams (f : Func) (structNames : Array (String × String) := #[]) : Except String (Array ViewParam) := do
   let mut out := #[]
   for (p, idx) in f.params.zipIdx do
     unless f.plainSlice p do continue
@@ -919,7 +930,8 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
     let some (_, ia) := Sem.layoutOf f item | throw "a slice item without a layout"
     let narrow := narrowPtr f
-    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, narrow, unions := definedLoad f item }
+    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, narrow,
+                      unions := definedLoad f item, dict := namedDict? structNames f item }
   pure out
 
 /-- An enum of the fragment (`scalar?`). -/
@@ -3066,7 +3078,7 @@ def viewCall (f g : Func) (as : Array Val) : Except String Sem.ViewCall := do
       | _ => none
     let some v := passed
       | throw s!"calls `{g.name}` with a slice that is not its own slice parameter"
-    unless v.sc.lean == w.sc.lean && v.align == w.align do
+    unless v.sc.lean == w.sc.lean && v.align == w.align && v.dict == w.dict do
       throw s!"calls `{g.name}` with its slice parameter at another item type or alignment"
     pure (w.idx, v.idx)
   pure { name := g.name, slots }
@@ -3853,7 +3865,7 @@ def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitPr
 
 /-- The slice `s` has the `items` in `m₀`, as `viewGen` reads them. -/
 def ViewParam.reads (v : ViewParam) (s items : String) : String :=
-  s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {v.slice s}) = pure {items}"
+  s!"readAt m₀ ({v.readSlice (v.slice s)}) = pure {items}"
 
 /-- The hypothesis `r<i>` that the slice `s` has the items `a<i>`. -/
 def ViewParam.read (v : ViewParam) (s : String) : String :=
@@ -5566,6 +5578,8 @@ private structure CompleteMode where
   mem : Bool := false
   /-- They are functions of slices, run with a view of the items (`execFuncV`) from the memory `m₀`. -/
   viewed : Bool := false
+  /-- The names of the generated types, for a viewed one (`viewParams`). -/
+  structNames : Array (String × String) := #[]
 
 /-- One actual executable declaration, with its original AIR and the existing loop capture
 and frame metadata. A loop helper is a member in its own right, rather than a source function
@@ -5614,7 +5628,7 @@ private def completeDecl (frag : Array Func) (shapes : Array (String × CertShap
     | _, [] => pure none
     | some _, [index] => pure (some index)
     | _, _ => throw s!"unmapped formals in actual executable signature: {compiler.name}"
-  let views ← if mode.viewed then viewParams source else pure #[]
+  let views ← if mode.viewed then viewParams source mode.structNames else pure #[]
   pure { emitted, source, shape, loop, compiler, positions, statePosition, mode, views }
 
 private def CompleteDecl.stem (decl : CompleteDecl) : String :=
@@ -6304,8 +6318,8 @@ structure ViewSig where
   encArgs : String
   genArgs : String
 
-def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
-  let views ← viewParams f
+def viewSig (c : StructCtx) (f : Func) (viewCalls : Bool) : Except String ViewSig := do
+  let views ← viewParams f c.structNames
   let s := sig f
   let ps (sep : String) (viewed : ViewParam → String) (other : Nat → Scalar → String) : String :=
     sep.intercalate (s.ps.toList.map fun (i, sc) => match views.find? (·.idx == i) with
@@ -6324,7 +6338,7 @@ def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
     readArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} r{v.idx}") arg
     reads := " ".intercalate (views.toList.map fun v =>
       s!"(a{v.idx} : Array ({v.sc.lean})) (m{v.idx} : Zig.Mem)\n    " ++
-      s!"(r{v.idx} : ((Zig.readSlice ({v.sc.lean}) {v.align} {v.slice s!"p{v.idx}"}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
+      s!"(r{v.idx} : (({v.readSlice (v.slice s!"p{v.idx}")}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
     encArgs := ps ", " (fun v => s!"Value.slice {v.slice s!"p{v.idx}"}") fun i sc => sc.enc s!"p{i}"
     genArgs := ps " " (fun v => s!"a{v.idx}") arg }
 
@@ -6360,9 +6374,9 @@ structure ViewProof where
   the two strings. -/
   hcalls : String → String → Array String
 
-def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : List Sem.ViewCall) :
+def viewProof (c : StructCtx) (f : Func) (air d : String) (calleeLemmas : List String) (calls : List Sem.ViewCall) :
     Except String ViewProof := do
-  let views := (← viewSig f false).views
+  let views ← viewParams f c.structNames
   let sourceSet := ", ".intercalate (openAir f air ++ ["air_sem"] ++ calleeLemmas)
   let enc (v : ViewParam) := s!"(fun x => {v.sc.enc "x"})"
   let holds (hyp : ViewParam → String) : Array String := views.flatMap fun v => #[
@@ -6405,11 +6419,11 @@ caller read the items, the AIR semantics agrees with it up to read entries, `exe
 their generated definitions (`viewGen`, `typedLemmas`), and `<d>_call` in place of `<d>_step`
 composes it with the callees' answers (`answersAs`, `execFunc_viewCalls`). A function that a view
 calls (`answered`) has a `<d>_call` too. -/
-def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas : List String)
+def viewCert (c : StructCtx) (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas : List String)
     (calls : List Sem.ViewCall) (typedLemmas : List String) (answered : Bool) (steps : ResultSteps) :
     Except String (Array String) := do
   let viewCalls := !calls.isEmpty
-  let vs ← viewSig f viewCalls
+  let vs ← viewSig c f viewCalls
   let views := vs.views
   let s := sig f
   let items := " ".intercalate (views.toList.map fun v => s!"a{v.idx}")
@@ -6442,7 +6456,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
   else
     let items := if viewCalls then (definedItems views air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
     out := out ++ stmt ++ items ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) (calls := steps.all f) ++ #[""]
-  let pf ← viewProof f air d calleeLemmas calls
+  let pf ← viewProof c f air d calleeLemmas calls
   unless viewCalls do
     out := out ++ #[
       s!"/-- `{f.name}`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR",
@@ -6616,7 +6630,7 @@ private def CompleteEnv.least (e : CompleteEnv) (c : Clique) (binders : String) 
 leave `viewAgreeing` (`Sem.viewAgreeing_closed`), so the generated definition is below it (`<d>_least`)
 and answers as the program (`<d>_complete`). `outer`: the other callees with their `<d>_answer`, which are
 equalities. -/
-private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List String)
+private def viewCliqueCert (structs : StructCtx) (e : CompleteEnv) (c : Clique) (typed : Func → List String)
     (calls : Func → List Sem.ViewCall) (outer : Array (String × String)) : Except String (Array String) := do
   -- `order`: the program's result is `p`, the generated one `q`.
   let rel (le order x y : String) : String :=
@@ -6642,8 +6656,8 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
   let enc := "(by intro v; first | rfl | (cases v <;> rfl))"
   for (decl, d) in funcs do
     let f := decl.source
-    let vs ← viewSig f true
-    let pf ← viewProof f (e.air f) d (e.lemmasOf f) (calls f)
+    let vs ← viewSig structs f true
+    let pf ← viewProof structs f (e.air f) d (e.lemmasOf f) (calls f)
     let callees := ((calls f).map (·.name)).eraseDups
     out := out ++ #[
       s!"/-- `{f.name}`: the body does not leave the answers that agree with the program. -/",
@@ -6673,9 +6687,9 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
       ((List.range decl.values.size).map fun i => if (decl.viewAt i).isSome then s!"p{i} a{i} r{i}" else s!"a{i}")})"
   for (decl, d) in funcs do
     let f := decl.source
-    let vs ← viewSig f true
+    let vs ← viewSig structs f true
     let s := sig f
-    let pf ← viewProof f (e.air f) d (e.lemmasOf f) (calls f)
+    let pf ← viewProof structs f (e.air f) d (e.lemmasOf f) (calls f)
     let args := (List.range decl.values.size).map fun i => if (decl.viewAt i).isSome then s!"a{i}" else s!"p{i}"
     out := out ++ #[
       s!"/-- `{f.name}`: the generated definition has a behaviour only where the program does. -/",
@@ -6702,7 +6716,7 @@ structure ViewsCert where
 
 /-- The functions that answer the calls of the view functions `views` (`viewGen`): the views that
 call or are called, and the other callees. `gen`: the generated definition of a function. -/
-def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except String (Array String) := do
+def answerDefs (c : StructCtx) (answered : Array Func) (gen air stem : Func → String) : Except String (Array String) := do
   let mut typed := #[]
   let mut ready := #["/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/",
     "def viewReady (m₀ : Zig.Mem) : String → List Value → Prop"]
@@ -6713,8 +6727,8 @@ def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except
   for f in answered do
     let d := stem f
     let s := sig f
-    let vs ← viewSig f false
-    let read (v : ViewParam) (slice : String) := s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {slice})"
+    let vs ← viewSig c f false
+    let read (v : ViewParam) (slice : String) := s!"readAt m₀ ({v.readSlice slice})"
     let viewOf (i : Nat) := vs.views.find? (·.idx == i)
     typed := typed ++ typedCert f (air f) d vs
     ready := ready.push <| s!"  | {str f.name}, {if vs.views.isEmpty then "_ => True" else "args =>"}" ++
@@ -6740,7 +6754,7 @@ program, `theoremOf` (with whether it is an equality), as `table` is closed unde
 (`run_view_le`), then up to runs without a behaviour, as for a callee with soundness only. A view that
 calls ends with `<d>_run` (or `<d>_sound`), the form of `<d>_step` for the program. `asked`: the views
 that a function outside `views` calls. -/
-def viewsCert (views table : Array Func) (models : Array CertModel) (registry : Bool)
+def viewsCert (structs : StructCtx) (views table : Array Func) (models : Array CertModel) (registry : Bool)
     (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String)
     (theoremOf : Func → String × Bool) (asked : List String) (declGroups : Array DeclGroup)
@@ -6751,7 +6765,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
   let calls (f : Func) := callsOf.getD f.name []
   let callees := (views.toList.flatMap (calls · |>.map (·.name)) ++ asked).eraseDups
   let answered (f : Func) := callees.contains f.name || !(calls f).isEmpty
-  let mut out ← if callees.isEmpty then pure #[] else answerDefs (funcs.filter answered) gen air stem
+  let mut out ← if callees.isEmpty then pure #[] else answerDefs structs (funcs.filter answered) gen air stem
   let answer (f : Func) (exact : Bool) := #[
     s!"theorem {stem f}_answer : {answersAs (bool !exact) (str f.name) s!"run program {str f.name}"} := by"]
   -- Whether a function's answer is an equality.
@@ -6783,7 +6797,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
     let outerEq := outer.all (exact.getD · false)
     let eq := outerEq
     for f in group do
-      out := out ++ (← viewCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
+      out := out ++ (← viewCert structs f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
         (gen f) (air f) (stem f) (lemmasOf f) (calls f) (typed f) (answered f) steps)
     -- The proof that `call` answers a callee's calls, by the callee: `ofAnswer` from its `<d>_answer`.
     let hcall (f : Func) (ofAnswer : String → String → String) : Array String :=
@@ -6808,14 +6822,14 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
             s!"fun m₀ args m hwf hr hm => ({thm} m₀ args m hwf hr hm).of_below (hle _ args m)").map (indent 4)
       out := out.push ""
     if recursive && eq then
-      let c ← clique group shapes ns { oracle := "o", viewed := true } declGroups compiled
-      out := out ++ (← viewCliqueCert { ns, gen, air, stem, lemmasOf, steps, openRun := fun _ => #[] } c typed calls
+      let c ← clique group shapes ns { oracle := "o", viewed := true, structNames := structs.structNames } declGroups compiled
+      out := out ++ (← viewCliqueCert structs { ns, gen, air, stem, lemmasOf, steps, openRun := fun _ => #[] } c typed calls
         (outer.toArray.map fun n => (n, ((funcs.find? (·.name == n)).map stem).getD n ++ "_answer")))
     for f in group do
       let d := stem f
       exact := exact.insert f.name eq
       unless answered f do continue
-      let vs ← viewSig f true
+      let vs ← viewSig structs f true
       out := out ++ if recursive && eq then answer f true ++ #[
           "  intro m₀ args m hwf",
           s!"  by_cases h : typed_{d} args = true",
@@ -7040,7 +7054,7 @@ A caller has the first direction only (`<d>_sound`) where a callee does: `Sem.ru
 `Sem.agrees_recursive`.
 
 A registry model answers by its equation (`modelsCert`). -/
-def callersCert (callers views table : Array Func) (models : Array CertModel) (registry : Bool)
+def callersCert (structs : StructCtx) (callers views table : Array Func) (models : Array CertModel) (registry : Bool)
     (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
     (isMem : Func → Bool) (callsIn : Func → Array String)
@@ -7069,14 +7083,14 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       continue
     let d := stem f
     let s := sig f
-    let vs ← if has views f then viewSig f false else
+    let vs ← if has views f then viewSig structs f false else
       pure { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
              readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.genArgs }
     unless viewed.typed.contains f.name do out := out ++ typedCert f (air f) d vs
     let body (slice : ViewParam → String) (args : String) : String :=
       if vs.views.isEmpty then res f args else
         "do\n" ++ String.join (vs.views.toList.map fun v =>
-          s!"      let a{v.idx} ← Zig.readSlice ({v.sc.lean}) {v.align} {slice v}\n") ++ s!"      {res f args}"
+          s!"      let a{v.idx} ← {v.readSlice (slice v)}\n") ++ s!"      {res f args}"
     let decArgs := " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if vs.views.any (·.idx == i) then s!"a{i}" else sc.dec i)
     arms := arms.push (f.name, s!"if typed_{d} args then (" ++
@@ -7119,7 +7133,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       "  intro args", s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++
       generalizeArgs f "    "
     if has views f then
-      let vs ← viewSig f false
+      let vs ← viewSig structs f false
       let ready := conjIntro <| vs.views.toList.map fun v => s!"(fun s h => by cases h; exact ⟨a{v.idx}, r{v.idx}⟩)"
       out := out ++ #["    intro m m' hn", s!"    rw [callGen_{d} {s.argNames}]"] ++
         (vs.views.map fun v => s!"    refine RelN.readSlice hn fun a{v.idx} m' hn r{v.idx} => ?_") ++ #[
@@ -8008,9 +8022,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
     let viewed ← if views.isEmpty then pure {} else
-      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled steps
+      viewsCert structs views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled steps
     if callers.isEmpty then return viewed.lines
-    return viewed.lines ++ (← callersCert callers views frag models registry shapes ns genName airName stem
+    return viewed.lines ++ (← callersCert structs callers views frag models registry shapes ns genName airName stem
       reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled steps)
   let concSection ← concCert program structs conc frag models registry parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf steps errLaws concUnread
   if frag.isEmpty then
