@@ -61,7 +61,8 @@ CERTIFIED = {
                   'floatconv.toI32', 'floatconv.toU64'],
     'floats': ['floats.celsius', 'floats.clamp', 'floats.dot', 'floats.fitness', 'floats.hypot2', 'floats.isNan',
                'floats.lerp'],
-    'iogroup': ['Io.Mutex.lock', 'Io.Mutex.lockUncancelable', 'Io.Mutex.tryLock', 'Io.Mutex.unlock', 'debug.assert'],
+    'iogroup': ['Io.Mutex.lock', 'Io.Mutex.lockUncancelable', 'Io.Mutex.tryLock', 'Io.Mutex.unlock', 'debug.assert',
+                'iogroup.add', 'iogroup.groupConcurrent', 'iogroup.groupCounter'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.bumpOpt', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf',
                  'pointers.maxPtr', 'pointers.same', 'pointers.setOpt', 'pointers.setOptJob', 'pointers.sumTo', 'pointers.swap'],
@@ -77,7 +78,8 @@ CERTIFIED = {
     'vectors': ['vectors.addTo', 'vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
                 'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
                 'vectors.splatAdd', 'vectors.twiceInMem', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
-                'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.xorLanes'],
+                'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.vToFloat',
+                'vectors.xorLanes'],
 }
 
 
@@ -144,7 +146,7 @@ def claim_trusted(text, needs_le):
 # Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
 # definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
 SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
-              'threads.claimOnce', 'threads.xchgRace'}
+              'iogroup.add', 'iogroup.groupCounter', 'threads.claimOnce', 'threads.xchgRace'}
 # Certified functions without a theorem about the exported function, and the reason in the certificate.
 RAW_OUTSIDE = {}
 
