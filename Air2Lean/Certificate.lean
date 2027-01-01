@@ -2012,7 +2012,8 @@ given lane by lane (a constant, made of its lanes or of an array, or `@shuffle`)
 def hasVecLanes (f : Func) : Bool :=
   let vecs := vecTys f
   (vecs ++ factTys f).any (hasKind f fun | .vector _ c => (Sem.floatTy? f c).isSome | _ => false) ||
-    (arrayConsts f).any (fun v => (v.constTy?.bind (Sem.vecTy? f)).isSome) || !vecs.isEmpty && (allInsts f.body).any fun i =>
+    (allInsts f.body).any (fun i => (i.op.effects.values ++ i.op.effects.places).any fun v =>
+      v.constTy?.any (hasKind f (· matches .vector ..))) || !vecs.isEmpty && (allInsts f.body).any fun i =>
     i.op matches .arrayElemVal .. | .shuffle .. ||
       (i.op matches .aggregateInit _ | .arrayToVector _ | .bitcast .. && (Sem.vecTy? f i.ty).isSome)
 
