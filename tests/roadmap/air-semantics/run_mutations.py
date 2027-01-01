@@ -24,7 +24,7 @@ RUNS = {
     # A congruence rule whose hypothesis changes nothing does not apply.
     'run-bind-unmarked': one('after (lead (x.run s)) fun a s', 'after (x.run s) fun a s', 'straight branches'),
     'run-match-not-reduced': one('dsimproc ↓ [air_sem] reduceRun', 'dsimproc_decl reduceRun', 'branches'),
-    'run-try-unresolved': one(' execAt_ofExcept\n', '\n', 'try'),
+    'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 
 # mutations.py's runner over this family alone.
