@@ -340,6 +340,11 @@ theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α
 
 @[air_sem] theorem lanesAll_true {α : Type} {n : Nat} (v : Vec α n) : (v.lanes.toList.all fun _ => true) = true := by simp
 
+/-- The number of parts of a vector's value, as `count_ofArr`. -/
+@[air_sem] theorem count_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
+    (Value.ofVec enc v).items?.map (·.length) = some n := by
+  simp only [Value.ofVec, Value.items?_ofList, Option.map_some, List.length_map, Vector.length_toList]
+
 @[air_sem] theorem noCell_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
     (Value.ofVec enc v).noCell = v.lanes.toList.all fun a => (enc a).noCell := by
   unfold Value.ofVec

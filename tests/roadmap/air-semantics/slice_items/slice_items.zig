@@ -205,6 +205,14 @@ pub fn setPayload(p: *error{Lost}!u24) void {
     if (p.*) |*x| x.* = 1 else |_| {}
 }
 
+/// A vector in an optional and in an error union.
+pub noinline fn vectorOr(p: *const ?@Vector(3, u24)) @Vector(3, u24) {
+    return p.* orelse .{ 1, 2, 3 };
+}
+pub noinline fn vectorCaught(p: *const error{Lost}!@Vector(3, i7)) @Vector(3, i7) {
+    return p.* catch .{ 1, -2, 3 };
+}
+
 comptime {
     _ = &both;
     _ = &often;
@@ -237,4 +245,6 @@ comptime {
     _ = &storeCount;
     _ = &cycle;
     _ = &setPayload;
+    _ = &vectorOr;
+    _ = &vectorCaught;
 }
