@@ -4868,7 +4868,9 @@ def packedLaw (c : StructCtx) (f : Func) (air : String) (t : TyId) : Option Stri
         -- The generated instance tests the bits of a field that can hold none of its values.
         let chk := if packedHasEnum f.types p then "true" else "false"
         let sure := if packedHasEnum f.types p then "nofun"
-          else if f.types[p]? matches some (.vector ..) then "(fun _ => Cert.valid_vec fun _ => rfl)" else "(fun _ _ => rfl)"
+          else match f.types[p]?.bind fun | .vector n c => some (n, c) | _ => none with
+            | some (n, c) => s!"(fun _ => Cert.valid_vec (n := {n}) (w := {((Sem.packable? f c).map (·.bits)).getD 0}) fun _ => rfl)"
+            | none => "(fun _ _ => rfl)"
         if ps.isEmpty then s!"(.last {chk} {air}_packed{p} {sure})" else s!"(.cons {chk} {air}_packed{p} {sure} {go ps})"
     some s!"Cert.PackedLaw.struct (toFields := {to}) (ofFields := {of})\n    {go (fields.toList.map (·.2))}\n    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)"
   | .array _ c false => some s!"Cert.PackedLaw.arr {air}_packed{c} {packedMask f c} rfl"
@@ -5234,20 +5236,16 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
         else ("At", "(i.setWidth 64)", "Cert.storeLaneAt_checked (by decide) _ _ _ _ (by decide) i")
       out := out ++ #[
         s!"def {air}_lane{t} (k : Nat) : Place := .bits .lane {host} (Zig.laneBitOf {order} {n} {d.bits} k) {D}",
-        s!"theorem {air}_laneAt{t} (k : Nat) : laneAt? {air} {t} {a} k = some ({air}_lane{t} k, {a}) := rfl",
+        -- For any alignment: the interpreter binds the pointer's with the pointer, so `simp` meets it as a variable.
+        s!"theorem {air}_laneAt{t} (a k : Nat) : laneAt? {air} {t} a k = some ({air}_lane{t} k, a) := rfl",
         s!"theorem {air}_putLane{t} (k : Nat) (q : Zig.Ptr) (w : Value) (hw : Encodes {sc.encF} {sc.decF} w) :\n    Cert.putPlace {air} ({air}_lane{t} k) {a} q w = {op} (α := {sc.lean}) {host} {a} {bit "k"} q ({sc.decF} w) :=\n  Cert.putPlace_via {air}_packed{c}.via (fun _ _ => by exact {if big then "Cert.storeBits_lane .." else "Zig.storeLaneOf_little .."}) q hw",
         s!"theorem {air}_storeLane{t} (q : Zig.Ptr) (i : BitVec {w}) (x : {sc.lean}) :\n    Zig.storeLane{at_} (α := {sc.lean}) {n} {host} {a} q i x = (do {bound idx}; {op} {host} {a} {bit s!"{idx}.toNat"} q x) :=\n  {law}"]
       for (v, j) in vals.zipIdx do
         out := out.push s!"theorem {air}_lanePlace{t}_{j} (env : Env) (k : Nat) (q : Zig.Ptr) :\n    storePlace {air} env ({air}_lane{t} k) {a} q {printVal v} false = (do Cert.putPlace {air} ({air}_lane{t} k) {a} q (← StateT.lift (operand {air} env {printVal v}))) :=\n  Cert.storePlace_put {air} env rfl {a} q rfl"
       names := names ++ ["laneAt", "putLane", "storeLane"].map (s!"{air}_{·}{t}") ++ (List.range vals.length).map (s!"{air}_lanePlace{t}_{·}")
     | .cell .. =>
-      let some (size, _) := Sem.layoutOf f c | continue
-      let al := Nat.gcd a size
-      out := out ++ #[
-        s!"def {air}_lane{t} (k : Nat) : Place := .cell {c} (k * {size})",
-        s!"theorem {air}_laneAt{t} (k : Nat) : laneAt? {air} {t} {a} k = some ({air}_lane{t} k, {al}) := rfl",
-        s!"theorem {air}_lanePlace{t} (env : Env) (k : BitVec 64) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env ({air}_lane{t} k.toNat) {al} q v false = storeAs {air} env (q.elem {size} k) {al} v false :=\n  Cert.storePlace_cell {air} env {c} {size} {a} q v false k"]
-      names := names ++ ["laneAt", "lanePlace"].map (s!"{air}_{·}{t}") ++ ["Cert.storeCellAt_checked"]
+      -- The interpreter's arms give the lane's cell; the generated code checks the index with it.
+      names := names ++ ["Cert.storeCellAt_checked"]
   let made := (allInsts f.body).flatMap fun i => match i.op with
     | .elemPtr p _ | .bitcast _ p => match (valTy? tys p).bind fun t => (Sem.lanePtr? f t i.ty).join.map (t, ·) with
       | some (t, k) => #[(s!"lane{t}_{i.ty}", s!"lanePtr? {air} {t} {i.ty} = some (some {k})")]

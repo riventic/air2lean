@@ -57,16 +57,4 @@ theorem storeCellAt_checked {α : Type} [Zig.Enc α] {lanes : Nat} (h : lanes < 
   have := checkLane h (Nat.le_refl 64) i (Zig.store align (p.elem size i) v)
   rwa [BitVec.setWidth_eq] at this
 
-/-- The interpreter's store into the cell of lane `k`, at the pointer to item `k`. -/
-theorem storePlace_cell (f : Func) (env : Env) (c : TyId) (size a : Nat) (q : Zig.Ptr) (v : Val) (exact : Bool)
-    (k : BitVec 64) : storePlace f env (.cell c (k.toNat * size)) (Nat.gcd a size) q v exact =
-      storeAs f env (q.elem size k) (Nat.gcd a size) v exact := by
-  have hg : Nat.gcd (Nat.gcd a size) (k.toNat * size) = Nat.gcd a size :=
-    Nat.gcd_eq_left (Nat.dvd_trans (Nat.gcd_dvd_right a size) (Nat.dvd_mul_left size k.toNat))
-  have hq : q.add ((k.toNat * size : Nat) : Int) = q.elem size k := by
-    unfold Zig.Ptr.elem
-    rw [Nat.mul_comm]; congr 1
-  show storeAs f env (q.add ((k.toNat * size : Nat) : Int)) (Nat.gcd (Nat.gcd a size) (k.toNat * size)) v exact = _
-  rw [hg, hq]
-
 end Air2Lean.Sem.Cert

@@ -80,6 +80,9 @@ theorem laneCast_items {f : Func} {s t : TyId} {α : Type} {enc : α → Value} 
 @[air_sem] theorem vindex_lit {α : Type} (xs : List α) (h : xs.toArray.size = n) (k : BitVec 64) :
     Zig.vindex (Vec.lit xs h).lanes k = Zig.vindex (⟨xs.toArray, h⟩ : Vector α n) k := rfl
 
+@[air_sem] theorem get_lit {α : Type} [Inhabited α] (xs : List α) (h : xs.toArray.size = n) (k : Nat) :
+    (Vec.lit xs h).lanes[k]! = (⟨xs.toArray, h⟩ : Vector α n)[k]! := rfl
+
 @[air_sem] theorem ofArr_lit {α : Type} (enc : α → Value) (xs : List α) (h : xs.toArray.size = n) :
     Value.ofArr enc (Vec.lit xs h).lanes = Value.ofArr enc (⟨xs.toArray, h⟩ : Vector α n) := rfl
 

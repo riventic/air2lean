@@ -251,7 +251,7 @@
       "source": "laneops/laneops.zig",
       "filter": "laneops.",
       "versions": ["0.17.1", "0.14.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux"]
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu"]
     },
     {
       "out": "fixtures/laneops/{version}/wasm32-freestanding",
@@ -272,7 +272,7 @@
       "source": "laneops/lanes80.zig",
       "filter": "lanes80.",
       "versions": ["0.17.1", "0.14.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux"]
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu"]
     },
     {
       "out": "fixtures/lanestores/{version}/x86_64-linux",
