@@ -134,6 +134,7 @@ None blocks a merge; each names the recommended answer.
 | `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
 | ASM-07: the six AES instructions | yes |
 | OSK-02: say that `await` and `cancel` of `Io.Group` and `Io.Future` may change `errno` (the model does), and that `Thread.join` with glibc 2.32 or older, whose `free` may change it, is outside the premise | yes |
+| SEM-07 (soundness, [note](docs/architecture-audit/2027-01-01-constant-addresses.md)): two read-only globals may overlap where their bytes agree, and the block of an unnamed constant is keyed by its Zig type too, none shared at size zero. Today a theorem can say that two equal constants have different addresses, which LLVM builds refute | yes |
 
 ### Open engine rows
 
