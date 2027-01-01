@@ -11303,7 +11303,7 @@
         "kind": "check",
         "target": "tests/roadmap/event-reuse/check.sh"
       },
-      "entry_sha256": "af6c980eca2a1890d95786ded428e5191d2df37ca3aa00b7ee9dfefe4c8cb287"
+      "entry_sha256": "db705d44de42188e88ecca6dbde2b8ba753b2c9eadef3cf635a9892a984e6881"
     },
     "tests/roadmap/event-reuse/mutations.py#event-paused-client-goes-on": {
       "killed_by": {
@@ -11317,7 +11317,7 @@
         "kind": "check",
         "target": "tests/roadmap/event-reuse/check.sh"
       },
-      "entry_sha256": "a375003f00fe8c207242aed6d69895d900b9c29a0e8ae45db9de7b05a9d87a21"
+      "entry_sha256": "fd510ccf51a4eead54ba7825d7491d3f4a47e9761398c315197773209c1b5788"
     },
     "tests/roadmap/event-reuse/mutations.py#event-reset-after-spawn": {
       "killed_by": {
@@ -14125,6 +14125,55 @@
         "target": "tests/roadmap/loop-tactics/places/check.sh"
       },
       "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-bound-loose": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-count-off": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-fact-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-fill-ghosts-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-fill-measure-constant": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-fill-one-less": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
+    },
+    "tests/roadmap/loop-tactics/promises/mutants.json#promises-thread-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/promises/check.sh"
+      },
+      "block_sha256": "e3cad302f1128d08fe6028e16bb22a50ffe12918d7a6cc1aa866ea02cda58903"
     },
     "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-any-thread": {
       "killed_by": {
