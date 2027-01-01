@@ -34,7 +34,8 @@ theorem readable_bind {x : Result α} {f : α → Result β} (hx : readable x = 
     (hf : ∀ a, readable (f a) = true) : readable (x >>= f) = true := by
   unfold readable at hx ⊢
   rw [Result.run_bind']
-  rcases x.run with _ | (e | a)
+  generalize x.run = r at hx ⊢
+  rcases r with _ | (e | a)
   · exact hx
   · exact hx
   · exact hf a
@@ -42,7 +43,8 @@ theorem readable_bind {x : Result α} {f : α → Result β} (hx : readable x = 
 theorem readable_map {x : Result α} {f : α → β} (hx : readable x = true) : readable (f <$> x) = true := by
   unfold readable at hx ⊢
   rw [ExceptT.run_map]
-  rcases x.run with _ | (e | a) <;> exact hx
+  generalize x.run = r at hx ⊢
+  rcases r with _ | (e | a) <;> exact hx
 
 theorem readable_ite {c : Prop} [Decidable c] {x y : Result α} (hx : readable x = true) (hy : readable y = true) :
     readable (if c then x else y) = true := by
@@ -112,7 +114,7 @@ theorem decodesUb_boolEncLoose : @DecodesUb _ boolEncLoose := .of_readable fun b
 
 theorem decodesUb_floatEncOf (o : ByteOrder) (fmt : FloatFmt) (c : Option Nat) (ws : List Nat) :
     @DecodesUb _ (floatEncOf o fmt c ws) := .of_readable fun bs => by
-  refine readable_bind ?_ fun _ => rfl
+  refine readable_bind (β := Zig.Float fmt) ?_ fun _ => readable_pure _
   split
   · exact readable_intOfBytesOf ..
   · exact readable_intOfBytes ..
@@ -139,17 +141,17 @@ theorem decodesUb_sliceEncOf (o : ByteOrder) : @DecodesUb _ (sliceEncOf o) :=
   .of_readable fun _ => readable_bind ((decodesUb_ptrEnc .w64).readable _) fun _ =>
     readable_bind (readable_intOfBytesOf ..) fun _ => rfl
 
-theorem decodesUb_optPtrEnc (w : PtrWidth) : @DecodesUb _ (optPtrEnc w) :=
-  .of_readable fun _ => readable_ite rfl (readable_map ((decodesUb_ptrEnc w).readable _))
+theorem decodesUb_optPtrEnc (w : PtrWidth) : @DecodesUb _ (Zig.optPtrEnc w) :=
+  .of_readable fun _ => readable_ite (readable_pure _) (readable_map ((decodesUb_ptrEnc w).readable _))
 
-theorem decodesUb_optSliceEnc (w : PtrWidth) : @DecodesUb _ (optSliceEnc w) :=
-  .of_readable fun _ => readable_ite rfl (readable_map ((decodesUb_sliceEnc w).readable _))
+theorem decodesUb_optSliceEnc (w : PtrWidth) : @DecodesUb _ (Zig.optSliceEnc w) :=
+  .of_readable fun _ => readable_ite (readable_pure _) (readable_map ((decodesUb_sliceEnc w).readable _))
 
 theorem decodesUb_optSliceEncOf (o : ByteOrder) : @DecodesUb _ (optSliceEncOf o) :=
-  .of_readable fun _ => readable_ite rfl (readable_map ((decodesUb_sliceEncOf o).readable _))
+  .of_readable fun _ => readable_ite (readable_pure _) (readable_map ((decodesUb_sliceEncOf o).readable _))
 
 theorem decodesUb_nullablePtrEncOf (w : PtrWidth) : @DecodesUb _ (nullablePtrEncOf w) :=
-  .of_readable fun _ => readable_ite rfl ((decodesUb_ptrEnc w).readable _)
+  .of_readable fun _ => readable_ite (readable_pure _) ((decodesUb_ptrEnc w).readable _)
 
 theorem decodesUb_nullableSliceEncOf (w : PtrWidth) : @DecodesUb _ (nullableSliceEncOf w) :=
   .of_readable fun _ => readable_bind ((decodesUb_nullablePtrEncOf w).readable _) fun _ =>
@@ -197,7 +199,7 @@ theorem decodesUb_optionWith : @DecodesUb _ (Enc.optionWith e) := .of_readable f
 theorem decodesUb_vectorWith (n : Nat) : @DecodesUb _ (Enc.vectorWith n e) := .of_readable fun bs => by
   change readable (do
     let xs ← (Array.range n).mapM fun i => (e.decode (bs.extract (i * e.size) ((i + 1) * e.size)) : Result α)
-    if h : xs.size = n then pure ⟨xs, h⟩ else throw .unspecified) = true
+    if h : xs.size = n then pure ⟨xs, h⟩ else throw .unspecified : Result (Vector α n)) = true
   refine readable_bind ?_ fun _ => by split <;> rfl
   rw [Array.mapM_eq_mapM_toList]
   exact readable_map (readable_mapM fun _ _ => h.readable _)
@@ -233,26 +235,31 @@ theorem decodesUb_encVia {α : Type} {e : Zig.Enc α} (h : @DecodesUb α e) (inj
 
 theorem decodesUb_intEncAt (f : Func) (w : Nat) (c : Option Nat) : @DecodesUb _ (intEncAt f w c) := by
   unfold intEncAt
-  split
-  · exact decodesUb_intEncOf .little w none
-  · exact decodesUb_intEncOf .big w none
-  · exact decodesUb_intEncOf ..
+  cases f.dialect.endian <;> cases c <;>
+    first
+      | exact decodesUb_intEncOf .little w none
+      | exact decodesUb_intEncOf .big w none
+      | exact decodesUb_intEncOf (byteOrder f) w _
 
 theorem intEnc_decodesUb {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (he : intEnc f s w = some e) :
     @DecodesUb _ e := by
+  have at_ (c : Option Nat) (he : (if w == 8 * intSizeAt c w then some (intEncAt f w c)
+      else match f.dialect.intPadding with
+        | .extended => some (intEncExt (byteOrder f) s w c)
+        | .loose => some (intEncAt f w c)
+        | .unknown => none) = some e) : @DecodesUb _ e := by
+    split at he
+    · cases he; exact decodesUb_intEncAt ..
+    · split at he <;> cases he
+      · exact decodesUb_intEncExt ..
+      · exact decodesUb_intEncAt ..
   unfold intEnc withIntCap at he
-  split at he <;>
-    · split at he
-      · cases he; exact decodesUb_intEncAt ..
-      · split at he <;> cases he
-        · exact decodesUb_intEncExt ..
-        · exact decodesUb_intEncAt ..
+  split at he <;> exact at_ _ he
 
 theorem boolEnc_decodesUb (f : Func) : @DecodesUb _ (boolEnc f) := by
   unfold boolEnc withBoolEnc
-  split
-  · exact (inferInstance : DecodesUb Bool)
-  · exact decodesUb_boolEncLoose
+  cases f.dialect.intPadding <;>
+    first | exact decodesUb_boolEncLoose | exact (inferInstance : DecodesUb Bool)
 
 theorem decodesUb_unit : @DecodesUb Unit inferInstance := .of_readable fun _ => rfl
 
@@ -291,9 +298,9 @@ theorem vecEncOf_decodesUb {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.E
 theorem decodesUb_packedEnc (s : PackedStore) (d : PackedDict) : @DecodesUb _ (packedEnc s d) := by
   have hb : @DecodesUb _ (backingEnc s d.bits) := by
     unfold backingEnc
-    split
-    · exact .of_readable fun _ => readable_ite (readable_intOfBytes ..) rfl
-    · exact decodesUb_intEncOf ..
+    cases s.padFirst
+    · exact decodesUb_intEncOf s.order d.bits s.cap
+    · exact .of_readable fun _ => readable_ite (readable_intOfBytes ..) readable_unspecified
   exact .of_readable fun _ => readable_bind (hb.readable _) fun _ => readable_ite rfl rfl
 
 theorem packedEncOf_decodesUb {f : Func} {t : TyId} {d : Option PackedDict} {e : Zig.Enc Value}
@@ -315,7 +322,7 @@ theorem structEncOf_decodesUb {l : Option Layout} {n : Nat} {encs : Option (List
   split at he
   · split at he
     · split at he <;> cases he
-      exact decodesUb_structEnc _ _ fun p hp => h _ rfl _ (List.of_mem_zip (p := p) hp).2
+      exact decodesUb_structEnc _ _ fun ⟨_, _⟩ hp => h _ rfl _ (List.of_mem_zip hp).2
     · cases he
   · cases he
 
@@ -358,7 +365,6 @@ theorem errUnionEncOf_decodesUb {f : Func} {t s : TyId} {e0 : Option (Zig.Enc Va
 theorem decodesUb_unionEnc (size al to po : Nat) {te : Zig.Enc Value} {parts : List (Value × Zig.Enc Value)}
     (ht : @DecodesUb _ te) (h : ∀ p ∈ parts, @DecodesUb _ p.2) : @DecodesUb _ (unionEnc size al to po te parts) :=
   .of_readable fun _ => readable_bind (ht.readable _) fun tag => by
-    dsimp only
     split
     · next hf => exact readable_bind ((h _ (List.mem_of_find?_eq_some hf)).readable _) fun _ => rfl
     · rfl
@@ -486,6 +492,7 @@ theorem Stored.decodesUb {α : Type} {f : Func} {n : Nat} {t : TyId} {enc : α �
   rw [he.decode] at hr
   unfold readable at hr ⊢
   rw [ExceptT.run_map] at hr
-  rcases (e.decode bs).run with _ | (e' | a) <;> exact hr
+  generalize (e.decode bs).run = r at hr ⊢
+  rcases r with _ | (e' | a) <;> exact hr
 
 end Air2Lean.Sem
