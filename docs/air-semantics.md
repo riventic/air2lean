@@ -2327,7 +2327,7 @@ Lean accepts: 943 of them are pinned as rejected (`certificate-failures.json`), 
 since which the rules have grown. The count of the certificates that are not pinned is the generator's, not Lean's
 verdict. Parts were elaborated: four whole fixtures, and a selection of units ([below](#checked-certificates)). 662 of the
 16094 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
-takes the generator's choice there, and no run elaborates them.
+takes the generator's choice there, and the check makes their certificates ([below](#checked-certificates)).
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -2445,7 +2445,11 @@ on a loaded host) and 41 were not run. This is no complete run, and it says noth
 
 Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
-The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
+The proofs of a module with a recursive declaration group need Lean's metadata of that module, which the translator gets
+by compiling it (`scripts/certificate-query.py`, 40 to 90 s each). Until 2027-01-01 the check left these functions out:
+the census counted them as certified, and no certificate of them was elaborated. Now the check makes these certificates
+as well and keeps them in the state directory. A function that the census counts and that is in no collected certificate
+is an error of the run.
 
 ### Checks (CI step "AIR semantics certificates")
 

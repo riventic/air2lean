@@ -335,6 +335,40 @@ class Models(unittest.TestCase):
                 check.model_modules(check.files_of(unit), [one, two])
 
 
+class Collected(unittest.TestCase):
+    translation = census.Translation(('tests/roadmap/x/a.json',), (), None)
+
+    def test_a_counted_function_has_a_certificate(self):
+        def records(**record):
+            return [(self.translation, {'a.json': {'certificate': None, 'name': 'a', 'generated': 'selected', **record},
+                                        'b.json': {'certificate': 'a reason', 'name': 'b'}, 'c.json': {'rejected': 'x'}})]
+        unit, other = (check.Unit.of('', name) for name in 'ab')
+        self.assertEqual(check.units_of(records(unit='u'), {'u': unit, 'v': other}), [unit])
+        self.assertEqual(unit.users, [(self.translation, 'a.json', 'a')])
+        for record in ({}, {'unit': 'w'}):
+            with self.assertRaisesRegex(census.Error, 'a.json: the census counts a certificate that was not collected'):
+                check.units_of(records(**record), {'u': unit})
+
+    def test_the_certificate_of_a_compiled_module_is_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / 'air').mkdir()
+            (work / 'air/a.json').write_text('{}')
+            (work / 'Gen.lean').write_text('import ZigLean\n')
+            (work / 'binary').write_text('1')
+
+            def texts(alone=False, args=()):
+                found = check.Certificates(work / 'binary', work / 'state')
+                with mock.patch.object(found, 'translate', return_value=['gen', 'cert']) as translate:
+                    self.assertEqual(found.texts(work / 'air', args, work, alone), ['gen', 'cert'])
+                return translate.call_count
+            self.assertEqual([texts(), texts(), texts(alone=True), texts(alone=True)], [1, 0, 1, 1])
+            self.assertEqual([texts(args=('--x',)), texts(args=('--x',))], [1, 0])
+            for name in ('air/a.json', 'Gen.lean', 'binary'):
+                (work / name).write_text('import ZigLean\n ')
+                self.assertEqual([texts(), texts()], [1, 0], name)
+
+
 class Shards(unittest.TestCase):
     def test_shard_of(self):
         self.assertEqual(check.shard_of('2/3'), (2, 3))

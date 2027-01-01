@@ -28,9 +28,9 @@ library and model modules that it imports, the toolchain and the lakefile (scrip
 a stopped run goes on where it was and the shards of several hosts are merged by copying their files
 together. The functions of a unit without a result (its process was killed) fail; a next run takes it again.
 
-The functions of a module with a recursive declaration group are a class of their own (`metadata`): the
-census takes the generator's choice only, and their proofs need Lean's metadata of the module. They are
-neither checked nor failing here.
+The proofs of a module with a recursive declaration group need Lean's metadata of it. The census takes the
+generator's choice of functions there; here the translator compiles the module (scripts/certificate-query.py), and the
+state directory keeps the certificate. A function that the census counts has a certificate here, or the run fails.
 
 certificate-failures.json pins the functions whose certificate Lean rejects, by cause. It may only
 shrink: a failing function outside it fails the run, and so does one in it that checks or is gone. The
@@ -49,6 +49,7 @@ import resource
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import zlib
@@ -152,20 +153,17 @@ def files_of(directory):
 class Certificates(census.Census):
     """The census, which also writes the certificate of each accepted program with one. A record of a
     certified function gets `unit`, the certificate that it is in."""
-    def __init__(self, binary):
+    def __init__(self, binary, state):
         super().__init__(binary)
-        self.units = {}
+        self.units, self.kept = {}, state / 'certificates'
+        self.version = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+        self.compiler = threading.Lock()  # one Lean process at a time, of about 2 GB
 
     def accepted(self, air, args, work):
         records = super().accepted(air, args, work)
-        certified = [r for r in (records or {}).values() if r['certificate'] is None and r['generated'] == 'built']
+        certified = [r for r in (records or {}).values() if r['certificate'] is None]
         if certified:
-            gen, cert = files_of(work)
-            run = self.run(air, '-o', gen, '--namespace', NAMESPACE, *args,
-                           '--air-certificate', cert, '--air-certificate-import', GEN)
-            if run.returncode:
-                raise census.Error(f'{air}: the census counts a certificate, but: {run.stderr.strip()[:300]}')
-            texts = gen.read_text(), cert.read_text()
+            texts = self.texts(air, args, work, certified[0]['generated'] == 'built')
             named = {name for name, _ in stems(texts[1])}
             if named != {r['name'] for r in certified}:
                 raise census.Error(f'{air}: the census and the certificate name other functions: '
@@ -176,6 +174,44 @@ class Certificates(census.Census):
             for record in certified:
                 record['unit'] = digest
         return records
+
+    def texts(self, air, args, work, alone):
+        """The generated module and the certificate of `air`. Not `alone`: the translator compiles the module for it,
+        which takes a minute, so the two are kept by what decides them."""
+        if alone:
+            return self.translate(air, args, work)
+        digest = hashlib.sha256(self.version.encode())
+        for path in sorted(air.iterdir()):
+            digest.update(f'{path.name}\0{path.read_text()}\0'.encode())
+        for arg in args:
+            digest.update((Path(arg).read_text() if Path(arg).is_file() else arg).encode() + b'\0')
+        digest.update(census.load('lean-deps').input_key(str(work / 'Gen.lean'), toolchain(), {}).encode())
+        kept = self.kept / f'{digest.hexdigest()}.json'
+        with self.compiler:
+            if not kept.is_file():
+                text = json.dumps(self.translate(air, args, work))
+                write_whole(kept, text)
+        return json.loads(kept.read_text())
+
+    def translate(self, air, args, work):
+        gen, cert = files_of(work)
+        run = self.run(air, '-o', gen, '--namespace', NAMESPACE, *args,
+                       '--air-certificate', cert, '--air-certificate-import', GEN)
+        if run.returncode:
+            raise census.Error(f'{air}: the census counts a certificate, but: {run.stderr.strip()[:300]}')
+        return [gen.read_text(), cert.read_text()]
+
+
+def toolchain():
+    return b''.join((ROOT / name).read_bytes() for name in ('lean-toolchain', 'lakefile.toml', 'lake-manifest.json'))
+
+
+def write_whole(path, text):
+    """Write a file of the state directory, which another process never sees half written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(f'.{os.getpid()}')
+    partial.write_text(text)
+    partial.replace(path)
 
 
 def stems(cert):
@@ -395,9 +431,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB, part_size=PART_SIZE):
     if status not in (0, 1) and not stopped:
         print(f'certificate-check: Lean ended with status {status}: {result["errors"][-1:]}', file=sys.stderr)
         return 1
-    partial = output.with_suffix(f'.{os.getpid()}')
-    partial.write_text(json.dumps(result))
-    partial.replace(output)
+    write_whole(output, json.dumps(result))
     return 0
 
 
@@ -493,23 +527,30 @@ def key_of(unit, work, places, toolchain, memo):
     return digest.hexdigest()
 
 
-def collect(selected, binary):
+def collect(selected, binary, state):
     """The records of the census over `selected`, and the units by key."""
-    certificates = Certificates(binary)
+    certificates = Certificates(binary, state)
     with ThreadPoolExecutor(min(8, census.load('par').cpu_count())) as pool:
         results = list(zip(selected, pool.map(certificates.functions, selected)))
+    units = units_of(results, certificates.units)
+    version, memo, places = toolchain(), {}, model_places(selected)
+    with tempfile.TemporaryDirectory(prefix='air2lean-certificate-key.') as tmp:
+        for unit in units:
+            unit.key = key_of(unit, Path(tmp), places, version, memo)
+    return results, sorted(units, key=lambda unit: unit.key)
+
+
+def units_of(results, units):
+    """The units with a function of `results`, each with its `users`. Each function with a certificate is in one. (A
+    closure whose certificate leaves out the function it is made for gives a unit without users.)"""
     for translation, records in results:
         for file, record in sorted(records.items()):
-            if 'unit' in record:
-                certificates.units[record['unit']].users.append((translation, file, record['name']))
-    toolchain = b''.join((ROOT / name).read_bytes() for name in ('lean-toolchain', 'lakefile.toml', 'lake-manifest.json'))
-    memo, units, places = {}, [], model_places(selected)
-    with tempfile.TemporaryDirectory(prefix='air2lean-certificate-key.') as tmp:
-        for unit in certificates.units.values():
-            if unit.users:  # a closure whose certificate leaves out the function it is made for has none
-                unit.key = key_of(unit, Path(tmp), places, toolchain, memo)
-                units.append(unit)
-    return results, sorted(units, key=lambda unit: unit.key)
+            if 'rejected' not in record and record['certificate'] is None:
+                if record.get('unit') not in units:
+                    raise census.Error(f'{census.key_of(translation)}: {file}: the census counts a certificate that '
+                                       'was not collected')
+                units[record['unit']].users.append((translation, file, record['name']))
+    return [unit for unit in units.values() if unit.users]
 
 
 def estimate_mib(unit):
@@ -612,7 +653,7 @@ def update(found, pinned, accept_rise, undecided=()):
     return out
 
 
-def print_report(units, state, found, metadata, translations):
+def print_report(units, state, found, translations):
     """The failing functions of each unit and the counts, with the measured cost."""
     results = [read_result(state, unit.key) for unit in units]
     for unit, result in zip(units, results):
@@ -629,8 +670,7 @@ def print_report(units, state, found, metadata, translations):
     done = [r for r in results if r]
     ok = sum(not bad for bad in found.values())
     print(f'certificate-check: {translations} translations, {len(units)} different certificates '
-          f'({len(done)} elaborated) for {len(found)} functions: {ok} checked, {len(found) - ok} failing; '
-          f'{metadata} more need compiler metadata and are neither')
+          f'({len(done)} elaborated) for {len(found)} functions: {ok} checked, {len(found) - ok} failing')
     if done:
         print(f"certificate-check: {sum(r['gen_s'] + r['cert_s'] for r in done) / 3600:.2f} hours of Lean, at most "
               f"{max(r['gen_s'] + r['cert_s'] for r in done):.0f} s and {max(r['mib'] for r in done)} MiB for one")
@@ -669,16 +709,14 @@ def main(argv=None):
         if not args.translator.is_file():
             raise census.Error(f'no translator {args.translator} (lake build air2lean)')
         selected = [t for t in census.translations(census.exports()) if args.only in t.label]
-        results, units = collect(selected, args.translator.resolve())
+        _, units = collect(selected, args.translator.resolve(), args.state.resolve())
         if args.shard:
             units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
             elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib(),
                           args.unit_mib)
         found = failures_of(units, args.state)
-        metadata = sum(r.get('generated') == 'selected' and r['certificate'] is None
-                       for _, records in results for r in records.values())
-        print_report(units, args.state, found, metadata, len(selected))
+        print_report(units, args.state, found, len(selected))
         pinned = census.read_failures()
         if args.command == 'update':
             missing = [unit for unit in units if read_result(args.state, unit.key) is None]
