@@ -176,9 +176,9 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
     (execInst c i rest env).run fr = execAt c i rest env fr := by
   obtain ⟨id, ty, op⟩ := i
   cases op
-  case arg k => simp only [execInst, execAt, bodyAt]; split <;> first | rfl | exact run_liftR ..
+  case arg k => cases h : c.args[k]? <;> simp only [execInst, execAt, bodyAt, h, run_liftR]
   case block b =>
-    simp only [execInst, execAt, bodyAt]
+    simp only [execInst, execAt, bodyAt, run_bind_after]
     refine congrArg (after _) (funext fun e => funext fun fr => ?_)
     cases e <;> first | rfl | (simp only []; split <;> rfl)
   case condBr v t e =>
@@ -190,7 +190,7 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
     simp only [execInst, execAt, bodyAt]
     split
     · exact run_modify_bind ..
-    · split <;> first | rfl | exact run_liftR ..
+    · cases h : allocVal? c.func c.slots ⟨id, ty, .alloc⟩ <;> simp only [run_liftR]
   case load p => simp only [execInst_load, execAt, bodyAt, run_liftR_bind, bind_assoc]; rfl
   case store p v =>
     simp only [execInst, execAt, bodyAt, run_liftR_bind, bind_assoc]
@@ -203,10 +203,7 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
   case call callee args =>
     cases callee
     case func name ty w =>
-      simp only [execInst, execAt, bodyAt]
-      split
-      · rw [run_liftR]
-      · rfl
+      cases h : panicOf? name <;> simp only [execInst, execAt, bodyAt, h, run_liftR, run_bind_after]
     all_goals simp only [execInst, execAt, bodyAt]; rfl
   case «try» v b =>
     simp only [execInst, execAt, bodyAt, run_liftR_bind]
