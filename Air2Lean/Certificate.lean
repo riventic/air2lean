@@ -2238,12 +2238,6 @@ def StructCtx.maps (c : StructCtx) (f : Func) (n : String) (ty : Ty) (fields : A
     s!"(fun t : {if k == 0 then "Unit" else " × ".intercalate tys} => (\{ {", ".intercalate
       (names.zipIdx.map fun (m, i) => s!"{m} := {proj i}")} } : {x}))")
 
-/-- The law of an enum type named `n`, at the type `at_`. -/
-def enumTyped (at_ n : String) (exhaustive : Bool) : String :=
-  let e := enumName n
-  s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
-    s!"{if exhaustive then s!"(fun e => {e}.named e)" else "(fun _ => rfl)"} (fun _ h => {e}.inv h))"
-
 /-- The proof term of `Typed air (n + k) t _ _` (`n` a variable of the statement, `k ≥ 1` the levels
 left): the law of the type's kind. -/
 partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
@@ -2261,7 +2255,10 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   | some .ioGroup => s!"(Typed.ioGroup {at_} rfl)"
   | some (.ptr size _ _) =>
     if size == "slice" then s!"(Typed.slice{if narrowPtr f then "32" else ""} {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
-  | some (.enum n _ exhaustive _) => enumTyped at_ n exhaustive
+  | some (.enum n _ exhaustive _) =>
+    let e := enumName n
+    s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
+      s!"{if exhaustive then s!"(fun e => {e}.named e)" else "(fun _ => rfl)"} (fun _ h => {e}.inv h))"
   | some (.errorSet _) => s!"(Typed.err {at_} rfl)"
   | some (.optional p) => s!"(Typed.opt {at_} rfl rfl {sub p})"
   | some (.errorUnion _ p) => s!"(Typed.errUnion {at_} rfl rfl {sub p})"
@@ -2492,7 +2489,7 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
   ", ".intercalate <| "Value.noPtr" ::
     (if encs.isEmpty && !has (· matches .optional _) then [] else ["noPtr_ofOpt"]) ++ encs ++
     (if has (· matches .union ..) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
-    (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++
+    (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++ (if has (· matches .vector ..) then ["noPtr_ofVec"] else []) ++
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
 
 /-- `noPtrSetOf` for the arguments of `f` and the items of its slices. `simp` states that an array holds only encoded
@@ -3254,6 +3251,8 @@ def certModel (program : Program) (name : String) : Except String CertModel := d
   unless (retScalar? f ret).isSome do throw "a registry model with a result type outside the fragment"
   if let some why := restricted? func then throw s!"a registry model with a parameter of {why}"
   unless (lawTys func).isEmpty do throw "a registry model with an aggregate, optional or error union"
+  -- The declarations of an enum (`enumDecls`) come after the equations of the models.
+  if (params.push ret).any (isEnumTy f) then throw "a registry model with an enum"
   return { index, source, func }
 
 /-- The environment's functions of the open type `tn` (`Sem.openCall`), as `certModel` has a registry model: the
@@ -6538,29 +6537,33 @@ target. -/
 def computes (f : Func) : Bool :=
   (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f)
 
-/-- The parameters of `f` that are enums. Decoding one does not compute: an exhaustive enum's tag has a name for each
-of its values, which no variable reduces to, and a call passes the bits of a constant. -/
-def enumParams (f : Func) : Array (Nat × TyId) :=
-  f.params.zipIdx.filterMap fun (t, i) => if isEnumTy f t then some (i, t) else none
+/-- The parameters of `f` that are enums or vectors. Decoding one does not compute (an exhaustive enum's tag has a name
+for each of its values, which no variable reduces to), and a call passes the value of a constant, not the encoding of one. -/
+def valueParams (f : Func) : Array (Nat × TyId) :=
+  f.params.zipIdx.filterMap fun (t, i) => if isEnumTy f t || (Sem.vecTy? f t).isSome then some (i, t) else none
+
+/-- The law of the type `t` of `f`, of the kind `sc`, below `Sem.argsOk`. -/
+def typedAt (c : StructCtx) (f : Func) (air : String) (t : TyId) (sc : Scalar) : String :=
+  s!"((fun n : Nat => {typedTerm c f air (typeDepth f t) t}) {argFuel f t} : Typed {air} _ {t} {sc.encF} {sc.decF})"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): `rfl` if it `computes` and has no
-enum, else by the simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
+`valueParams`, else by the simp set and the hypotheses `hyps`, by each of which an argument is an encoding (`typedCert`, as every tagged union there; `↓`:
 before the simp set unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
-  if computes f && (enumParams f).isEmpty then "rfl"
+  if computes f && (valueParams f).isEmpty then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
-/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` or of an enum is any value `w<i>`
+/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys`, an enum or a vector is any value `w<i>`
 that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
 an aggregate of values, not `enc` of a structure. A slice of a 32-bit target is any with a length of 32 bits (`h<i>`):
 the one that a call passes is a `wideSlice` or, after a slicing, the pair of its parts. -/
-def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
+def typedCert (c : StructCtx) (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let s := sig f
-  let enums := enumParams f
-  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains || enums.any (·.1 == i)
+  let values := valueParams f
+  let val (i : Nat) := (f.params[i]?).any (lawTys f).contains || values.any (·.1 == i)
   let encodes (i : Nat) (sc : Scalar) := s!"{sc.enc (sc.decT s!"w{i}")} = w{i}"
   let narrow (i : Nat) := (f.params[i]?).any (slice32 f)
-  let params := if enums.isEmpty && !f.params.any (fun t => (lawTys f).contains t || slice32 f t) then vs.params else
+  let params := if values.isEmpty && !f.params.any (fun t => (lawTys f).contains t || slice32 f t) then vs.params else
     " ".intercalate (s.ps.toList.map fun (i, sc) =>
       if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
       else if narrow i then s!"(p{i} : Zig.Slice) (h{i} : p{i}.len.toNat < 4294967296)"
@@ -6570,15 +6573,13 @@ def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let hyps := s.ps.toList.filter fun (i, _) => val i
   let fits := (s.ps.toList.filter fun (i, _) => narrow i).map fun (i, _) => s!"h{i}"
   let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
-  let enumOk := enums.toList.filterMap fun (i, t) => match f.types[t]? with
-    | some (.enum n _ exhaustive _) =>
-      some (i, s!"\n  have k{i} : {argTest air t s!"w{i}"} := {enumTyped s!"(n := {f.types.size})" n exhaustive}.ok_of h{i}")
-    | _ => none
-  let haves := String.join (enumOk.map (·.2))
-  let proof := if computes f && !enums.isEmpty then
+  let facts := values.toList.filterMap fun (i, t) => (s.ps.find? (·.1 == i)).map fun (_, sc) =>
+    (i, s!"\n  have k{i} : {argTest air t s!"w{i}"} := {typedAt c f air t sc}.ok_of h{i}")
+  let haves := String.join (facts.map (·.2))
+  let proof := if computes f && !values.isEmpty then
       s!"by{haves}\n  exact show argsOk {air} {list toString f.params} [{args}] = true from " ++ s.ps.foldr (init := "rfl") fun (i, _) rest =>
-        s!"argsOk_cons_of {if enums.any (·.1 == i) then s!"k{i}" else "rfl"} ({rest})"
-    else byDecode f (hyps.map (fun (i, _) => s!"h{i}") ++ enumOk.map (fun (i, _) => s!"k{i}")) (s!"typed_{d}" :: fits)
+        s!"argsOk_cons_of {if values.any (·.1 == i) then s!"k{i}" else "rfl"} ({rest})"
+    else byDecode f (hyps.map (fun (i, _) => s!"h{i}") ++ facts.map (fun (i, _) => s!"k{i}")) (s!"typed_{d}" :: fits)
       (haves ++ asEqs)
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
     s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {proof}", ""]
@@ -6772,7 +6773,7 @@ def answerDefs (c : StructCtx) (answered : Array Func) (gen air stem : Func → 
     let vs ← viewSig c f false
     let read (v : ViewParam) (slice : String) := s!"readAt m₀ ({v.readSlice slice})"
     let viewOf (i : Nat) := vs.views.find? (·.idx == i)
-    typed := typed ++ typedCert f (air f) d vs
+    typed := typed ++ typedCert structs f (air f) d vs
     ready := ready.push <| s!"  | {str f.name}, {if vs.views.isEmpty then "_ => True" else "args =>"}" ++
       " ∧".intercalate (vs.views.toList.map fun v =>
         s!"\n    (∀ s, args[{v.idx}]? = some (Value.slice s) → ∃ a, {read v "s"} = pure a)")
@@ -6926,7 +6927,7 @@ def openStem (index : Nat) : String := s!"air2lean_open_{index}"
 /-- The registry models that the certified functions call: the oracle `Sem.Models.ext` of the program from the
 generated definitions, stuck for any other name, and for each model the equation `<d>_call` for all arguments
 (a stuck run satisfies an inequality trivially, `Air2Lean/SemModels.lean`). -/
-def modelsCert (program : Program) (models : Array CertModel) (gen air stem : Func → String) : Except String (Array String) := do
+def modelsCert (structs : StructCtx) (program : Program) (models : Array CertModel) (gen air stem : Func → String) : Except String (Array String) := do
   if models.isEmpty then return #[
     "/-- No certified function calls a registry model, and every such call is stuck. -/",
     "def models : Oracle := fun _ _ => StateT.lift stuck", "instance : Models program := ⟨models⟩", ""]
@@ -6946,7 +6947,7 @@ def modelsCert (program : Program) (models : Array CertModel) (gen air stem : Fu
       pure (", body := #[]", facts ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f (air f))}", ""])
     out := out ++ #[s!"/-- The signature of the registry model `{f.name}`, in the types of its first caller. -/",
       s!"def {air f} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret}{body} }", ""] ++
-      fields ++ typedCert f (air f) d
+      fields ++ typedCert structs f (air f) d
         { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
           readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.genArgs }
     arms := arms.push s!"  | {str f.name}, args =>
@@ -6992,7 +6993,7 @@ def inverseOf (c : StructCtx) (f : Func) (t : TyId) (sc : Scalar) (x : String) :
 proves that the value is the decoding of its encoding. `none`: a type without a law. -/
 def encodedOk? (c : StructCtx) (f : Func) (air : String) (t : TyId) (inv : String) : Option String :=
   (fieldScalar? f t).map fun sc =>
-    s!"((fun n : Nat => {typedTerm c f air (typeDepth f t) t}) {argFuel f t} : Typed {air} _ {t} {sc.encF} {sc.decF}).ok_of\n    (congrArg {sc.encF} {inv})"
+    s!"{typedAt c f air t sc}.ok_of\n    (congrArg {sc.encF} {inv})"
 
 /-- The proof that every result `v` of the open type `func` is a value of its type (`openCall_of_ext`), or `none`: the
 Lean type of an error has every name, and a generated union can have an undefined payload. A type without a law
@@ -7128,7 +7129,7 @@ def callersCert (structs : StructCtx) (callers views table : Array Func) (models
     let vs ← if has views f then viewSig structs f false else
       pure { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
              readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.genArgs }
-    unless viewed.typed.contains f.name do out := out ++ typedCert f (air f) d vs
+    unless viewed.typed.contains f.name do out := out ++ typedCert structs f (air f) d vs
     let body (slice : ViewParam → String) (args : String) : String :=
       if vs.views.isEmpty then res f args else
         "do\n" ++ String.join (vs.views.toList.map fun v =>
@@ -7861,7 +7862,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if valued.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
-      (if valued.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else "") ++
+      (if valued.any (fun f => (vecTys f ++ factTys f).any (hasKind f (· matches .vector ..))) then "\nimport Air2Lean.SemVec" else "") ++
       (if valued.any hasHandles then "\nimport Air2Lean.SemHandle" else "") ++
       (if frag.any fun f => !(errEqTys f).isEmpty then "\nimport Air2Lean.SemCompare" else "") ++
       (if valued.any hasVecLanes then "\nimport Air2Lean.SemVecLane" else ""),
@@ -7936,7 +7937,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let asm := if blocks.isEmpty then "" else ", asm := .table asmRows"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}{asm}, models := {bindings} }\n"
   unless blocks.isEmpty do lines := lines ++ AsmCert.rowFacts printDialect ns blocks
-  if registry then lines := lines ++ (← modelsCert program models genName airName stem)
+  if registry then lines := lines ++ (← modelsCert structs program models genName airName stem)
   else lines := lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
   -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone. In a program
   -- whose functions call a model, `fragment` leaves out those that need it.

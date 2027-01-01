@@ -336,6 +336,20 @@ theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α
   simp only [List.size_toArray, List.length_map] at hi
   simp [List.getD, hi]
 
+/-- A vector holds no address of a cell and no pointer if no lane is one. -/
+@[air_sem] theorem noCell_ofVec {α : Type} {n : Nat} {enc : α → Value} (h : ∀ a, (enc a).noCell = true) (v : Vec α n) :
+    (Value.ofVec enc v).noCell = true := by
+  unfold Value.ofVec
+  induction v.lanes.toList with
+  | nil => rfl
+  | cons a as ih => simp only [List.map_cons, Value.ofList, Value.noCell, h, ih, Bool.and_self]
+theorem noPtr_ofVec {α : Type} {n : Nat} {enc : α → Value} (h : ∀ a, (enc a).noPtr = true) (v : Vec α n) :
+    (Value.ofVec enc v).noPtr = true := by
+  unfold Value.ofVec
+  induction v.lanes.toList with
+  | nil => rfl
+  | cons a as ih => simp only [List.map_cons, Value.ofList, Value.noPtr, h, ih, Bool.and_self]
+
 /-- A vector has no arm of its own in `storeAs`. -/
 @[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
     (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
