@@ -1398,7 +1398,7 @@ theorem refute_reducible (x : Nat) (h : decoded x = some 0) (h' : (none : Option
   trivial
 
 /-- In a walk: the `∃` of the post and its side goal `False` (`2 = 1` simplified) with the fact
-about `decoded x` in the context (the walk of `StackCode.loop_body`). -/
+about `decoded x` in the context (the walk of a pusher of `StackCode`). -/
 theorem refute_walk {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
     (m : Mem) (n x : Nat) (R : Nat → Prop) (h : decoded x = some 0) (hR : R 2) :
     P.WP t (pure ()) (fun _ _ _ _ => ∃ v, (v = 1 ∨ v = 2) ∧ R v) G m n := by

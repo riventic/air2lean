@@ -1563,9 +1563,11 @@ judgment of their own:
   the adequacy step that puts the receipts of the past steps in the frame). A statement with both
   counts its steps exactly (`ticks_eq`, from a `CreditFree` start), and
   `FTotalTriple.not_fewer_credits` makes it tight: no proof pays the same run with fewer credits.
-* *Counted loops.* `FTotalTriple.loop_exact`: when one body run pays one credit, returns its
+* *Counted loops.* `loop_exact_of`: when one body run pays one credit, returns its
   receipt and lowers the measure by exactly one (`floopExact`), the loop from the measure `n`
-  takes `n + 1` credits and returns `n + 1` receipts.
+  takes `n + 1` credits and returns `n + 1` receipts. Stated once over the rules that a logic provides, with
+  `FLogic.loop_exact` (every logic of a sequential program: `FTriple`, `FTotalTriple`, a variable `L`) and
+  `CTriple.loop_exact` as instances.
 
 Kernel-checked in `TicksCX.lean`: `two_steps_exact`, `two_steps_tight` and `two_steps_plain`.
 

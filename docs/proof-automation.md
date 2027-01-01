@@ -68,8 +68,8 @@ calls with 20 to 30 facts.
   that `fsym` keeps opaque (also for imported constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
   (arithmetic side goals); `@[fsym_plan]` registers a **range law**
   `X … lo m … ⋆ X … m hi … = X … lo hi …` (checked when the attribute is added; the planner's
-  table is data, never code `fsym` evaluates: no `evalConst`) or a **sum law**
-  `X … (a + b) … = X … a … ⋆ X … b …` (§Sum laws), `@[fsym_drop]` a drop lemma
+  table is data, never code `fsym` evaluates: no `evalConst`), a **sum law**
+  `X … (a + b) … = X … a … ⋆ X … b …` or a **zero** `X … 0 … = emp` (§Sum laws), `@[fsym_drop]` a drop lemma
   `EUpd (X ⋆ R) R` for atoms left over (knowledge, claims), `@[fsym_view]` a view lemma
   `EUpd X Y` of one atom (§Views), `@[fsym_inv]` a loop's invariant, measure and exit post, per
   mode of the walk (plain, credits; §Loops), `@[fsym_upd]` a **ghost update** `EUpd P Q` of a
@@ -163,10 +163,14 @@ sum (`credits (k + 3)` pays `credits (k + 1)` and leaves `credits 2`); otherwise
 when the arithmetic solver proves `n ≤ c` from the facts, and none when it proves `c = n`. So a
 step or a call takes its credits from the credits held (`tick_credit`, a contract with a declared
 count), and the receipts of several steps and calls are one sum in the postcondition. The pass runs
-after the range laws; an atom of `Q` with an unknown count is matched by unification as before.
-A head has one law. Regression: `tests/roadmap/sep-auto/SepAuto/Sums.lean` (steps, calls by
-contract, counts by the facts, a user's counted assertion with another argument; rejected: more
-credits than held).
+after the range laws. An unknown in a count (`credits (R - (?n + 1))`) is first the number that a fact of `Q` gives it
+(`⟪?n = e⟫`, the runs left of a counted loop); an atom whose count stays unknown is matched by unification.
+Where the state holds no atom of `X` at all, `X n` with `n = 0` by the facts is nothing, by the head's **zero**
+`X … 0 … = emp` (`credits_zero`, `spent_zero`, `turns_zero`): the receipts that a loop's invariant counts, at the
+loop's entry.
+A head has one sum law and one zero. Regression: `tests/roadmap/sep-auto/SepAuto/Sums.lean` (steps, calls by
+contract, counts by the facts, an unknown that a fact gives, a count of zero, a user's counted assertion with another argument; rejected: more
+credits than held, a count that may not be zero).
 
 ### Providers
 
@@ -1291,6 +1295,15 @@ context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in 
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
 
+`omega` eliminates every variable of a consistent problem before it gives up, and before it looks at the sides of
+a disequality, so a question that no fact decides costs a search through all relevant facts. Such questions are
+avoided where the answer is known or not needed (ledger #refuted-target-case-search). A question is asked first from the
+facts about **its own atoms** (`ownFacts`; an identity needs none). One about an exponent `x` leaves out the facts that
+name only `2 ^ x`. Of a remainder that a fact says is `0`, `extraFacts` asks only whether the number is positive, which
+gives `2 ^ x ≤ z`. The congruence of remainders (`modCongr`) tries the terms over the same atoms first, for a goal before
+`extraFacts`. `carve` starts with the region whose start is nearest to the part's (`carveOrder`). Regression:
+`SepAuto/Arith.lean`, `Avoided`.
+
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions
 (`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
@@ -1324,7 +1337,9 @@ alone and are kept through backtracking: each failed side condition of a rewrite
 each fact of a stop is normalized with the latter. A question that `omega` did not prove is not searched again in the
 run (`omegaRaw`, `RunCaches.omegaFail`): the key is all that the answer depends on, the transparency, the statement and the
 propositions of the facts in their order, so it is kept through backtracking too. Questions with unknowns (in a fact's proof
-too) and failures under a limit are not recorded. Regression: `SepAuto/Arith.lean`, `failed_question_once`.
+too) and failures under a limit are not recorded. Regression: `SepAuto/Arith.lean`, `failed_question_once`. A
+question that was proved is kept under the same key (`RunCaches.omegaProved`), its proof as a function of the facts that it
+uses, and applied to the proofs at hand: the paths of a walk prove each fact anew. Regression: `proved_question_once`.
 
 **`omega`'s certificates are shared** (`omegaRaw`). Core `omega` builds a tree: every step
 serializes its coefficient lists again, a constraint used twice is proved twice, and every call
@@ -1390,8 +1405,9 @@ body `B`, named by their part.
     (`loopModeOf`). This is what decides a step too: with the plain mode a `Zig.tick` needs no
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
-    runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    runs left before the last one. It does not name the one credit of each run and its receipt. The rule is the
+    backend's counted loop rule (`FLogic.loop_exact`, for total and partial correctness and a proof over a variable
+    `L : FLogic`; `CTriple.loop_exact`; in a goal with a
     deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
     whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
@@ -1400,29 +1416,32 @@ body `B`, named by their part.
     is walked like any step: one credit in, one receipt out, and the count lowered by exactly
     one at a repetition or zero at the exit. A wrong count fails there, and one credit too few
     has no plan at the entry.
+  * A run that costs more than its one credit (a call with a declared count) has the rest in the invariant: the
+    credits still to spend beyond one for each run, and the receipts beyond them. Client: `pushAll`
+    (`tests/roadmap/queue-adt/QueueAdt/PushInv.lean`).
   * The registration rejects a `B.credits.meas` (the count is the measure) and a credit-mode
     invariant that does not end in a count. The exit post is registered, not inferred.
   * **One mode registered.** A plain walk at a body that registers only the plain parts is
     unchanged. A credit walk at such a body is an **error** that names the missing
     `B.credits.inv` (fail closed: `fsym` never takes the plain-mode invariant for a walk that
     counts its steps, and never takes another reading of it). A credit walk in a logic without a
-    counted loop rule (`FTriple`, the thread logics) is an error as well. A plain walk at a body
+    counted loop rule (the thread logics) is an error as well. A plain walk at a body
     that registers only the credit parts finds no registered invariant, as before.
   * `air2lean-invgen` emits the credit parts from the plain ones for every family it has
     (`docs/invariant-synthesis.md`, "The credit mode").
 
-  Regression: `tests/roadmap/sep-auto/SepAuto/LoopCredits.lean` (one body in both modes, the
-  concurrent rule, a wrong count, one credit too few, a credit walk with only a plain
+  Regression: `tests/roadmap/sep-auto/SepAuto/LoopCredits.lean` (one body in both modes, in total and
+  partial correctness and in every logic, the concurrent rule, a wrong count, one credit too few, a credit walk with only a plain
   invariant, the rejected registrations). Clients: `Proofs/Lists/Linked.lean` (`sum_exact`,
   `sum_loop_exact`), `Proofs/Lists/Alloc.lean` (`freeAll_exact`).
 * **A ghost measure**: an invariant whose locals are followed by `n : Nat` (`B.inv … s n`, with
   no `B.meas`) is measured by `n`, which the invariant relates to its ghost state (a list walk's
   nodes left, `zs.length = n`, which the locals do not determine). The rule is `loop_ghost_ex`
-  (`FTotalTriple`, `FTTotalTriple`: the step `∀ s n, T (B.inv … s n) ((B xs).run s)
+  (`FLogic`, `FTTotalTriple`: the step `∀ s n, T (B.inv … s n) ((B xs).run s)
   (floopNext again (B.inv …) B.post n)`), and in a partial logic the loop rule with
   `∃ n, B.inv … s n` (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`, client
   `Proofs/Lists/Linked.lean`).
-* `fsym` applies the backend's loop rule with them (`FTotalTriple.loop_measure`, `FTriple.loop`
+* `fsym` applies the backend's loop rule with them (`FLogic.loop_measure`, `FTriple.loop`
   in the partial logic, `FTTotalTriple.loop_measure` and `FTTriple.loop` in a thread,
   `CTriple.loop` in the concurrent backend) as a rule (`tryRule`, `loopInvRule?`): its
   precondition `B.inv … s₀` is planned in the state and the rest is the frame, which stays
@@ -1442,7 +1461,7 @@ body `B`, named by their part.
 * **A pure function's loop.** A pure generated function (`Zig.Result`) runs its loops over
   `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
   command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
-  way, and `fsym` applies the lifted loop rule (`FTotalTriple.liftLoop_measure`,
+  way, and `fsym` applies the lifted loop rule (`FLogic.liftLoop_measure`,
   `liftLoop_ghost_ex`, `FTriple.liftLoop`, `ZigLean/Sep/Core/Loop.lean`; in a thread
   `FTTotalTriple.liftLoop_measure`, `liftLoop_ghost_ex` and `FTTriple.liftLoop`, the sequential
   rule with the locality of a pure step, `AutoThread.lean`), whose step is
@@ -1473,8 +1492,12 @@ body `B`, named by their part.
   the loop are tried first, again with the facts of the state's atoms (`moreFacts`) and the views
   their preconditions wanted; a rule that applies with side goals it leaves is taken instead (a
   rule whose side goal the facts refute is not).
+* **A proof over a variable logic** `L : FLogic` has the loop rules with a measure (`FLogic.loop_measure`,
+  `loop_ghost_ex`, `loop_exact` and the lifted ones): a measure makes the number of runs finite, so the rules need
+  only `bind`, `ex`, `lift` and `pure`, which every `FLogic` has. Total correctness is their instance. The rule without a
+  measure is of partial correctness only (`FTriple.loop`). Regression: `SepAuto/LoopCredits.lean` (`count_every`).
 * Not covered: a sequential loop inside a concurrent function's `ConcM.liftMem` command (it
-  stops with no rule), and a proof over a variable `FLogic` (no loop rule: the loop stays a
+  stops with no rule), and a proof over a variable `TLogic` (no loop rule: the loop stays a
   residual).
 
 ### Inferred posts (P09-E2)
