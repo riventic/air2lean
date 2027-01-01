@@ -160,6 +160,19 @@ These runners also report kills of mutants that are not edits of a retained tran
   every kind of value (`tests/roadmap/air-semantics/opencalls`): a field, a tag, a payload, an item or a result
   changed or dropped. The certificate must fail at the step theorem of the changed function. An environment without
   an answer, or with its operands in another order, must fail at the theorem that states its answer.
+- `tests/roadmap/air-semantics/taken_certificates.py` (V02): changes of the generated calls of a registry model
+  behind a pointer (`tests/roadmap/callbacks`: another argument, the model behind another address, the call dropped;
+  in `takencalls`: the argument of a model without a result); each must fail the step theorem
+  of the changed function. A certificate whose models have no answer, or whose model has another function type than
+  the program's, must fail at the theorem that states it.
+- `tests/roadmap/air-semantics/future_certificates.py` (V02): changes of the generated futures
+  (`tests/roadmap/futures`): another argument of the task or of the caller's own run, `cancel` for `await`, the await
+  of another future (step theorem), another worker or a dropped result in the dispatcher (`dispatch_<fn>_future`). A
+  certificate with another result type for a worker, or a target without its record, must fail at its own theorem.
+- `tests/roadmap/air-semantics/spawn_certificates.py` (V02): changes of the generated spawns that capture values with
+  parts (`spawnargs`): another field, also of a nested struct, a dropped optional, another union (step theorem), another
+  captured value in the dispatcher (`dispatch_<fn>`). A certificate with a target for a union whose payload is undefined,
+  or for another worker, must fail at `target_<fn>`.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
   `CanonChain.lean` must fail.

@@ -1138,7 +1138,7 @@ the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riv
 block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
 functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
 over assembly are open (V02).
-`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
+`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureTask`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
 A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
 signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
@@ -1170,7 +1170,7 @@ examples have it, and 12020 of the 12213 for which the census generates a certif
 
 Certificates cover loads and stores of every type with a dictionary, at 64-bit and 32-bit little endian and 64-bit big endian
 ([PR1639](https://github.com/riventic/air2lean/pull/1639)), accesses through bit-pointers and lane pointers ([PR1642](https://github.com/riventic/air2lean/pull/1642)), programs with a model registry, with one
-equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
+equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)) (also for a model that is called through its address alone, by its exported signature, [PR1706](https://github.com/riventic/air2lean/pull/1706)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
 elaborate every certificate that the census counts and pins the rejected ones ([PR1618](https://github.com/riventic/air2lean/pull/1618)); no scheduled job runs it yet
 (ledger `certificates-not-elaborated`). Packed structs of integers, `bool`s, floats, enums and such structs
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
@@ -1182,7 +1182,10 @@ policies are evaluated on reduced terms, so that 865 of the 970 certificates pin
 family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
 ([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
 assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
-names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
+names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). `Io.async` and the `await` and `cancel` of an `Io.Future` are
+covered, with the tasks, unless the result has an error of a declared set
+([PR1708](https://github.com/riventic/air2lean/pull/1708)). A spawn may capture any value of the fragment (structs, optionals,
+error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
 operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a call, a load or a loop gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 

@@ -60,25 +60,28 @@ theorem firstRet_of {ty? : Func → Option TyId} {fs : List Func} {i : Nat} {f :
       obtain ⟨j, hj, rfl⟩ := hi
       simpa using ih hj (by simpa using hf)
 
+/-- `directRet?` by the type of the first direct call in each function. -/
+theorem directRet?_callTy (p : Prog) (name : String) :
+    p.directRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
+  rw [Program.directRet?, ← Array.findSome?_toList]
+  congr 1
+  funext f
+  rw [callTy?, ← Array.findSome?_toList, ← Array.findSome?_toList, List.map_findSome?]
+  congr 1
+  funext i
+  dsimp only [Function.comp]
+  generalize i.op = o
+  cases o with
+  | call v _ => cases v with
+    | func n _ _ => dsimp only; split <;> rfl
+    | _ => rfl
+  | _ => rfl
+
 /-- `callRet?` by `firstRet_of`: the first function that calls `name` is the one at `i`. -/
 theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
     (hi : (p.funcs.toList.map (callTy? · name)).findIdx? (·.isSome) = some i)
     (hf : p.funcs.toList[i]? = some f) (ht : callTy? f name = some t) : p.callRet? name = some (f, t) := by
-  have hp : p.directRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
-    rw [Program.directRet?, ← Array.findSome?_toList]
-    congr 1
-    funext f
-    rw [callTy?, ← Array.findSome?_toList, ← Array.findSome?_toList, List.map_findSome?]
-    congr 1
-    funext i
-    dsimp only [Function.comp]
-    generalize i.op = o
-    cases o with
-    | call v _ => cases v with
-      | func n _ _ => dsimp only; split <;> rfl
-      | _ => rfl
-    | _ => rfl
-  rw [Program.callRet?, hp, firstRet_of (ty? := (callTy? · name)) hi hf ht]
+  rw [Program.callRet?, directRet?_callTy, firstRet_of (ty? := (callTy? · name)) hi hf ht]
   rfl
 
 /-- **The equation of a model**: where the oracle's answer is an encoded run whose every value has the type of
