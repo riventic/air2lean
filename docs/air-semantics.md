@@ -542,6 +542,17 @@ states the two laws of any scalar for them (`Typed`, `Stored`), so one can be a 
 stored. In memory their bytes are the model handle's, at every pointer width for a thread and at 64 bits for the others;
 elsewhere a load or store of one has no certificate.
 
+### Shift counts
+
+The interpreter checks the count of every `<<` and `>>` (`Zig.shiftCountOk`). The generated code checks it too, with three
+exceptions: a constant count, a width that is a power of two, and a shift after Sema's own check (`shiftCountCheck?`).
+After that check, the step goes into the branch where it holds, and there the interpreter's check holds too
+(`shlChk_lt`, `shrChk_lt` in `Air2Lean/SemShift.lean`). On every other path both sides check.
+
+Sema checks a `>>` after the shift. For a count out of range, the interpreter is then at illegal behaviour and the
+generated code at the panic that follows. They disagree, so such a shift has no certificate; `right` in
+`tests/roadmap/air-semantics/shift_counts` is an example (`u24`, count 24).
+
 ### Tagged unions
 
 A tagged union of the interpreter is the pair of its tag and its active field's payload,
@@ -583,6 +594,9 @@ and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`.
 viewed slice is defined because the caller read it from memory (`readSlice_range`); the view's theorems have this as the
 hypothesis `ho<i>`. A function of slices may pass it on to one with a union parameter: `viewGen_<g>` has the hypothesis
 `u<i>`. All of these rules are in `Air2Lean/SemDefined.lean`.
+
+**Without a tag.** An old AIR sets the tag of an `extern` or `packed` union, which has none. Both sides do nothing
+(`untaggedUnion`), by one fact for each such type.
 
 A `switch` on an enum or a union's tag is a `match` on constructors in the generated code and a comparison
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
@@ -2639,6 +2653,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
   call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
   mutants of a generated module.
+* `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
+  with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
+  version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

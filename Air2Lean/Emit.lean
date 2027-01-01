@@ -2348,30 +2348,37 @@ def FCtx.nullableVal (fc : FCtx) (v : Val) : Bool :=
 def FCtx.isOptScalarPtr (fc : FCtx) (t : Ty) : Bool := optScalarPtr fc.types t
 
 /-- Sema's shift-amount safety check of this shift's own `count` against the width `w` guards
-the shift instruction `shift`. The check is a safety check (`Inst.safetyCheck?`) of
-`count < w` with the `shiftRhsTooBig` panic handler.
+the shift instruction `shift` of the function with the instruction lists `bodies`. The check is a
+safety check (`Inst.safetyCheck?`) of `count < w` with the `shiftRhsTooBig` panic handler.
 It guards the shift in two places of the shift's own instruction list:
 
-* before it (`<<`): control reaches the instructions after the block only through its true
-  branch, so the shift runs with `count < w`;
-* right after it, with only the comparison between (`>>`): the out-of-range result is LLVM
-  poison that nothing uses before the panic.
+* before it (`<<`, `some true`): control reaches the instructions after the block only through its
+  true branch, so the shift runs with `count < w`;
+* right after it, with only the comparison between (`>>`, `some false`): the out-of-range result is
+  LLVM poison that nothing uses before the panic.
 
 A check anywhere else in the function (another scope, another branch, later with other
-instructions between) does not guard this shift
-(`docs/architecture-audit/2026-11-26-shift-count-guard.md`). The comparison is the unsigned
+instructions between) does not guard this shift (`none`,
+`docs/architecture-audit/2026-11-26-shift-count-guard.md`). The comparison is the unsigned
 one, and the shift reads the same number, only because the checker requires an unsigned count
 (`CheckCtx.checkShiftCount`). -/
-def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
+def shiftCountCheck? (opOf? : Val → Option Op) (bodies : Array (Array Inst)) (shift : InstId) (count : Val)
+    (w : Nat) : Option Bool :=
   let isCompare (op : Op) : Bool := match op with
     | .cmp .lt x (.int _ k) => x == count && k == w
     | _ => false
   let guards (i : Inst) : Bool := i.safetyCheck?.any fun check =>
-    check.member == "shiftRhsTooBig" && (fc.opOf? check.ok).any isCompare
-  fc.bodies.any fun body => (body.findIdx? (·.id == shift)).any fun k =>
-    (body.extract 0 k).any guards ||
-      -- The shift first (`>>`): nothing but the comparison is between it and the check.
-      ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards
+    check.member == "shiftRhsTooBig" && (opOf? check.ok).any isCompare
+  let checks := bodies.filterMap fun body => (body.findIdx? (·.id == shift)).bind fun k =>
+    if (body.extract 0 k).any guards then some true
+    -- The shift first (`>>`): nothing but the comparison is between it and the check.
+    else if ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards then some false
+    else none
+  checks[0]?
+
+/-- `shiftCountCheck?` in the function of `fc`. -/
+def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
+  (shiftCountCheck? fc.opOf? fc.bodies shift count w).isSome
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
