@@ -2799,16 +2799,6 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
         s!"theorem {air}_memsetTo{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    memsetItem {air} {t} p k al (some w) = {access "memset"} al p k (some ({dec} w)) :=\n  {mem}.memset rfl ({air}_typed{t} {fuel}) p k al h",
         s!"theorem {air}_memsetUndef{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) :\n    memsetItem {air} {t} p k al none = {setOp} al p k none :=\n  {mem}.memset_undef rfl p k al"]
       names := names ++ [s!"{air}_memset{t}", s!"{air}_memsetTo{t}", s!"{air}_memsetUndef{t}"]
-  for (fact, k) in (c.errs f).zipIdx do
-    let .within small large := fact | continue
-    let rec nest : List String → String
-      | [] => "false"
-      | [e] => s!"(e == {str e})"
-      | e :: es => s!"(e == {str e} || {nest es})"
-    let norm := "simpa only [List.contains_cons, List.contains_nil, Bool.or_false] using"
-    out := out ++ #[s!"/-- An error of a declared set is one of a larger set. -/",
-      s!"theorem {air}_within{k} (e : Zig.ErrName) (h : {nest small.toList} = true) :\n    {nest large.toList} = true := by\n  {norm} contains_sub (l := {list str small}) (m := {list str large}) (e := e) (by {norm} h) (by decide +kernel)",
-      s!"attribute [local air_sem] {air}_within{k}"]
   -- `↓`: before the simp set unfolds `valOkIn`, `loadEnc` and `storeEnc`.
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out.push ""
@@ -5133,12 +5123,29 @@ def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run d
   -- `high`: also after the arguments, as an operand's type is known then.
   return out ++ attr " ↓" early ++ attr " high" (early ++ late) ++ #[""]
 
+/-- The widenings of `f` (`ErrFact.within`): an error of a declared set is one of a larger set. Also for a
+function without a type in memory, whose own results widen the errors of a call. -/
+def withinFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  for (fact, k) in (c.errs f).zipIdx do
+    let .within small large := fact | continue
+    let rec nest : List String → String
+      | [] => "false"
+      | [e] => s!"(e == {str e})"
+      | e :: es => s!"(e == {str e} || {nest es})"
+    let norm := "simpa only [List.contains_cons, List.contains_nil, Bool.or_false] using"
+    out := out ++ #[
+      s!"theorem {air}_within{k} (e : Zig.ErrName) (h : {nest small.toList} = true) :\n    {nest large.toList} = true := by\n  {norm} contains_sub (l := {list str small}) (m := {list str large}) (e := e) (by {norm} h) (by decide +kernel)",
+      s!"attribute [local air_sem] {air}_within{k}"]
+  return out
+
 /-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
-of its structs, arrays, floats and vectors. Nothing for another function. -/
+of its structs, arrays, floats and vectors. For another function only the facts of its packed structs and
+the widenings of its errors. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
-  let packed := packedFacts c f air
-  unless folded f do return packed
-  return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
+  let always := packedFacts c f air ++ withinFacts c f air
+  unless folded f do return always
+  return always ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ coerceFacts f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++ errEqFacts f air ++ optEqFacts f air ++
     osFacts c f air ++ constStoreFacts c f air ++ madeFacts c f air
@@ -7620,8 +7627,8 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   let taskRule (g : Func) : String :=
     let (rule, test) := (ResultLaw.errs.rule (declOf g), s!"(P := fun r => {errTest g g.ret} r = true)")
     if names.contains g.name then rule
-    else if (genMemFuncs program).contains g.name then s!"LoopMonad.returns_mem {test} fun _ _ h => {rule} h"
-    else s!"LoopMonad.returns_lift {test} fun _ h => {rule} h"
+    else if (genMemFuncs program).contains g.name then s!"returns_memC {test} fun _ _ h => {rule} h"
+    else s!"returns_pureC {test} fun _ h => {rule} h"
   let vars := (if open_ then #[s!"variable [{ns}.Ext]"] else #[]) ++ (if osEnv then #["variable [Zig.Os.HasEnv]"] else #[])
   let mut out := (if vars.isEmpty then #[] else #["section"] ++ vars ++ #[""]) ++ unread ++ targetsCert c spawn T covered others airName declOf osEnv ++
     environmentCert program c opens T ns
