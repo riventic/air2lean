@@ -191,7 +191,7 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
     split
     · exact run_modify_bind ..
     · cases h : allocVal? c.func c.slots ⟨id, ty, .alloc⟩ <;> simp only [run_liftR]
-  case load p => simp only [execInst_load, execAt, bodyAt, run_liftR_bind, bind_assoc]; rfl
+  case load p => simp only [execInst_load, execAt, bodyAt, run_liftR_bind, bind_assoc, run_bind_after]
   case store p v =>
     simp only [execInst, execAt, bodyAt, run_liftR_bind, bind_assoc]
     refine congrArg (afterRes _) (funext fun w => ?_)
@@ -213,7 +213,7 @@ theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr :
     simp only [execInst, execAt, bodyAt, run_liftMem_bind]
     refine congrArg (afterMem _) (funext fun x => ?_)
     cases x <;> first | rfl | exact run_liftR ..
-  all_goals first | rfl | (simp only [execInst, execAt, bodyAt]; rfl)
+  all_goals first | rfl | simp only [execInst, execAt, bodyAt, run_bind_after]
 
 theorem run_execBody (c : Ctx M) (l : List Inst) (env : Env) (fr : Frame) :
     (execBody c l env).run fr = bodyAt l c env fr := rfl
