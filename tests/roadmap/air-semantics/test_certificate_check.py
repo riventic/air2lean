@@ -202,6 +202,13 @@ class Parts(unittest.TestCase):
         record = result() | {'errors': [], 'axioms': None, 'parts': [], 'cert_s': 0}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(check, 'lean', lean):
             record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, limit, weight, record)
+            if limit < check.MEMORY_MIB:  # the next pass
+                self.assertEqual((record['stopped'], record['left_out']), (f'more than {limit} MiB', {}))
+                names, above, count = above, (), len(runs)
+                record |= {'errors': [], 'parts': []}
+                record['status'], record['stopped'] = check.elaborate_parts(Path(tmp), CERT, check.MEMORY_MIB, weight, record)
+                self.assertEqual(len(record['parts']), len(runs))
+                self.assertTrue(any(name in runs[count] for name in names))  # no part before it again
         return record, runs
 
     def test_every_part_is_audited(self):
@@ -239,9 +246,10 @@ class Parts(unittest.TestCase):
         self.assertEqual(record['left_out'], {})
         self.assertTrue(all('stopped' in bad[0] for bad in check.verdict(CERT, record).values()))
 
-    def test_a_smaller_limit_leaves_nothing_out(self):
-        record, _ = self.run_parts(('theorem f_run ',), 100)
-        self.assertEqual((record['stopped'], record['left_out']), ('more than 100 MiB', {}))
+    def test_a_smaller_limit_leaves_the_rest_to_the_next_pass(self):
+        for name in ('theorem f_run ', 'def helper', 'theorem f_g_eq '):
+            record, _ = self.run_parts((name,), 100)
+            self.assertEqual((record['stopped'], check.verdict(CERT, record)), (None, {'m.f': [], 'm.f_g': []}))
 
 
 class Output(unittest.TestCase):

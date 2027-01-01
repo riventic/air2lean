@@ -118,6 +118,8 @@ run_meta do
 REACHED = 'run_cmd _root_.IO.FS.writeFile {path} "{index}"'
 # The end of another part: its module, which Lean itself (`-o`) does not write for a file with an error.
 WRITE = '\nrun_meta _root_.Lean.writeModule (← _root_.Lean.MonadEnv.getEnv) {path}\n'
+# In a unit's directory: what a pass of `elaborate_all` with a smaller limit left, for the next one.
+LEFT = 'left.json'
 
 
 @dataclasses.dataclass
@@ -430,19 +432,24 @@ def lean(directory, limit_mib, *args):
     return run.returncode, errors, rest, stopped, round(time.monotonic() - started, 1)
 
 
+def peak():
+    """The memory of the largest process so far, in MiB."""
+    return resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss >> (20 if sys.platform == 'darwin' else 10)
+
+
 def elaborate(directory, output, limit_mib=MEMORY_MIB, part_weight=PART_WEIGHT):
     """Elaborate the unit in `directory` and write its result; none when another process killed Lean, or when it
-    needs more than a `limit_mib` below `MEMORY_MIB` (`elaborate_all` then repeats it with that)."""
-    def peak():
-        rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-        return rss >> (20 if sys.platform == 'darwin' else 10)
-
+    needs more than a `limit_mib` below `MEMORY_MIB`: `elaborate_all` then repeats the call with more, which goes on
+    from the parts that are there."""
     gen, cert = files_of(directory)
-    status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
-    result = dict(module=errors, errors=[], axioms=None, left_out={}, parts=[], gen_s=gen_s, gen_mib=peak(), cert_s=0)
+    result = dict(module=[], errors=[], axioms=None, left_out={}, parts=[], gen_s=0, gen_mib=0, cert_s=0, mib=0)
+    status, stopped = 0, None
+    if not (directory / LEFT).is_file():
+        status, errors, _, stopped, seconds = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
+        result.update(module=errors, gen_s=seconds, gen_mib=peak())
     if not status:
         status, stopped = elaborate_parts(directory, cert.read_text(), limit_mib, part_weight, result)
-    result.update(status=status, stopped=stopped, mib=peak())
+    result.update(status=status, stopped=stopped, mib=max(result['mib'], peak()))
     if stopped and 'MiB' in stopped and limit_mib < MEMORY_MIB:
         return 0
     if status not in (0, 1) and not stopped:
@@ -457,14 +464,17 @@ def elaborate_parts(directory, text, limit_mib, part_weight, result):
     in any part. `result['parts']`: the first line, the number of commands, the seconds and the reason to stop of
     each process. Each part goes on from the modules that are there, so what is left out is in no later one."""
     items, ranges = cuts(text, part_weight)
-    reached = directory / 'reached'
+    reached, left = directory / 'reached', directory / LEFT
     todo, previous, worst = ranges[::-1], '', 0
+    if left.is_file():
+        kept, todo, previous, worst = json.loads(left.read_text())
+        result.update(kept)
     while todo:
         first, last = todo.pop()
         name = f"{PARTS}{len(result['parts'])}"
         path = directory / f'{name}.lean'
         module = path.with_suffix('.olean')
-        module.unlink(missing_ok=True)  # of an earlier pass over the unit (`elaborate_all`)
+        module.unlink(missing_ok=True)  # of a pass that was killed
         reached.write_text(str(first))
         end = WRITE.format(path=json.dumps(str(module))) if todo else mark(reached, last) + AUDIT
         source, lines = part_text(items, first, last, previous, reached, end)
@@ -480,7 +490,10 @@ def elaborate_parts(directory, text, limit_mib, part_weight, result):
             todo += [part for part in ((at + 1, last), (at, at + 1), (first, at)) if part[0] < part[1]]
             continue
         if stopped:
-            if first == last or items[first].keyword != 'theorem' or limit_mib < MEMORY_MIB and 'MiB' in stopped:
+            if limit_mib < MEMORY_MIB and 'MiB' in stopped:
+                left.write_text(json.dumps([result | {'mib': peak()}, [*todo, (first, last)], previous, worst]))
+                return status, stopped
+            if first == last or items[first].keyword != 'theorem':
                 return status, stopped
             result['left_out'][items[first].name] = stopped
             if not todo:  # the audit is still to come
@@ -594,9 +607,9 @@ def command_of(directory, output, *limits):
 
 def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
-    needed more than their estimate (a proof that fails may take several times it), with twice that and then
-    with `MEMORY_MIB`. Lake builds the library modules before. Under an elastic build guard each elaboration is a
-    part with slots of its own."""
+    needed more than their estimate (a proof that fails may take several times it), from the command that did, with
+    twice that and then with `MEMORY_MIB`. Lake builds the library modules before. Under an elastic build guard each
+    elaboration is a part with slots of its own."""
     par, deps, checks = census.load('par'), census.load('lean-deps'), census.load('fixture-checks')
     grant = checks.elastic_grant()
     todo = [unit for unit in units if not (state / f'{unit.key}.json').is_file()]
