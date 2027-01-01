@@ -163,11 +163,7 @@ theorem run_bind_after (x : StateT Frame M α) (k : α → StateT Frame M β) (f
 theorem run_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
     (execInst c i rest env).run fr = execAt c i rest env fr := by
   obtain ⟨id, ty, op⟩ := i
-  cases op
-  case store p v =>
-    rw [execInst_store, run_liftR_bind]
-    sorry
-  all_goals sorry
+  sorry
 
 theorem run_execBody (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) :
     (execBody c (i :: rest) env).run fr = execAt c i rest env fr := by
