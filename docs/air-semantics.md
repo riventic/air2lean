@@ -349,9 +349,11 @@ Both classes and the blocks are walks of the whole body. A certificate states th
 (`Air2Lean/SemLocals.lean`: `walk_flat`, a walk of a body is a fold over that list). `simp` would walk the
 body again at every `alloc` and at the entry.
 
-A `load`, a `store` and a field pointer select their arm by the value of their pointer. A certificate opens the
-selection by one law for each value that decides it (`Air2Lean/SemLocals.lean`, §Steps through a pointer).
-`simp` would otherwise normalize all arms before the value is known, and the rest of the body with them.
+A certificate runs a body from the left (`Air2Lean/SemRun.lean`). In `x >>= k`, `simp` would normalize `k`, the rest of
+the body, before it knows the value of `x`, and again with the value: twice the time for each block on the way. So a
+bind on a frame is `after x k` (`afterMem`, `afterRes` for a step of the memory and a result), whose congruence rule
+takes `simp` into `x` only, and `execAt` is an instruction and the rest of its body in these terms. A `match` on a value
+at the head of a run is reduced when the value is known (`reduceRun`), so no other arm is normalized.
 
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
@@ -392,10 +394,6 @@ an open local, `undefined` is stored only to an open one, and no local is open w
 left. It is set by one store or assembly output of the whole, or of all of its fields, and where branches join, by each
 of them. A local whose `alloc` does not run before the first loop starts from its default ([§Labelled
 switches](#labelled-switches)), so that every state of the frame at a loop is that of a generated state.
-Refused for its cost: the fifth local in nested bodies of one function (`signed` of `c-ptr-arith`; ledger
-[`cert-nested-locals-cost`](engine-ledger.md#row-cert-nested-locals-cost)), and a local that is not allocated before the first loop, in a function with a loop that stores more than
-twice from its first store through a pointer on (an inner loop's stores do not count). `simp` takes time exponential in these steps
-([ledger](engine-ledger.md#row-cert-late-register)).
 A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
 the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
 a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
@@ -2400,6 +2398,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/LocalReasons.lean` (`lake env lean --run`): which instructions set a register local
   for a certificate (`Certificate.openReason`): a store, an output of an assembly block, `undefined` before but not after them;
   in a nested body, in branches that join, and in, before and after a loop. Its mutants: `local_mutations.py`.
+* `tests/roadmap/air-semantics/RunSteps.lean` (`lake env lean --run`): the steps that `simp` takes for a body grow with its
+  blocks by a fixed amount (`Air2Lean/SemRun.lean`), and a wrong result has no proof. Its mutants: `run_mutations.py`.
 * `tests/roadmap/air-semantics/PackedLocalCounterexample.lean`: a `packed` local whose fields are stored one by one is no
   cell with a place per field where its host has padding (big endian from 0.17): both fields stay undefined in memory.
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races

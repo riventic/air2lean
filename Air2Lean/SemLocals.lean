@@ -10,7 +10,7 @@ instructions of a body by recursion on the nesting depth, and each walk is a fol
 (`walk_flat`). A certificate (`Air2Lean/Certificate.lean`, `localFacts`) states each class of its
 function's locals and lets the kernel evaluate the fold.
 
-§Steps through a pointer has the laws by which a certificate opens a `load`, a `store` and a field pointer.
+§Steps through a pointer has the laws by which a certificate opens a field pointer and a pointer to a part of a slice.
 -/
 
 namespace Air2Lean.Sem
