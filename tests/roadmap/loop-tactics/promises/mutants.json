@@ -1,0 +1,9 @@
+[
+ {"name":"promises-thread-dropped","def":"Promises.turns.inv","old":"m.current = t","new":"True","in":["runTurns_wp"]},
+ {"name":"promises-count-off","def":"Promises.turns.inv","old":"(K.i s).toNat = k","new":"(K.i s).toNat = k + 1","in":["runTurns_wp"]},
+ {"name":"promises-bound-loose","def":"Promises.turns.inv","old":"k ≤ 3","new":"k ≤ 4","in":["runTurns_wp"]},
+ {"name":"promises-fact-dropped","def":"Promises.turns.inv","old":"(I k G m)","new":"True","in":["runTurns_wp"]},
+ {"name":"promises-fill-one-less","def":"Promises.fill.inv","old":"k_1 < k →","new":"k_1 + 1 < k →","in":["main_wp"]},
+ {"name":"promises-fill-ghosts-dropped","def":"Promises.fill.inv","old":"(G = fun x => 0)","new":"True","in":["main_wp"]},
+ {"name":"promises-fill-measure-constant","def":"Promises.fill.meas","old":"4 - (K.i s).toNat","new":"4","in":["main_wp"]}
+]

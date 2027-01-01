@@ -227,6 +227,12 @@ example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) :
       (FAssn.ex fun l => ⟪l = z :: ys⟫ ⋆ lseg (some p) none l) := by
   fsym_entail
 
+/-- An unknown list next to items that the count takes away: the first `0` items at a loop's entry, where the state
+says what the invariant's list is. -/
+example (R : List (BitVec 32) → FAssn) (xs ys : List (BitVec 32)) :
+    EUpd (R xs) (FAssn.ex fun zs => R (zs ++ ys.take (0#64).toNat)) := by
+  fsym_entail
+
 section
 open Lean Meta Elab Tactic Zig.Auto.Report
 -- The claims below are quoted inside `run_tac`: unhygienic, so they name the example's variables.

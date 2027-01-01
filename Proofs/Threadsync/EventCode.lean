@@ -1,7 +1,6 @@
-import Proofs.Threadsync.Deadline
-import ZigLean.Sep.Std.ThreadEvent
-import ZigLean.Sep.Sync.LockSteps
-import ZigLean.Sep.Fsym.AutoWP
+import Proofs.Threadsync.EventInv
+import Proofs.Threadsync.EventSteps
+import ZigLean.Sep.Inv.Protocol
 
 /-!
 # `Thread.ResetEvent` (`FutexImpl`) is an event (`EventImpl`), once for every program
@@ -129,135 +128,8 @@ end set
 
 /-! ## `wait`
 
-The waiter's ghost value (`gD`) and its rules are the library's
-(`ZigLean/Sep/Std/ThreadEvent.lean`). -/
-
-/-- `Deadline.wait`'s call of `Thread.Futex.wait(word, waiting)` by a waiter at `w1` whose part
-`r` admits the `timespec` block (`stackPre 24`; `FutexWaitCode.wait_wp`): on Linux the block's
-push, store and `free` are steps of the waiter on its own part (`FEvent.wp_liftPartCur`,
-`FEvent.wp_liftPart`), on both targets the OS wait at the event's word (`FEvent.wp_osWait`), on
-macOS its return code (`FLock.wp_ulockResult`); it goes on at `w1` with the part `r`, at a smaller
-depth. -/
-theorem futexWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : E.SleepLive L P t g)
-    {r : Res} (hpre : stackPre 24 t r) {G : ThreadId → γ} {m : Mem}
-    {n : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, k < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (gD L E g .w1 r)) m' →
-      Q () G₁ m' k) :
-    P.WP t (X.FW.wait E.W.ptr 1) Q G m n := by
-  obtain ⟨TR, -, halloc, hfree, -⟩ :=
-    stackPre.elim (n := 16) (a := 8) (c := 24) (by decide) (by decide) (by decide) hpre
-  have hgo' : ∀ r', L.ph (gD L E g .w1 r') = .out := fun _ => by rw [gD_lph hE]; exact hgo
-  refine X.FW.wait_wp
-    (fun G' m' n' => n' = n ∧ m'.current = t ∧ P.inv (upd G' t (gD L E g .w1 r)) m')
-    (fun G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (gD L E g .w1 r)) m')
-    (fun q G' m' n' => n' = n ∧ m'.current = t ∧ ∃ bs r', bs.size = 16 ∧
-      SPart 16 8 TR q bs r' ∧ P.inv (upd G' t (gD L E g .w1 r')) m')
-    (fun q G' m' n' => n' < n ∧ m'.current = t ∧ ∃ bs r', bs.size = 16 ∧
-      SPart 16 8 TR q bs r' ∧ P.inv (upd G' t (gD L E g .w1 r')) m')
-    (fun _ G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (gD L E g .w1 r)) m')
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ⟨rfl, hc, hi⟩ fun G' m' n' ⟨hn, hc', hi'⟩ => h n' hn G' m' hc' hi'
-  · -- Linux: the push of the `timespec` block
-    rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
-    exact FEvent.wp_liftPartCur hE (hgo' r) hi' hc' halloc gD_part
-      fun q m'' r' _ hq hc'' _ hi'' => hk q G' m'' _
-        ⟨rfl, hc'', _, r', by simp, hq, by rwa [gD_setPart] at hi''⟩
-  · -- its undefined bytes
-    rintro q G' m' n' Q' ⟨rfl, hc', bs, r', hbs, hq, hi'⟩ hk
-    exact FEvent.wp_liftPart hE (hgo' r') hi' hc'
-      (SPart.storeBytes_all (bs' := Array.replicate 16 Byte.undef) (by decide) hbs (by simp)
-        (Nat.dvd_refl 8)) (by rw [gD_part]; exact hq)
-      fun _ m'' r'' _ hq' hc'' _ hi'' => hk G' m'' _
-        ⟨rfl, hc'', _, r'', by simp, hq', by rwa [gD_setPart] at hi''⟩
-  · rintro q G' m' n' ⟨_, _, _, _, _, _, hi'⟩
-    exact hE.wordWordAt (hE.wRest rfl) hi'
-  · -- the OS wait at the event's word
-    rintro q G' m' n' Q' ⟨rfl, hc', bs, r', hbs, hq, hi'⟩ hk
-    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r') hc' hi' (hlive.moved (.part _ (.place _ .refl)))
-      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, bs, r', hbs, hq, hi₁⟩
-  · -- the `free` of the block: the part is `r` again
-    rintro q G' m' n' Q' ⟨hn, hc', bs, r', hbs, hq, hi'⟩ hk
-    exact FEvent.wp_liftPartCur hE (hgo' r') hi' hc' (hfree q bs hbs) (by rw [gD_part]; exact hq)
-      fun _ m'' r'' _ hq' hc'' _ hi'' => hk G' m'' _
-        ⟨hn, hc'', by rwa [gD_setPart, show r'' = r from hq'] at hi''⟩
-  · -- macOS: the OS wait at the event's word, then its return code
-    rintro G' m' n' ⟨-, -, hi'⟩
-    exact hE.wordWordAt (hE.wRest rfl) hi'
-  · rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
-    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r) hc' hi' (hlive.moved (.part _ (.place _ .refl)))
-      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, hi₁⟩
-  · rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
-    exact FLock.wp_ulockResult hE hc' hi'
-      fun k hk' s' G₁ m₁ hs hc₁ hi₁ => hk s' G₁ m₁ k hs ⟨by omega, hc₁, hi₁⟩
-
-/-- `futexWait_wp` with the deadline block `q`: the part inside it admits the `timespec` block
-(`hnest`, `deadlinePre.elim`). -/
-theorem futexWait_wpD (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    {DR : BlockId → FAssn} {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : E.SleepLive L P t g)
-    {q : Ptr} (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) {r : Res}
-    (hdp : DPart DR q bsD r) {G : ThreadId → γ} {m : Mem}
-    {n : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, k < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (gD L E g .w1 r)) m' →
-      Q () G₁ m' k) :
-    P.WP t (X.FW.wait E.W.ptr 1) Q G m n :=
-  X.futexWait_wp hE hcost hgo hlive (hnest r hdp) hc hi h
-
-/-- `Deadline.wait` with no timeout (`dwaitOf`), by a waiter at `w1` with its deadline block `q`:
-one call of `Thread.Futex.wait` at the event's word with the value `waiting`. -/
-theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    {DR : BlockId → FAssn} {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : E.SleepLive L P t g)
-    {q : Ptr} (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) {r : Res} (G : ThreadId → γ)
-    (m : Mem) (d : Nat) (hc : m.current = t)
-    (hdp : DPart DR q bsD r) (hi : P.inv (upd G t (gD L E g .w1 r)) m) :
-    P.WP t (X.dwait q E.W.ptr 1) (fun x G' m' d' => x = .ok () ∧ d' < d ∧
-      m'.current = t ∧ ∃ r', DPart DR q bsD r' ∧
-        P.inv (upd G' t (gD L E g .w1 r')) m') G m d := by
-  obtain ⟨kT, fin, hdw, hfin⟩ := X.dwait_eq
-  rw [hdw, ThreadFutexCode.dwaitOf]
-  fsym [FEvent.wp_liftPart hE (g := gD L E g .w1 r) (t := t)
-      (hgo := by simpa only [gD_lph hE] using hgo) (hi := hi) (hc := hc)
-      (htt := dload (P := DR) (q := q))
-      (hp := by simpa only [gD_part] using hdp) (hret := .inl (.inr hcost)),
-    X.futexWait_wpD hE hcost hgo hlive hnest,
-    gD_ph hE, gD_lph hE, gD_part, gD_setPart, hfin]
-
-/-- `waitUntilSet`'s loop invariant: `t` is a waiter at `w1` with its deadline block `q`. -/
-def wusInv (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ)
-    (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (_ : X.σ) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  d ≤ D ∧ m.current = t ∧ ∃ r, DPart DR q bsD r ∧ P.inv (upd G t (gD L E g .w1 r)) m
-
-/-- The loop ends when `t` reads `is_set`: it is out of the event's code. -/
-def wusPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ)
-    (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (x : X.E × X.σ) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  x.1 = X.stop ∧ (X.st x.2 == 2) = true ∧ d ≤ D ∧ m.current = t ∧ E.IsSet m ∧ E.Synced t m ∧
-    ∃ r, DPart DR q bsD r ∧ P.inv (upd G t (gD L E g .out r)) m
-
-/-- One repeat of `waitUntilSet`'s loop: `Deadline.wait`, then an acquire load. -/
-theorem wus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
-    {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : E.SleepLive L P t g) (q : Ptr) (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) (D : Nat)
-    (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (h : X.wusInv DR P L E t g q D s G m d) :
-    P.WP t ((X.body E.W.ptr q).run s) (fun x G' m' d' =>
-      if X.again x.1 then X.wusInv DR P L E t g q D x.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) x.2 < (fun (_ : X.σ) => 0) s)
-      else X.wusPost DR P L E t g q D x G' m' d') G m d := by
-  obtain ⟨kd, hb, hkd, -⟩ := X.body_eq
-  rw [hb, wusBodyOf]
-  fsym [hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t),
-    DPart.unmetered hu, X.dwait_wp hE hcost hgo hlive hnest,
-    FEvent.wp_load hE (g := gD L E g .w1 _) (.inr (gD_ph hE))
-      (by simpa only [gD_lph hE] using hgo),
-    gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, wusInv, wusPost, hkd, X.st_setSt,
-    X.again_rep, X.again_stop]
+The sleep is `Proofs/Threadsync/EventSteps.lean`'s, the invariant of `waitUntilSet`'s loop is generated
+(`Proofs/Threadsync/EventInv.lean`). -/
 
 set_option maxHeartbeats 400000 in
 /-- `waitUntilSet(null)` by a waiter at `p₀` (`w0` or `w1`): it returns when the event is set,
@@ -277,6 +149,7 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
       x = .ok () ∧ d' ≤ d ∧ m'.current = t ∧ E.IsSet m' ∧ E.Synced t m' ∧
         P.inv (upd G' t g) m') G m d := by
   obtain ⟨kl, fin, hw, hkl, -, hfin⟩ := X.wus_eq
+  obtain ⟨kd, hb, hkd, -⟩ := X.body_eq
   rw [hw, wusOf]
   rw [← gD_self hE] at hi
   fsym [X.wp_dassert,
@@ -292,12 +165,13 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     FEvent.wp_cas hE (g := gD L E g .w0 _),
     (WP.liftMem_liftR (P := P) (t := t)
       (hnone := fun _ => (show P.Partial from Or.inr hcost))),
-    (fun (q : Ptr) =>
-      WP.loop _ _ (X.wusInv DR P L E t g q d) (fun _ => 0) (X.wusPost DR P L E t g q d)
-        (X.wus_body hE hcost DR hu hgo hlive q (hnest q bsD) d)),
+    WP.loop_within _ _ (ThreadEventCode.body.inv P t L E g DR _),
+    hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t), DPart.unmetered hu,
+    X.dwait_wp hE hcost hgo hlive (hnest _ bsD),
+    FEvent.wp_load hE (g := gD L E g .w1 _) (.inr (gD_ph hE)), hb, wusBodyOf, hkd, X.again_rep, X.again_stop,
     wusTailOf, wusFinOf, hkl, hfin, X.st_setSt, X.fd_setSt, X.fd_setFd, X.dinit_eq, bsD_size,
     gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, gD_self hE, hE.lph, hE.lpart,
-    FEvent.set_of, E.IsSet_of_hist_eq, FEvent.Synced.of_clocks, wusInv, wusPost]
+    FEvent.set_of, E.IsSet_of_hist_eq, FEvent.Synced.of_clocks, ThreadEventCode.body.inv]
 
 /-- `FutexImpl.wait(null)` by a waiter out of the lock's code, at `w0` after its entry: `isSet`,
 then `waitUntilSet`. -/
