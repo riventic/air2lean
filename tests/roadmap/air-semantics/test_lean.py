@@ -203,8 +203,7 @@ NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
-    'boxSet fromOptional nodeRoundTrip optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
-NULL_EXCLUDED = {'optEq': 'a comparison of values'}
+    'boxSet fromOptional nodeRoundTrip optEq optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -471,8 +470,6 @@ def check_null_pointers(binary, tmp):
     air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
     gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
     assert certified == NULL_CERTIFIED, certified
-    for name, reason in NULL_EXCLUDED.items():
-        assert re.search(rf'^\* `nullpointers\.{name}`: .*{reason}', cert.read_text(), re.M), (name, reason)
     check_module(gen, cert, tmp)
     print(f'null pointers: {len(certified)} certified functions check')
     # The mutants run on a certificate of their own functions only, which is much smaller.
@@ -834,7 +831,7 @@ def check_struct_values(binary, tmp):
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
-    'flagSet': 'a comparison', 'orHigh': 'a parameter', 'orSide': 'in an optional',
+    'orHigh': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
     'lefts': 'payload of another value',
 }
@@ -843,7 +840,7 @@ UNION_PARTS = [
     ['coarse', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
      'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
-    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
