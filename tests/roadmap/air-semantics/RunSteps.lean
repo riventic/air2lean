@@ -5,7 +5,8 @@ What a step of `simp` costs in a body (`Air2Lean/SemRun.lean`, docs/air-semantic
 
 `body exit 8` stores a parameter to a register local and has eight blocks with a register local each. `simp` finds the
 result in about 200 steps for each block (250 with a branch or a safety check in it, 1400 with a switch), also as a round of a loop, and in
-`values` in about 500 for each instruction. Where it visits the rest of a body before it knows the value that the rest
+`values` in about 500 for each instruction. `adds` and `throws` are the same for a checked step and a check of the
+generated code. Where it visits the rest of a body before it knows the value that the rest
 starts with, the steps double with each block, and the limit here stops it. A wrong result has no proof.
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
@@ -78,6 +79,11 @@ theorem panics : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBound
 attribute [local air_sem] guarded reached panics
 attribute [local air_sem] result body block br branch switch known func_types func_layouts func_dialect func_name types layouts
   List.range List.range.loop List.map List.cons_append List.nil_append
+
+/-- `n` checks as the generated code has them, each on the state that the one before leaves. -/
+def generated (c : Bool) : Nat → Zig.MM (BitVec 32) (BitVec 32)
+  | 0 => get
+  | n + 1 => (if c then get else throw .outOfBounds) >>= fun y => set (y ^^^ 1) >>= fun _ => generated c n
 
 def straight : Bool := by
   first
@@ -157,6 +163,26 @@ def values : Bool := by
     exact true
   | exact false
 
+/-- Ten checked additions, each to the one before: a step over the memory whose value is known in part. -/
+def adds : Bool := by
+  first
+  | have (call : Oracle) (x : BitVec 32) (fr : Frame) (m : Zig.Mem) : ∃ r,
+        ((execBody { prog := { funcs := #[func br 0] }, func := func br 0, args := [], call }
+          ((List.range 10).map (fun k => ⟨11 + k, 0, .arith .add .checked (.inst (10 + k)) (.int 0 1)⟩) ++ [⟨30, 3, .ret (.inst 20)⟩])
+          (Env.set (fun _ => none) 10 0 (.int false 32 x))).run fr).run m = r := by
+      simp (maxSteps := 3000) only [air_sem]
+      exact ⟨_, rfl⟩
+    exact true
+  | exact false
+
+def throws : Bool := by
+  first
+  | have (x : BitVec 32) (c : Bool) (m : Zig.Mem) : ∃ r, ((generated c 10).run x).run m = r := by
+      simp (maxSteps := 1200) only [air_sem, generated]
+      exact ⟨_, rfl⟩
+    exact true
+  | exact false
+
 /-- The body as a round of a loop, which has no tick here. -/
 def round : Bool := by
   first
@@ -194,7 +220,7 @@ def tries : Bool := by
   | exact false
 
 def checks : List (String × Bool) :=
-  [("straight", straight), ("branches", branches), ("panic", panic), ("unreachable", «unreachable»), ("cases", cases), ("chosen", chosen), ("values", values), ("round", round), ("try", tries), ("wrong", !wrong)]
+  [("straight", straight), ("branches", branches), ("panic", panic), ("unreachable", «unreachable»), ("cases", cases), ("chosen", chosen), ("values", values), ("adds", adds), ("throws", throws), ("round", round), ("try", tries), ("wrong", !wrong)]
 
 def main : IO UInt32 := do
   for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"

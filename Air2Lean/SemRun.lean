@@ -66,6 +66,30 @@ theorem afterRes_ite [BodyMonad M Tgt] (c : Prop) [Decidable c] (x y : Result α
 theorem afterMem_lift [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
     afterMem (StateT.lift x) k = afterRes (lead x) k := rfl
 
+/-! A `throw` of the generated code (`run_throwMM`, `run_throw`) drops what follows. -/
+
+theorem after_throwMem (e : Zig.Error) (k : α → σ → MemM β) : after (throw e : MemM (α × σ)) k = throw e := rfl
+theorem after_throwConc (e : Zig.Error) (k : α → σ → ConcM Tgt β) : after (throw e : ConcM Tgt (α × σ)) k = throw e := rfl
+theorem after_throwRes (e : Zig.Error) (k : α → σ → Result β) : after (throw e : Result (α × σ)) k = throw e := rfl
+
+/-! A step over the memory gives its value as soon as its result does: with `StateT.lift (f <$> x)` as it is, `simp` would
+visit what follows with a variable for the value, and again with `f` of the result's. -/
+
+theorem lift_map (f : α → β) (x : Result α) : (StateT.lift (f <$> x) : MemM β) = f <$> StateT.lift x := by
+  apply StateT.ext; intro m
+  simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
+theorem lift_bind (x : Result α) (f : α → Result β) :
+    (StateT.lift (x >>= f) : MemM β) = StateT.lift x >>= fun a => StateT.lift (f a) := by
+  apply StateT.ext; intro m
+  simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
+theorem lift_ite (c : Prop) [Decidable c] (x y : Result α) :
+    (StateT.lift (if c then x else y) : MemM α) = if c then StateT.lift x else StateT.lift y := by split <;> rfl
+theorem map_lift_throw (e : Zig.Error) (f : α → β) : (f <$> StateT.lift (throw e) : MemM β) = StateT.lift (throw e) := rfl
+theorem map_lift_stuck (f : α → β) : (f <$> StateT.lift stuck : MemM β) = StateT.lift stuck := rfl
+theorem after_lift_throw (e : Zig.Error) (k : α → σ → MemM β) :
+    after (StateT.lift (throw e) : MemM (α × σ)) k = StateT.lift (throw e) := rfl
+theorem after_lift_stuck (k : α → σ → MemM β) : after (StateT.lift stuck : MemM (α × σ)) k = StateT.lift stuck := rfl
+
 /-! A run in the place of `x`: its steps before `simp` visits it, with `k` after the last one. -/
 
 theorem after_run_ite (c : Prop) [Decidable c] (x y : StateT σ M α) (s : σ) (k : α → σ → M β) :
@@ -417,7 +441,8 @@ attribute [air_sem ↓] run_bind_after after_run_bind after_run_ite after_lead_i
 attribute [air_sem ↓] allocSlots_bind execBody_bind run_execBody after_bodyTo execTo execTo_ofExcept
 attribute [air_sem ↓] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
 attribute [air_sem] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons lead_eq
-attribute [air_sem high] after_done after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
+attribute [air_sem high] lift_map lift_bind lift_ite map_lift_throw map_lift_stuck after_lift_throw after_lift_stuck
+  after_throwMem after_throwConc after_throwRes after_done after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
   afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
 attribute [air_sem low] after_eq afterMem_eq afterRes_eq
 

@@ -28,6 +28,9 @@ RUNS = {
                              '| some x => after (lead ((liftR (throw x)).run fr)) k', 'panic'),
     'run-unreachable-goes-on': one('| .unreach => afterRes (lead (throw .illegal)) fun e => k e fr',
                                    '| .unreach => after (lead ((liftR (throw .illegal)).run fr)) k', 'unreachable'),
+    'run-throw-goes-on': one('  after_throwMem after_throwConc', '  after_throwConc', 'throws'),
+    # The value of a step over the memory as a variable, and then as the result's.
+    'run-value-late': one('high] lift_map lift_bind', 'high] lift_bind', 'adds'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 
