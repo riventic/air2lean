@@ -5456,7 +5456,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       v.sizeRules ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ dispatchSet f ctxs d ++
-    calleeLemmas ++ switchRules f ++ ["after_loop", "after_dispatch", "mapRes", "id_eq"]
+    calleeLemmas ++ switchRules f ++ ["Cert.after_loop", "Cert.after_dispatch", "mapRes", "id_eq"]
   let form := if rm.conc.isSome then "" else if rm.mem then "_mem" else "_pure"
   let pat := if rm.mem && rm.conc.isNone then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
   let simpAt (set : List String) (loc : String := "") : String :=
@@ -5475,7 +5475,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
           let exits := if rm.conc.isSome then s!"({exits})" else s!"(fun r hr => {exits} {if rm.mem then "_ " else ""}r hr)"
           let keeps := if l.keeps then s!"({d}_loop{l.id}_keeps {l.views}{holes l.captured} _)" else "(id_map _)"
           -- The last hole but one is the hypotheses of the loop's lemma.
-          s!" | with_reducible refine {name}{form} ({d}_loop{l.id} {l.call}{l.views}_ _ _ _ {" ".intercalate (List.replicate l.parts "_ rfl")} " ++
+          s!" | with_reducible refine Cert.{name}{form} ({d}_loop{l.id} {l.call}{l.views}_ _ _ _ {" ".intercalate (List.replicate l.parts "_ rfl")} " ++
             s!"{holes l.captured} _ ?_) {exits} {keeps} ?_"
         -- Without memory, the generated side maps the loop's result to one with the memory: never the loop alone.
         let rules := String.join (loops.flatMap fun l =>
@@ -5566,15 +5566,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         "  all_goals repeat (first", "    | with_reducible rfl"] ++
         (inner.filter (·.keeps)).flatMap (fun l =>
           let run := s!"{d}_loop{l.id}_keeps {l.views}{holes l.captured} _"
-          let run := if at_.isEmpty then s!"({run})" else s!"(kept_run ({run}) _)"
-          #[s!"    | ((first | with_reducible refine kept_bind {run} ?_ | with_reducible refine kept_map {run} ?_ | with_reducible refine kept_self {run} ?_)",
+          let run := if at_.isEmpty then s!"({run})" else s!"(Cert.kept_run ({run}) _)"
+          #[s!"    | ((first | with_reducible refine Cert.kept_bind {run} ?_ | with_reducible refine Cert.kept_map {run} ?_ | with_reducible refine Cert.kept_self {run} ?_)",
             s!"       rintro {pat}; cases e <;> {simpAt genSet})"]) ++
         #["    | (refine bind_congr fun _ => ?_)", "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)",
           s!"    | (split <;> {simpAt genSet})", "    | rfl)", "",
         s!"theorem {d}_loop{n}_all {vb}{xBinders} (s : {L}) :",
-        s!"    (Zig.loop (atKept {keep} ({app xs})) {again}).run s = {native} ∧",
+        s!"    (Zig.loop (Cert.atKept {keep} ({app xs})) {again}).run s = {native} ∧",
         s!"      mapRes id {keep} <$> {native} = {native} :=",
-        s!"  loop_kept{if rm.mem then "" else "_pure"} (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
+        s!"  Cert.loop_kept{if rm.mem then "" else "_pure"} (ρ := {keep}) (fun _ => rfl) (fun t => {proof}) s", "",
         s!"theorem {d}_loop{n}_keeps {vb}{xBinders} (s : {L}) : mapRes id {keep} <$> {native} = {native} :=",
         s!"  ({d}_loop{n}_all {va}{" ".intercalate ownXs.toList} s).2", ""]
     -- The equation of the loops from that of a round; with kept fields, of the loop of `atKept`.

@@ -18,9 +18,8 @@ in `Ctx.slots` and in the environment, and which a copy's field has from its sto
   follows the loop reads it.
 -/
 
-namespace Air2Lean.Sem
+namespace Air2Lean.Sem.Cert
 
-open Cert
 open Zig hiding Env
 open Lean.Order
 
@@ -273,4 +272,4 @@ dsimproc ↓ [air_sem] keepLoop (loopTo _ _ _) := fun e => return .done e
 attribute [air_sem ↓] after_loopTo
 attribute [air_sem] loopTo_then map_loopTo
 
-end Air2Lean.Sem
+end Air2Lean.Sem.Cert
