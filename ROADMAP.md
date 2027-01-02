@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(390 rows: 98 open, 292 closed); the open rows are [below](#open-engine-rows).
+(392 rows: 99 open, 293 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -243,7 +243,8 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-made-run-time](docs/engine-ledger.md#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | - |
 | [cert-shift-before-check](docs/engine-ledger.md#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | - |
 | [cert-unchecked-slicing](docs/engine-ledger.md#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | - |
-| [cert-packed-constant](docs/engine-ledger.md#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | - |
+| [cert-union-local-placement](docs/engine-ledger.md#row-cert-union-local-placement) | No certificate for a local union or packed value that only the semantics places in memory | - |
+| [cert-untagged-view](docs/engine-ledger.md#row-cert-untagged-view) | No certificate for a viewed slice whose items are `extern` or `packed` unions | - |
 | [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
 <!-- engine-ledger:open:end -->
 
@@ -297,7 +298,7 @@ recorded in the file named.
 | 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 | 2026-12-27 | A refused thread start may change the caller's `errno`: `WP.spawnFailureFrame`, `WP.spawnFailureRetains_fowned` and `WP.failedSpawnCleanup` say so, ten thread-start rules ask for `Conc.Proto.ErrnoStable`, OSK-02 gains the text. THR-10: if a detached thread still runs at `main`'s end, every thread that is left may take turns. New work resumes. | #1588 |
 | 2026-12-27 | V02 step 4: the canonicalizer stops the folds whose relation does not hold (`s[i].f`, then the whole-array item), and the translation follows the AIR. Taken by the coordinator under the standing approval of recommended options (2026-12-25); the maintainer may still object. | #1611, engine ledger |
-| 2027-01-01 | Three changes of the reference semantics, not implemented yet. SEM-07: a block per Zig type and value for an unnamed constant, none shared at size zero, and read-only globals may overlap where their bytes agree (option 3). SEM-06: a local stays a value in three more cases (a read-only copy that is only cast to another const pointer type; a packed struct that is only used field by field, where the proof holds; a slice copy of which only the length is read). `Sem.execFunc` checks that only the thread that holds a mutex unlocks it. | [note](docs/architecture-audit/2027-01-01-constant-addresses.md) |
+| 2027-01-01 | Three changes of the reference semantics; the first is implemented, the other two not yet. SEM-07: a block per Zig type and value for an unnamed constant, none shared at size zero, and read-only globals may overlap where their bytes agree (option 3). SEM-06: a local stays a value in three more cases (a read-only copy that is only cast to another const pointer type; a packed struct that is only used field by field, where the proof holds; a slice copy of which only the length is read). `Sem.execFunc` checks that only the thread that holds a mutex unlocks it. | [note](docs/architecture-audit/2027-01-01-constant-addresses.md) |
 
 ### Open for the maintainer
 

@@ -1,0 +1,324 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "untagged.viaCall",
+ "module": "root",
+ "src": {
+  "file": "untagged.zig",
+  "module": "untagged",
+  "decl_line": 204
+ },
+ "params": [
+  0,
+  1
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 28
+  },
+  {
+   "id": 3,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "untagged.makeWord",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 19
+  },
+  {
+   "id": 5,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 5,
+    "func": "untagged.wordInt",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 52
+  },
+  {
+   "id": 7,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 6,
+    "func": "untagged.loadWord",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 43
+  },
+  {
+   "id": 9,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 5,
+    "func": "untagged.wordInt",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "add_wrap",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 5
+    },
+    {
+     "inst": 9
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 12,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 10
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 3,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "union",
+   "name": "untagged.Word",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "n",
+     "ty": 1
+    },
+    {
+     "name": "f",
+     "ty": 8
+    },
+    {
+     "name": "b",
+     "ty": 9
+    },
+    {
+     "name": "s",
+     "ty": 10
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (u32) untagged.Word"
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (untagged.Word) u32"
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*const untagged.Word) untagged.Word"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "float",
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "array",
+   "len": 4,
+   "child": 11,
+   "sentinel": false,
+   "abi_size": 4,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "untagged.Parts",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "lo",
+     "ty": 12,
+     "offset": 0
+    },
+    {
+     "name": "hi",
+     "ty": 12,
+     "offset": 2
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

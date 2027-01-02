@@ -399,16 +399,17 @@ def floatFmt : Zig.FloatFmt → String
 partial def typeDepth (f : Func) (t : TyId) : Nat :=
   match f.types[t]? with
   | some (.struct _ _ fields) => 1 + fields.foldl (fun n (_, c) => max n (typeDepth f c)) 0
-  | some (.union _ _ _ fields) => 1 + fields.foldl (fun n (_, c) => max n (typeDepth f c)) 1
+  | some (.union _ _ (some _) fields) => 1 + fields.foldl (fun n (_, c) => max n (typeDepth f c)) 1
   | some (.tuple fields) => 1 + fields.foldl (fun n c => max n (typeDepth f c)) 0
   | some (.optional c) | some (.errorUnion _ c) | some (.vector _ c) | some (.array _ c _) | some (.future c) => 1 + typeDepth f c
   | _ => 1
 
 /-- Does a value of the type `t` hold a tagged union? The generated type of a union also has values with an
-undefined payload, which no AIR value of the type is (`Air2Lean/SemUnion.lean`). -/
+undefined payload, which no AIR value of the type is (`Air2Lean/SemUnion.lean`). Not so one without a tag: every
+value of its generated type is one of the AIR type (`Air2Lean/CertUntagged.lean`). -/
 partial def hasUnion (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some (.union ..) => true
+  | some (.union _ _ tag _) => tag.isSome
   | some (.struct _ _ fields) => fields.any fun (_, c) => hasUnion f c
   | some (.tuple fields) => fields.any (hasUnion f)
   | some (.optional c) | some (.errorUnion _ c) | some (.array _ c _) | some (.future c) => hasUnion f c
@@ -465,6 +466,13 @@ partial def fieldScalar? (f : Func) (t : TyId) : Option Scalar :=
 partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
   let valOk (inv : String) (sc : Scalar) : Scalar := { sc with
     ok := fun _ v => s!"valOk {printTy (f.types[t]?.getD .void)} {v} = true", inv := fun _ h => s!"{inv} {h}" }
+  -- A type with an encoding of its own name.
+  let named (x : String) : Scalar := {
+    lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
+    encF := s!"{x}.enc", decF := s!"{x}.dec",
+    dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
+    ok := fun air v => argTest air t v,
+    inv := fun air h => s!"({air}_{lawName f t}{t} {argFuel f t}).inv _ {h}" }
   match f.types[t]? with
   | some (.int s w) => some <| valOk "valOk_int" {
       lean := s!"BitVec {w}", enc := fun v => s!"(Value.int {bool s} {w} {v})",
@@ -577,26 +585,19 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
   | some (.struct n layout fields) => do
     if fields.any fun (_, c) => (fieldScalar? f c).isNone then none
     if layout == "packed" && (fields.isEmpty || (Sem.packable? f t).isNone || fields.any fun (_, c) =>
-        !(f.types[c]? matches some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.struct ..))) then
+        !(f.types[c]? matches some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.struct ..)
+          | some (.union _ "packed" none _))) then
       none
-    let x := structName n
-    some {
-      lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
-      encF := s!"{x}.enc", decF := s!"{x}.dec",
-      dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
-      ok := fun air v => argTest air t v,
-      inv := fun air h => s!"({air}_{lawName f t}{t} {argFuel f t}).inv _ {h}" }
+    some (named (structName n))
   -- A tagged union is the pair of its tag and its payload, an inductive type in the generated code
   -- (`unionDecls`).
   | some (.union n _ (some _) fields) => do
     if (Sem.unionAlts? f t).isNone || fields.isEmpty || fields.any fun (_, c) => (fieldScalar? f c).isNone then none
-    let x := unionName n
-    some {
-      lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
-      encF := s!"{x}.enc", decF := s!"{x}.dec",
-      dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
-      ok := fun air v => argTest air t v,
-      inv := fun air h => s!"({air}_{lawName f t}{t} {argFuel f t}).inv _ {h}" }
+    some (named (unionName n))
+  -- An `extern` or `packed` union is its bytes in both (`rawUnionDecls`), whatever its fields are.
+  | some (.union n layout none _) => do
+    guard (Sem.untaggedUnion f t && (Sem.layoutOf f t).isSome && (layout != "packed" || (Sem.packable? f t).isSome))
+    some (named (unionName n))
   -- A tuple is the aggregate of its fields, their right-nested product in the generated code (`Air2Lean/SemTuple.lean`).
   -- None of unions, as an array.
   | some (.tuple fields) => do
@@ -637,7 +638,7 @@ partial def structReason (f : Func) (t : TyId) : Option String :=
   | some (.tuple fields) => fields.findSome? (structReason f)
   | _ => none
 
-/-- The struct and tagged union types among the values of the types `ts` of `f`, through optionals, error
+/-- The struct and union types among the values of the types `ts` of `f`, through optionals, error
 unions, arrays and fields: a type after those of its fields. -/
 partial def structsIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
   let mut out : Array TyId := #[]
@@ -745,7 +746,7 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
   | some (.union _ _ (some tag) fields) =>
     if (Sem.unionAlts? f t).isNone || (Sem.unionOffsets? f t).isNone then some "a tagged union of another layout"
     else (#[tag] ++ fields.map (·.2)).findSome? (unstorable? f)
-  | some (.union ..) => some "an `extern` or `packed` union"
+  | some (.union ..) => if (Sem.encOf f.noBody 1 t).isSome then none else some "an `extern` or `packed` union of another layout"
   | some (.errorSet _) => if (Sem.errSetEncOf f t).isSome then none else some "an error of no declared set"
   | some (.errorUnion s p) => match unstorable? f p with
     | some r => some r
@@ -771,7 +772,11 @@ def isTuple (f : Func) (t : TyId) : Bool :=
 
 /-- A tagged union of the fragment (`scalar?`). -/
 def isUnion (f : Func) (t : TyId) : Bool :=
-  f.types[t]? matches some (.union ..) && (scalar? f t).isSome
+  f.types[t]? matches some (.union _ _ (some _) _) && (scalar? f t).isSome
+
+/-- An `extern` or `packed` union of the fragment (`scalar?`). -/
+def isRawUnion (f : Func) (t : TyId) : Bool :=
+  f.types[t]? matches some (.union _ _ none _) && (scalar? f t).isSome
 
 /-- A tagged union whose payloads hold none: what a load gives of it has a defined payload (`load_range`). -/
 def definedLoad (f : Func) (t : TyId) : Bool :=
@@ -851,14 +856,15 @@ partial def dictTys (f : Func) (t : TyId) : Array TyId :=
   | none => #[t]
 
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
-storable one but an integer, a `bool` or a plain pointer (`memValTy`). A carried value has one for each part. -/
+storable one but an integer, a `bool` or a plain pointer (`memValTy`). A carried value has one for each part. An
+`extern` or `packed` union has its own at every target (`Sem.encFor`). -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  Sem.hasDicts f && if isCarried f t then (uncarried? f t).isNone
+  (Sem.hasDicts f || isRawUnion f t) && if isCarried f t then (uncarried? f t).isNone
     else storable f t && (scalar? f t).isSome && !memValTy f t
 
 /-- What a reason about the type `t` in memory adds: the part of it that has no rule. -/
 def memNote (f : Func) (t : TyId) : String :=
-  if !Sem.hasDicts f then " (32-bit pointers at big endian)"
+  if !Sem.hasDicts f && !isRawUnion f t then " (32-bit pointers at big endian)"
   else if isCarried f t then s!": a value carried as bytes with {(uncarried? f t).getD "a part of another kind"}"
   else match unstorable? f t with
     | some r => s!": {r}"
@@ -869,6 +875,8 @@ partial def noPtrTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
   | some (.ptr ..) => false
   | some (.optional c) | some (.errorUnion _ c) | some (.array _ c _) | some (.future c) => noPtrTy f c
+  -- The bytes of an untagged union can be a pointer's, whatever its fields are.
+  | some (.union _ _ none _) => false
   | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.all fun (_, c) => noPtrTy f c
   | some (.tuple fields) => fields.all (noPtrTy f)
   -- The bytes of a carried value can be a pointer's.
@@ -951,13 +959,17 @@ def isEnumTy (f : Func) (t : TyId) : Bool :=
 def isPackedStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct _ "packed" _) && (scalar? f t).isSome
 
+/-- A packed struct or packed union of the fragment: a value whose bits are its meaning (`Sem.packedVal?`). -/
+def isPackedVal (f : Func) (t : TyId) : Bool :=
+  isPackedStruct f t || (isRawUnion f t && f.types[t]? matches some (.union _ "packed" _ _))
+
 /-- `==` of the optional type `t` has a rule (`Air2Lean/CertOptEq.lean`): it compares values (`Sem.plainEq`). -/
 def plainOptEq (f : Func) (t : TyId) : Bool :=
   (f.types[t]? matches some (.optional _)) && !Sem.optPtrTy f t && Sem.plainEqTy f f.types.size t && (scalar? f t).isSome
 
-/-- Is the backing integer `n` a value of the packed struct `t` of the fragment (`Sem.packedConst`)? -/
+/-- Is the backing integer `n` a value of the packed struct or union `t` of the fragment (`Sem.packedConst`)? -/
 def packedConst? (f : Func) (t : TyId) (n : Int) : Bool :=
-  isPackedStruct f t && (Sem.packable? f t).any fun d => d.inst.valid (Sem.litBV d.bits n)
+  isPackedVal f t && (Sem.packable? f t).any fun d => d.inst.valid (Sem.litBV d.bits n)
 
 /-- An exhaustive enum or a packed struct of the fragment: an atomic op on it goes through its bits
 (`Sem.Cert.PackedVia`). -/
@@ -981,7 +993,7 @@ def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
 
 /-- Do the bits of the type `t` have a rule that relates their two dictionaries (`packedLaw`)? -/
 def packedTy (f : Func) (t : TyId) : Bool :=
-  isIntTy f t || f.types[t]? matches some .bool || (Sem.floatTy? f t).isSome || isEnumTy f t || isPackedStruct f t
+  isIntTy f t || f.types[t]? matches some .bool || (Sem.floatTy? f t).isSome || isEnumTy f t || isPackedVal f t
 
 /-- A `bool` or an error: `==` compares the values (`Sem.plainEq`). -/
 def isPlainEq (f : Func) (t : TyId) : Bool := f.types[t]? matches some .bool | some (.errorSet _)
@@ -1007,7 +1019,7 @@ partial def castTy (f : Func) (t : TyId) : Bool :=
     | _ => false
 
 /-- Is a `@bitCast` from the type `s` to the type `t` a cast between bits that have a rule (`packedCastFacts`)? One of
-them is a packed struct, or from Zig 0.17 on an array or a vector. -/
+them is a packed struct or union, or from Zig 0.17 on an array or a vector. -/
 def packedCast (f : Func) (s t : TyId) : Bool :=
   s != t && castTy f s && castTy f t && !Sem.reprApplies f s t && !Sem.coerces f s t && (Sem.packedCast? f s t).isSome
 
@@ -1042,6 +1054,16 @@ def globalPtr (f : Func) : Val → Bool
   | .ptrConst t g _ => (f.ptrTy t || f.placeTy t) && ((f.globals[g]?).bind Global.block).isSome
   | _ => false
 
+/-- Why field `k` of the `extern` or `packed` union type `t` has no rule (`rawUnionFacts`). -/
+def rawFieldReason? (f : Func) (t : TyId) (k : Nat) : Option String := match f.types[t]? with
+  | some (.union _ layout none fields) => do
+    let some (_, ft) := fields[k]? | some "that the union does not have"
+    if (Sem.rawField? f t k).isNone then some "without a dictionary"
+    else if layout == "packed" then if castTy f ft then none else some "whose bits have no rule"
+    else if (fieldScalar? f ft).isNone || hasUnion f ft || hasDeclaredErr f ft then some "of a type outside the fragment"
+    else (unstorable? f ft).map (s!"of {·}")
+  | _ => some "of another type"
+
 /-- An operand the certificate fragment reads: an instruction, an integer, a value of an enum, `bool`
 or `void`, a pointer into a global, another constant with a value (`constOk`), or a constant
 of a struct, tuple, array or vector type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
@@ -1057,7 +1079,8 @@ def simpleVal (f : Func) : Val → Bool
   | v@(.optSome ..) | v@(.errUnionOk ..) | v@(.sliceConst ..) | v@(.ptrInt ..) => constOk f (scalar? f · |>.isSome) v
   | v@(.agg t _) => (isStruct f t || isArray f t || isVector f t || isTuple f t || f.types[t]? == some .ioGroup) &&
       (Sem.constAgg f.noBody v).run.isSome
-  | v@(.unionVal t ..) => isUnion f t && (Sem.constAgg f.noBody v).run.isSome
+  | v@(.unionVal t k _) => (isUnion f t || (isRawUnion f t && (rawFieldReason? f t k).isNone)) &&
+      (Sem.constAgg f.noBody v).run.isSome
   | .float t _ => (Sem.floatTy? f t).isSome
   | _ => false
 
@@ -1230,9 +1253,9 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     | .bool _ => true
     | v => v.constTy?.any ok
   let selector (v : Val) : Except String Unit := do
-    unless typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t ||
+    unless typed (fun t => isIntTy f t || isEnumTy f t || isPackedVal f t ||
         (f.types[t]? matches some .bool | some (.errorSet _))) v do
-      throw s!"inst {i.id}: a switch on a value that is no integer, enum, bool, error or packed struct of the fragment"
+      throw s!"inst {i.id}: a switch on a value that is no integer, enum, bool, error, packed struct or packed union of the fragment"
     unless v matches .inst _ do vals [v]
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`). A called function's result
   -- is defined (`definedReason?`), and so is the payload of a defined value (`definedSteps`).
@@ -1410,13 +1433,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     unless (Sem.overflowTy? f i.ty).any (·.1.isNone) do
       throw s!"inst {i.id}: an overflow builtin on vectors"
   | .cmp op a b => do
-    -- Two packed structs, `bool`s, errors or optionals of values by `==` and `!=` only, which is all that Zig has
+    -- Two packed structs or unions, `bool`s, errors or optionals of values by `==` and `!=` only, which is all that Zig has
     -- (`packedEqFacts`, `errEqFacts`, `optEqFacts`).
     let eq := op matches .eq | .ne
     unless (optPtr a && optPtr b) || ((eq || !(a matches .bool _)) &&
-          typed (fun t => isIntTy f t || isEnumTy f t || isFloat t || (eq && (isPackedStruct f t || isPlainEq f t || plainOptEq f t))) a) ||
+          typed (fun t => isIntTy f t || isEnumTy f t || isFloat t || (eq && (isPackedVal f t || isPlainEq f t || plainOptEq f t))) a) ||
         ((ptrOf a).isSome && (ptrOf b).isSome) do
-      throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats, `bool`s, errors, pointers, packed structs or optionals of the fragment"
+      throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats, `bool`s, errors, pointers, packed structs or unions or optionals of the fragment"
     vals [a, b]
   | .load p => do
     if let some t := placeOf p then return ← placeVal t i.ty
@@ -1612,16 +1635,22 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     vals [a]
     unless Sem.isErrorUnion f i.ty do throw s!"inst {i.id}: an error union outside the fragment"
   -- Structs as values (`Value.aggCons`): a field, and a struct of its fields.
-  | .structFieldVal a _ => do
+  | .structFieldVal a k => do
     vals [a]
+    if let some t := (match a with | .inst x => tyOfInst x | _ => a.constTy?).filter (isRawUnion f) then
+      if let some r := rawFieldReason? f t k then throw s!"inst {i.id}: a field of an `extern` or `packed` union {r}"
+      return
     -- A struct, a tuple, a tagged union, or the pair of an overflow builtin (of vectors too).
     unless typed (fun t => isStruct f t || isTuple f t || isUnion f t || (Sem.overflowTy? f t).any (·.1.isNone)) a do
-      throw s!"inst {i.id}: a field of a value that is no struct or tagged union of the fragment"
+      throw s!"inst {i.id}: a field of a value that is no struct or union of the fragment"
   | .unionTag a => do
     vals [a]
     unless typed (isUnion f) a do throw s!"inst {i.id}: the tag of a value that is no tagged union of the fragment"
-  | .unionInit _ a => do
+  | .unionInit k a => do
     vals [a]
+    if isRawUnion f i.ty then
+      if let some r := rawFieldReason? f i.ty k then throw s!"inst {i.id}: an `extern` or `packed` union with a field {r}"
+      return
     unless isUnion f i.ty do throw s!"inst {i.id}: a union outside the fragment"
   | .aggregateInit elems => do
     vals elems.toList
@@ -1785,13 +1814,13 @@ def memsetTys (f : Func) : Array TyId :=
     | _ => none
 
 /-- The type ids of the values of `f`: its parameters (the items of a slice parameter, which a view
-holds), its result, its instructions, its aggregate, payload and `undefined` constants (a packed struct can be one that
+holds), its result, its instructions, its aggregate, payload and `undefined` constants (a packed struct or union can be one that
 is written as its backing integer) and the items of its `@memset`s. -/
 def valueTypes (f : Func) : Array TyId :=
   f.params ++ f.params.filterMap (fun p => if f.plainSlice p then Sem.pointee? f p else none) ++ #[f.ret] ++
     ((allInsts f.body).flatMap fun i => #[i.ty] ++ (i.op.effects.values ++ i.op.effects.places).filterMap fun
       | .agg t _ | .unionVal t .. | .undef t | .optSome t _ | .errUnionOk t _ => some t
-      | .int t _ => if isPackedStruct f t then some t else none
+      | .int t _ => if isPackedVal f t then some t else none
       | _ => none) ++ memsetTys f
 
 /-- The optional and error union types behind the pointers of `f`'s payload operations (`Air2Lean/SemPayloadPtr.lean`),
@@ -2248,6 +2277,10 @@ def StructCtx.maps (c : StructCtx) (f : Func) (n : String) (ty : Ty) (fields : A
     s!"(fun t : {if k == 0 then "Unit" else " × ".intercalate tys} => (\{ {", ".intercalate
       (names.zipIdx.map fun (m, i) => s!"{m} := {proj i}")} } : {x}))")
 
+/-- The bytes of the generated type of the `extern` or `packed` union `n`, and the union of such bytes, as terms. -/
+def rawBytes (n : String) : String := s!"(fun u : {unionName n} => u.bytes)"
+def rawMk (n : String) : String := s!"(fun b => (⟨b⟩ : {unionName n}))"
+
 /-- The proof term of `Typed air (n + k) t _ _` (`n` a variable of the statement, `k ≥ 1` the levels
 left): the law of the type's kind. -/
 partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
@@ -2274,6 +2307,7 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   | some (.errorUnion _ p) => s!"(Typed.errUnion {at_} rfl rfl {sub p})"
   | some (.future p) => s!"(Typed.future {at_} rfl {sub p})"
   | some (.struct _ "packed" _) => s!"(Typed.packed {at_} rfl rfl {air}_packed{t})"
+  | some (.union n _ none _) => s!"(Typed.rawUnion {at_} (bytes := {rawBytes n}) (mk := {rawMk n}) rfl rfl rfl (fun _ => rfl))"
   | some ty@(.struct n _ fields) =>
     let (to, of) := c.maps f n ty fields
     let rec go : List TyId → String
@@ -2336,6 +2370,16 @@ def ViewParam.readErrs? (v : ViewParam) (f : Func) (air : String) : Option Strin
 def readsNeedErrs (structNames : Array (String × String)) (f : Func) : Bool :=
   (viewParams f structNames).toOption.any (·.any fun v => (v.readErrs? f "").isSome)
 
+/-- The bits and the size of the packed type `t`, and how it is stored. -/
+def packedStore? (f : Func) (t : TyId) : Option (Nat × Nat × Sem.PackedStore) := do
+  let (d, (size, _)) := (← Sem.packable? f t, ← Sem.layoutOf f t)
+  return (d.bits, size, Sem.packedStore f d.bits size)
+
+def storeTerm (s : Sem.PackedStore) : String :=
+  let order := match s.order with | .little => ".little" | .big => ".big"
+  let cap := match s.cap with | some n => s!"(some {n})" | none => "none"
+  s!"⟨{order}, {cap}, {bool s.padFirst}⟩"
+
 /-- The proof term of `Stored air.noBody (n + k) t _ _`, as `typedTerm`, for a `storable` type. -/
 partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) (union : String := "union") :
     String :=
@@ -2378,12 +2422,18 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     else if f.plainSlice p then s!"(Stored.optSlice{sliceAt} {at_} rfl rfl rfl{hs})"
     else s!"(Stored.opt {at_} rfl rfl rfl rfl rfl {sub p})"
   | some (.struct n "packed" _) => Id.run do
-    let (some d, some (size, _)) := (Sem.packable? f t, Sem.layoutOf f t) | return "?"
-    let s := Sem.packedStore f d.bits size
-    let order := match s.order with | .little => ".little" | .big => ".big"
-    let cap := match s.cap with | some n => s!"(some {n})" | none => "none"
-    return s!"(Stored.packed {at_} (g := {c.dict f t (structName n)}) (s := ⟨{order}, {cap}, {bool s.padFirst}⟩) rfl rfl " ++
+    let some (_, _, s) := packedStore? f t | return "?"
+    return s!"(Stored.packed {at_} (g := {c.dict f t (structName n)}) (s := {storeTerm s}) rfl rfl " ++
       s!"{air}_packed{t}.via rfl rfl (fun _ => rfl) (fun _ => rfl))"
+  | some (.union n layout none _) => Id.run do
+    let head := s!"{at_} (g := {c.dict f t (unionName n)}) (mk := {rawMk n})"
+    let raw := s!"(Stored.rawUnion {head} rfl rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))"
+    unless layout == "packed" do return raw
+    let some (bits, size, s) := packedStore? f t | return "?"
+    if bits == 8 * size then return raw
+    -- The padding bits of a packed union are those of a store.
+    let decode := if s.padFirst then "(fun _ => bind_pure_comp ..)" else "(fun _ => rfl)"
+    return s!"(Stored.paddedUnion {head} (s := {storeTerm s}) rfl rfl rfl rfl {air}_packed{t}.via rfl rfl (fun _ => rfl) {decode} (fun _ => rfl))"
   | some ty@(.struct n _ fields) =>
     let (to, of) := c.maps f n ty fields
     let rec go : List TyId → String
@@ -2463,6 +2513,7 @@ partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :
     s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
   match f.types[t]? with
   | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
+  | some (.union n _ none _) => some s!"{unionName n}.dec_enc"
   | some (.ptr ..) => if slice32 f t then some "toSlice32_wide" else none
   | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
   | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
@@ -2493,12 +2544,12 @@ def noPtrSetOf (f : Func) (tys vals : Array TyId) : String :=
   let encs := tys.toList.filterMap fun (t : TyId) =>
     match f.types[t]? with
     | some (.struct n ..) => some s!"{structName n}.enc"
-    | some (.union n ..) => if noPtrTy f t then some s!"{unionName n}.enc_noPtr" else none
+    | some (.union n _ (some _) _) => if noPtrTy f t then some s!"{unionName n}.enc_noPtr" else none
     | _ => none
   let has (p : Ty → Bool) := vals.any (hasKind f p)
   ", ".intercalate <| "Value.noPtr" ::
     (if encs.isEmpty && !has (· matches .optional _) then [] else ["noPtr_ofOpt"]) ++ encs ++
-    (if has (· matches .union ..) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
+    (if has (· matches .union _ _ (some _) _) || has (· matches .errorUnion ..) then ["noPtr_ofExcept"] else []) ++
     (if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]) ++
     (if has (· matches .vector ..) then ["Cert.noPtr_ofVec", "Cert.lanesAll_true"] else []) ++
     if hasTuples f then ["tupNil_eq", "tupLast_eq", "tupCons_eq"] else []
@@ -2510,6 +2561,39 @@ def noPtrSet (f : Func) : String :=
   noPtrSetOf f (structTys f) (f.params ++ items) ++
     (if items.any (f.types[·]? matches some .bool) then ", -Bool.exists_bool, -Bool.forall_bool" else "") ++
     if items.any (f.types[·]? matches some (.tuple _)) then ", -Prod.exists, -Prod.forall" else ""
+
+/-- The encoding and decoding of the `extern` or `packed` union `n` (`layout`): its bytes (`Air2Lean/CertUntagged.lean`).
+Folded: a step uses that the decoding undoes the encoding, and the facts of the fields (`rawUnionFacts`). -/
+def rawUnionDecls (c : StructCtx) (n layout : String) : Except String (Array String) := do
+  let some (_, lean) := c.structNames.find? (·.1 == n) | throw s!"the union {n} without a generated type"
+  let x := unionName n
+  return #[
+    s!"/-- untagged union `{n}`: its bytes. -/",
+    s!"abbrev {x} : Type := {c.ns}.{lean}",
+    s!"def {x}.enc (u : {x}) : Value := encRaw {rawBytes n} u",
+    s!"def {x}.dec (v : Value) : {x} := decRaw {rawMk n} v",
+    s!"theorem {x}.dec_enc (u : {x}) : {x}.dec ({x}.enc u) = u := decRaw_encRaw (fun _ => rfl) u",
+    s!"theorem {x}.noCell (u : {x}) : ({x}.enc u).noCell = true := (rfl)",
+    s!"theorem {x}.valOk \{n : String} \{fields : Array (String × TyId)} (u : {x}) : valOk (.union n {str layout} none fields) ({x}.enc u) = true := (rfl)",
+    s!"theorem {x}.storeAs \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)",
+    s!"    (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    storeAs.match_1 (motive := fun _ => motive) ({x}.enc u) int bool ptr other = other ({x}.enc u) := (rfl)",
+    -- The arms of a comparison, as `cmpPtr_ofOpt` and `cmpPure_ofOpt` (Air2Lean/CertOptEq.lean).
+    s!"theorem {x}.cmpPtr \{motive : Type} (u : {x}) (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    ptrOf?.match_1 (motive := fun _ => motive) ({x}.enc u) ptr other = other ({x}.enc u) := (rfl)",
+    s!"theorem {x}.cmpPure \{motive : Type} (u : {x}) (bool : Bool → motive)",
+    s!"    (float : (v : Value) → (fmt : Zig.FloatFmt) → (x : Zig.Float fmt) → v = .float fmt x → motive) (other : Value → motive) :",
+    s!"    evalPure.match_13 (motive := fun _ => motive) ({x}.enc u) bool float other = other ({x}.enc u) := (rfl)",
+    -- The selector of a `switch` and one of its items (`Sem.itemEq`).
+    s!"theorem {x}.selector (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → Zig.Result Value) (bool : Bool → Zig.Result Value)",
+    s!"    (err : String → Zig.Result Value) (ptr : Zig.Ptr → Zig.Result Value) (agg : Value → Value → Zig.Result Value) (other : Value → Zig.Result Value) :",
+    s!"    Value.selector.match_1 (motive := fun _ => Zig.Result Value) ({x}.enc u) int bool err ptr (fun bs => pure (.bytes bs)) agg other = pure ({x}.enc u) := (rfl)",
+    s!"theorem {x}.caseHit \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    caseHit.match_3 (motive := fun _ => motive) ({x}.enc u) int ptr other = other ({x}.enc u) := (rfl)",
+    s!"theorem {x}.itemEq \{motive : Type} (u v : {x}) (bool : Bool → Bool → motive) (err : String → String → motive)",
+    s!"    (other : Value → Value → motive) :",
+    s!"    itemEq.match_1 (motive := fun _ _ => motive) ({x}.enc u) ({x}.enc v) bool err other = other ({x}.enc u) ({x}.enc v) := (rfl)",
+    s!"attribute [local air_sem] {x}.dec_enc {x}.noCell {x}.valOk {x}.storeAs {x}.cmpPtr {x}.cmpPure {x}.selector {x}.caseHit {x}.itemEq", ""]
 
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
@@ -2618,12 +2702,17 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
       "  cases u <;> first | rfl | exact absurd rfl h"]
   return out ++ #[s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
-/-- The structs, enums and tagged unions among the type `t` and its fields, payloads or items, by Zig name: a type
+/-- The declarations of the union type `t` (`structTys`). -/
+def unionDeclsOf (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := match f.types[t]? with
+  | some (.union n layout none _) => rawUnionDecls c n layout
+  | _ => unionDecls c f t
+
+/-- The structs, enums and unions among the type `t` and its fields, payloads or items, by Zig name: a type
 after those of its parts. -/
 partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? with
   | some (.struct n _ fields) => fields.flatMap (fun (_, c) => namedIn f c) |>.push n
   | some (.enum n ..) => #[n]
-  | some (.union n _ (some tag) fields) => (#[tag] ++ fields.map (·.2)).flatMap (namedIn f) |>.push n
+  | some (.union n _ tag fields) => (tag.toArray ++ fields.map (·.2)).flatMap (namedIn f) |>.push n
   | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) => namedIn f c
   | some (.tuple fields) => fields.flatMap (namedIn f)
   | _ => #[]
@@ -2794,7 +2883,8 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let access (op : String) := if (namedDict? c.structNames f t).isSome then s!"@Zig.{op} {x} {dict}"
       else s!"Zig.{op}"
     let encFor := if f.types[t]? matches some (.future _) then "(encFor_future rfl rfl rfl)"
-      else if f.types[t]?.any isHandle then "(encFor_handle rfl rfl rfl)" else "(encFor_dict rfl rfl rfl)"
+      else if f.types[t]?.any isHandle then "(encFor_handle rfl rfl rfl)"
+      else if isRawUnion f t then "(encFor_raw rfl)" else "(encFor_dict rfl rfl rfl)"
     let undefOp := if (namedDict? c.structNames f t).isSome then access "storeUndef" else s!"Zig.storeUndef {x}"
     let setOp := if (namedDict? c.structNames f t).isSome then access "memset" else s!"Zig.memset (α := {x})"
     let loadOp := if (namedDict? c.structNames f t).isSome then access "load" else s!"Zig.load {x}"
@@ -2913,6 +3003,9 @@ def localReason (f : Func) (mem : Bool) (errSrc : ErrSource) : Except String (Ar
         throw "a function with a slice parameter and a pointer parameter"
       if let some why := restricted? f then
         throw s!"a function with a slice parameter and a parameter of {why}"
+      -- Nor does one hold the bytes of a pointer (`Sem.Value.noPtr`), which those of an untagged union can be.
+      if f.params.any fun p => !f.plainSlice p && (structsIn f #[p]).any (isRawUnion f) then
+        throw "a function with a slice parameter and a parameter of an `extern` or `packed` union"
       -- Its statement is for every memory (`GlobalsRo.of_noBlocks`).
       if f.globals.any (·.block.isSome) then
         throw "a function with a slice parameter that names a global (its block is an assumption on the memory, `Sem.GlobalsRo`)"
@@ -3261,6 +3354,19 @@ def certOpen (program : Program) (tn : String) : Except String CertModel := do
 def openTypes (program : Program) : Array String :=
   ((program.funcs[0]?.map (·.openFnTys)).getD #[]).filter program.isOpen
 
+/-- The generated code's `union_init` of the field `k` of the `extern` or `packed` union type `t` with the value `v`
+(`rawUnionInit`). -/
+def rawInitTerm? (c : StructCtx) (f : Func) (t : TyId) (k : Nat) (v : String) : Option String := do
+  let some (.union n layout none fields) := f.types[t]? | none
+  let (_, lean) ← c.structNames.find? (·.1 == n)
+  let (_, p) ← fields[k]?
+  let (size, _) ← Sem.layoutOf f t
+  let bigBits := if f.dialect.bigEndian && layout == "packed" then (Sem.packable? f t).map fun d => Sem.packedWidth f d.bits size
+    else none
+  some <| withStorageEnc c.structNames f.types f.errorSetBits p
+    (rawUnionInit s!"{c.ns}.{lean}" layout size v ((← fieldScalar? f p).lean) bigBits) f.layouts
+    (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)
+
 /-- The generated code's term of the constant `v` of a type of the fragment (`FCtx.resolveVal`). -/
 partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
   let typed (t : TyId) (s : String) := (fieldScalar? f t).map fun sc => s!"({s} : {sc.lean})"
@@ -3269,7 +3375,7 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
   match v with
   | .int t n => match f.types[t]? with
     | some (.int _ w) => some (tagLit w n)
-    | some (.struct _ "packed" _) => do typed t s!"Zig.Packed.ofBits {tagLit (← Sem.packable? f t).bits n}"
+    | some (.struct _ "packed" _) | some (.union _ "packed" none _) => do typed t s!"Zig.Packed.ofBits {tagLit (← Sem.packable? f t).bits n}"
     | _ => none
   | .float t bits => typed t s!"Zig.Float.ofBits ({bits} : BitVec {(← Sem.floatTy? f t).width})"
   | .bool b => some (bool b)
@@ -3286,8 +3392,9 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
     | some (tag, _) => some s!"{e}.{member ty tag}"
     | none => return s!"({e}.{helperLookup ty (c.structNames.map (·.2)) "mk"} (BitVec.ofInt {(← Sem.enumTag? f t).2} ({n})))"
   | .unionVal t k v => do
-    let some ty@(.union name _ _ fields) := f.types[t]? | none
+    let some ty@(.union name _ tag fields) := f.types[t]? | none
     let (m, p) ← fields[k]?
+    if tag.isNone then return ← rawInitTerm? c f t k (← constTerm c f v)
     let head := s!"{← named name}.{member ty m}"
     if f.types[p]? matches some .void then head else s!"({head} {← constTerm c f v})"
   | .agg t elems => do
@@ -3314,8 +3421,30 @@ def arrayConsts (f : Func) : List Val :=
       (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
     fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
 
+/-- The constants of `extern` and `packed` unions in the constant `v`, at any depth. -/
+partial def rawConstsIn (f : Func) (v : Val) : Array Val := match v with
+  | .unionVal t _ p => (if isRawUnion f t then #[v] else #[]) ++ rawConstsIn f p
+  | .agg _ elems => elems.flatMap (rawConstsIn f)
+  | .optSome _ v | .errUnionOk _ v => rawConstsIn f v
+  | _ => #[]
+
+/-- The constants of `extern` and `packed` unions of `f` that `rawUnionFacts` states. -/
+def rawConsts (f : Func) : List Val :=
+  ((allInsts f.body).flatMap fun i => if storesConst f i then #[] else
+    (i.op.effects.values ++ i.op.effects.places).flatMap (rawConstsIn f)).toList.eraseDups
+
+/-- The fields of `extern` and `packed` unions that `f` reads (`false`) or makes a union of (`true`). -/
+def rawFields (f : Func) : List (Bool × TyId × Nat) :=
+  let tys := instTys f
+  (((allInsts f.body).filterMap fun i => match i.op with
+    | .structFieldVal a k => ((valTy? tys a).filter (isRawUnion f)).map (false, ·, k)
+    | .unionInit k _ => if isRawUnion f i.ty then some (true, i.ty, k) else none
+    | _ => none).toList ++ (rawConsts f).filterMap fun | .unionVal t k _ => some (true, t, k) | _ => none).eraseDups
+
 /-- An array constant without a generated term (`constTerm`) is outside the fragment: `arrayFacts` cannot state its value. -/
 def arrayConstReason (c : StructCtx) (f : Func) : Except String Unit := do
+  if (rawConsts f).any (constTerm c f · |>.isNone) then
+    throw "an operand outside the fragment: a constant of an `extern` or `packed` union without a generated term"
   if (arrayConsts f).any (constTerm c f · |>.isNone) then
     throw "an operand outside the fragment: an array constant without a generated term"
 
@@ -4550,7 +4679,7 @@ def unionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
   let mut names := []
   let mut out := #[]
   for t in structTys f do
-    let some (.union _ _ _ fields) := f.types[t]? | continue
+    let some (.union _ _ (some _) fields) := f.types[t]? | continue
     names := names ++ [s!"{air}_union{t}"]
     out := out.push s!"theorem {air}_union{t} : unionTy {air} {t} = true := rfl"
     for k in [:fields.size] do
@@ -4574,6 +4703,80 @@ def unionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
     out := out.push s!"theorem {air}_untagged{t} : untaggedUnion {air} {t} = true ∧ unionOffsets? {air} {t} = none := ⟨rfl, rfl⟩"
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+
+/-- The proof that the constant `v` has the value of its generated term (`constTerm`): one of an `extern` or `packed`
+union by `rawUnionFacts`' rule of its field and the proof of its payload, one with such a union in it from its parts. -/
+partial def rawConstProof (c : StructCtx) (f : Func) (air : String) (v : Val) : Option String := do
+  let sub := rawConstProof c f air
+  if (rawConstsIn f v).isEmpty then
+    return match v with
+      | .int t _ => if isPackedVal f t then s!"({air}_packed{t}.const rfl rfl)" else "rfl"
+      | _ => "rfl"
+  match v with
+  | .agg _ elems =>
+    return s!"(constAgg_ofItems rfl {(← elems.mapM sub).foldr (fun p ps => s!"(constAggs_cons {p} {ps})") "constAggs_nil"})"
+  | .optSome _ v => return s!"(constAgg_ofSome rfl {← sub v})"
+  | .errUnionOk _ v => return s!"(constAgg_ofOk rfl {← sub v})"
+  | .unionVal t k p =>
+    if !isRawUnion f t then return s!"(constAgg_ofUnion rfl rfl {← sub p})"
+    let .union n _ _ fields ← f.types[t]? | none
+    let a ← constTerm c f p
+    let (_, ft) ← fields[k]?
+    let sc ← fieldScalar? f ft
+    let back := s!"({(leftInverse? c f ft).getD "(fun _ => rfl)"} {a})"
+    let init := s!"(fun a : {sc.lean} => {← rawInitTerm? c f t k "a"})"
+    some <| s!"((constAgg_rawUnion rfl {← sub p}\n    ({air}_rawInit{t}_{k} {sc.enc a} (congrArg {sc.encF} {back}))).trans\n" ++
+      s!"    (congrArg (fun a => pure ({unionName n}.enc ({init} a))) {back}))"
+  | _ => none
+
+/-- The generated read of the field `k` of the `extern` or `packed` union type `t`. -/
+def rawGet? (c : StructCtx) (f : Func) (t : TyId) (k : Nat) : Option String := do
+  let some ty@(.union n _ none fields) := f.types[t]? | none
+  let (_, lean) ← c.structNames.find? (·.1 == n)
+  some s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) s!"get_{(← fields[k]?).1}"}"
+
+/-- The `extern` and `packed` unions of `f` (`Air2Lean/CertUntagged.lean`): that each is one, a read of a field and
+`union_init` as the generated code has them, and the value of each constant. -/
+def rawUnionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
+  let mut out := #[]
+  let mut names := []
+  for t in (structTys f).filter (isRawUnion f) do
+    names := names ++ [s!"{air}_raw{t}"]
+    out := out.push s!"theorem {air}_raw{t} : structTy {air} {t} = false ∧ unionTy {air} {t} = false ∧ untaggedUnion {air} {t} = true := ⟨rfl, rfl, rfl⟩"
+  for (make, t, k) in rawFields f do
+    let some (.union n layout none fields) := f.types[t]? | continue
+    let some (_, p) := fields[k]? | continue
+    let some sc := fieldScalar? f p | throw s!"function {f.name}: a field of the union {n} without a rule"
+    let x := unionName n
+    let big := f.dialect.bigEndian
+    -- The dictionary of a field of an `extern` union, and its values, by the rules of a value in memory.
+    let fuel := argFuel f p
+    let stored := s!"((fun n : Nat => {storedTerm c f air (typeDepth f p) p}) {fuel})"
+    let typed := s!"((fun n : Nat => {typedTerm c f air (typeDepth f p) p}) {fuel})"
+    let (rule, field, value) := if layout == "packed" then ("pkd", s!"rfl {air}_packed{p}.via", "")
+      else ("ext", s!"rfl rfl rfl (by decide +kernel) rfl {stored}", s!" {typed}")
+    if make then
+      let some term := rawInitTerm? c f t k "a" | throw s!"function {f.name}: a `union_init` of {n} without a generated term"
+      let proof := if layout == "packed" && !big then "(fun a => (initOf_little a).symm)" else "(fun _ => rfl)"
+      names := names ++ [s!"{air}_noTag{t}_{k}", s!"{air}_rawInit{t}_{k}"]
+      out := out ++ #[s!"theorem {air}_noTag{t}_{k} : unionTagVal? {air} {t} {k} = none := (rfl)",
+        s!"theorem {air}_rawInit{t}_{k} (w : Value) (h : Encodes {sc.encF} {sc.decF} w) :\n    rawInit {air} {t} {k} w = pure ({x}.enc ((fun a : {sc.lean} => {term}) ({sc.decF} w))) :=\n" ++
+          s!"  rawInit_{rule} (bytes := {rawBytes n}) {field}{value} (init := fun a : {sc.lean} => {term}) {proof} h"]
+    else
+      let proof := if layout == "packed" && !big then "(fun u => (getOf_little u.bytes).symm)" else "(fun _ => rfl)"
+      let some get := rawGet? c f t k | continue
+      names := names ++ [s!"{air}_rawField{t}_{k}"]
+      out := out.push <| s!"theorem {air}_rawField{t}_{k} (u : {x}) : rawFieldVal {air} {t} {k} ({x}.enc u) = {sc.encF} <$> {get} u :=\n" ++
+        s!"  rawFieldVal_{rule} (bytes := {rawBytes n}) {field} (get := {get}) {proof} u"
+  for (v, i) in (rawConsts f).toArray.zipIdx do
+    let (some t, some term, some proof) := (v.constTy?, constTerm c f v, rawConstProof c f air v) |
+      throw s!"function {f.name}: a constant of an untagged union without a generated term"
+    let some sc := scalar? f t | continue
+    names := names ++ [s!"{air}_rawConst{i}"]
+    out := out.push s!"{itemsOption (constItems v)}theorem {air}_rawConst{i} : constAgg {air}.noBody {printVal v} =\n    pure {sc.enc term} :=\n  {proof}"
+  if names.isEmpty then return #[]
+  let all := " ".intercalate names
+  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- What each payload operation of `f` is in the generated code: ZigLean's operation at the generated dictionary of the
 payload, which has the size and the alignment of the interpreter's (`Stored`). -/
@@ -4685,7 +4888,11 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
     let some term := constTerm c f v | throw s!"function {f.name}: an array constant without a generated term"
     names := names ++ [s!"{air}_array{k}"]
     -- That an error is one of its declared set compares names, which `rfl` unfolds only so.
-    let proof := if v.constTy?.any (hasDeclaredErr f) then "by with_unfolding_all rfl" else "rfl"
+    let proof ← if v.constTy?.any (hasDeclaredErr f) then pure "by with_unfolding_all rfl" else
+      if (rawConstsIn f v).isEmpty then pure "rfl" else
+        match rawConstProof c f air v with
+        | some proof => pure proof
+        | none => throw s!"function {f.name}: an array constant with an untagged union without a proof"
     out := out.push s!"{itemsOption (constItems v)}theorem {air}_array{k} : constAgg {air}.noBody {printVal v} =\n    pure {sc.enc term} := {proof}"
   for i in allInsts f.body do
     let .aggregateInit elems := i.op | continue
@@ -4720,6 +4927,9 @@ partial def packedDict? (f : Func) (t : TyId) : Option String := do
     let (s, w) ← Sem.enumTag? f t
     some s!"(enumPacked {bool s} {w} {bool exhaustive} {arr (fun (a, v) => s!"({str a}, {v})") fields})"
   | .struct _ "packed" fields => some s!"(structPacked [{", ".intercalate (← fields.toList.mapM fun (_, c) => packedDict? f c)}])"
+  | .union _ "packed" none _ =>
+    let (bits, size, _) ← packedStore? f t
+    some s!"(unionPacked {if f.dialect.bigEndian then ".big" else ".little"} {Sem.packedWidth f bits size} {bits} {size})"
   | .array n c false | .vector n c => some s!"(structPacked (List.replicate {n} {← packedDict? f c}))"
   | _ => none
 
@@ -4758,6 +4968,12 @@ def packedLaw (c : StructCtx) (f : Func) (air : String) (t : TyId) : Option Stri
         let sure := if packedHasEnum f.types p then "nofun" else "(fun _ _ => rfl)"
         if ps.isEmpty then s!"(.last {chk} {air}_packed{p} {sure})" else s!"(.cons {chk} {air}_packed{p} {sure} {go ps})"
     some s!"Cert.PackedLaw.struct (toFields := {to}) (ofFields := {of})\n    {go (fields.toList.map (·.2))}\n    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)"
+  | .union n "packed" none _ =>
+    let (bits, size, s) ← packedStore? f t
+    -- The bytes of the backing integer, as the generated instance writes them.
+    let ofBits := if s.padFirst then "(fun _ => rfl)"
+      else if f.dialect.bigEndian then "(fun b => (ofArray_intBytesOf _ b).symm)" else "(fun b => (ofArray_padTo _ (Zig.intBytes b)).symm)"
+    some s!"Cert.PackedLaw.union (size := {size}) (m := {Sem.packedWidth f bits size}) (bytes := {rawBytes n}) (mk := {rawMk n})\n    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) {ofBits} (fun _ => rfl)"
   | .array _ c false => some s!"Cert.PackedLaw.arr {air}_packed{c} {packedMask f c} rfl"
   | .vector _ c => some s!"Cert.PackedLaw.vec {air}_packed{c} {packedMask f c} rfl"
   | _ => none
@@ -4768,50 +4984,51 @@ partial def packedIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
   for t in ts do
     if castTy f t then
       let inner : Array TyId := match f.types[t]? with
-        | some (.struct _ _ fields) => packedIn f (fields.map fun (p : String × TyId) => p.2)
+        | some (.struct _ _ fields) | some (.union _ _ _ fields) => packedIn f (fields.map fun (p : String × TyId) => p.2)
         | some (.array _ c _) | some (.vector _ c) => packedIn f #[c]
         | _ => #[]
       for c in inner.push t do unless out.contains c do out := out.push c
   return out
 
-/-- The packed structs that `f` compares: by `==` or `!=`, or as the selector of a `switch`. -/
+/-- The packed structs and unions that `f` compares: by `==` or `!=`, or as the selector of a `switch`. -/
 def packedEqTys (f : Func) : Array TyId :=
   let tys := instTys f
   ((allInsts f.body).filterMap fun i => match i.op with
-    | .cmp _ a _ | .switchBr a .. | .loopSwitchBr a .. => (valTy? tys a).filter (isPackedStruct f)
+    | .cmp _ a _ | .switchBr a .. | .loopSwitchBr a .. => (valTy? tys a).filter (isPackedVal f)
     | _ => none).toList.eraseDups.toArray
 
 /-- The types of the flags of `f`'s calls of OS rows. -/
 def osFlagTys (f : Func) : Array TyId := ((osFlagVals f).filterMap (valTy? (instTys f))).toList.eraseDups.toArray
 
-/-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
+/-- The types whose bits `f` reads, writes or casts, and its packed structs and unions (`packedIn`). -/
 def packedTys (f : Func) : Array TyId :=
   packedIn f (bitsTys f ++ osFlagTys f ++ (atomicTys f).filter (atomicBits f) ++ (packedCasts f).flatMap (fun (s, t) => #[s, t]) ++ packedEqTys f ++
-    (structTys f ++ readTys f ++ writtenTys f).filter (isPackedStruct f))
+    (structTys f ++ readTys f ++ writtenTys f).filter (isPackedVal f))
 
-/-- The packed structs in the constant `v` that are written as their backing integers. -/
+/-- The packed structs and unions in the constant `v` that are written as their backing integers. -/
 partial def packedConsts (f : Func) (v : Val) : Array (TyId × Int) := match v with
-  | .int t n => if isPackedStruct f t then #[(t, n)] else #[]
+  | .int t n => if isPackedVal f t then #[(t, n)] else #[]
   | .agg _ elems => elems.flatMap (packedConsts f)
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => packedConsts f v
   | _ => #[]
 
-/-- The theorems `{air}_packed{t}` of `packedLaw`, and as facts of `f` the dictionary of each packed struct and the
+/-- The theorems `{air}_packed{t}` of `packedLaw`, and as facts of `f` the dictionary of each packed struct and union and the
 value of each constant that is a backing integer. -/
 def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
   let laws := (packedTys f).filterMap fun t => do
     let (D, law, sc) := (← packedDict? f t, ← packedLaw c f air t, ← scalar? f t)
     some s!"theorem {air}_packed{t} : Cert.PackedLaw {D} (inferInstance : Zig.Packed ({sc.lean}) ({D}).bits) {sc.encF} {sc.decF} :=\n  {law}"
   -- Also without the body, as a constant reads the type (`Sem.constAgg`).
-  let dicts := ((packedTys f).filter (isPackedStruct f)).flatMap fun t => match packedDict? f t with
+  let dicts := ((packedTys f).filter (isPackedVal f)).flatMap fun t => match packedDict? f t with
     | some D => #[("packable", air), ("packableRaw", s!"{air}.noBody")].map fun (n, a) =>
       (s!"{air}_{n}{t}", s!"theorem {air}_{n}{t} : packable? {a} {t} = some {D} := rfl")
     | none => #[]
   let consts := (allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (packedConsts f)
-  let made := consts.toList.eraseDups.toArray.zipIdx.filterMap fun ((t, n), k) => do
+  let made := consts.toList.eraseDups.toArray.zipIdx.flatMap fun ((t, n), k) => Option.getD (dflt := #[]) do
     let (sc, term) := (← scalar? f t, ← constTerm c f (.int t n))
-    some (s!"{air}_packedConst{k}", s!"theorem {air}_packedConst{k} : packedConst {air} {t} {int n} = pure ({sc.encF} {term}) :=\n" ++
-      s!"  {air}_packed{t}.const rfl rfl")
+    some <| #[("packedConst", air), ("packedConstRaw", s!"{air}.noBody")].map fun (name, a) =>
+      (s!"{air}_{name}{k}", s!"theorem {air}_{name}{k} : packedConst {a} {t} {int n} = pure ({sc.encF} {term}) :=\n" ++
+        s!"  {air}_packed{t}.const rfl rfl")
   let facts := dicts ++ made
   laws ++ facts.map (·.2) ++ if facts.isEmpty then #[] else
     #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map (·.1))}", ""]
@@ -4831,7 +5048,7 @@ def castBits (f : Func) (t : TyId) : String × String :=
   | some .bool => ("pure (if x then 1#1 else 0#1)", det)
   | some (.float w) => ("Zig.Float.toBits? x", s!"Cert.bits_float (fmt := .f{w})")
   | some (.enum n ..) => (s!"pure ({enumName n}.bits x)", det)
-  | some (.struct ..) =>
+  | some (.struct ..) | some (.union ..) =>
     if packedHasMask f.types t then ("Zig.Packed.toBits? x", "fun _ => rfl") else ("pure (Zig.Packed.toBits x)", det)
   | some (.array n c _) => lanes n c "x" ""
   | some (.vector n c) => lanes n c "x.lanes" "v"
@@ -4905,6 +5122,17 @@ def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}", ""]
 
+/-- The packed union type `t`, named `n`, of its backing integer `x`, which the translator makes as of a field
+(`rawUnionInit`), and the proof that it is the one of the bits of `x`. -/
+def unionOfInt (f : Func) (t : TyId) (n : String) : String × String :=
+  let (bits, size, padFirst) := match packedStore? f t with
+    | some (bits, size, s) => (bits, size, s.padFirst)
+    | none => (0, 0, false)
+  let (init, rule) := if !f.dialect.bigEndian then ("init", "init_int")
+    else if padFirst then (s!"initOf .big {8 * size}", "initOf_int_full") else (s!"initOf .big {bits}", "initOf_int")
+  (s!"pure (⟨Zig.PackedU.{init} {size} x⟩ : {unionName n})",
+    s!"fun x => (Cert.cast_ofDet (fun _ => rfl) rfl x).trans (congrArg (fun b => pure ({rawMk n} b)) ({rule} x).symm)")
+
 /-- What a step of `f` rewrites its `@bitCast`s through the bits by (`Air2Lean/CertPackedCast.lean`): the two
 dictionaries of each (`Sem.packedCast?`), and the cast as the text that the translator writes for the two types
 (`Emit.lean`'s `.bitcast`): `Zig.Packed.bitCast`, `Zig.Packed.toBits?` or `toBits`, or `Zig.Packed.ofBits?`. To an
@@ -4958,6 +5186,7 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
         else match f.types[s]?, f.types[t]? with
         | _, some (.int ..) =>
           if det then (s!"pure {bits}", "Cert.cast_toInt_det (fun _ => rfl) rfl") else ("Zig.Packed.toBits? x", "Cert.cast_toInt rfl")
+        | some (.int ..), some (.union n ..) => unionOfInt f t n
         | some (.int ..), _ | some (.enum ..), _ =>
           (s!"Zig.Packed.ofBits? (α := {b.lean}) {bits}", "Cert.cast_ofDet (fun _ => rfl) rfl")
         | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
@@ -5151,14 +5380,14 @@ def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run d
     early := early ++ [s!"{air}_osConst{k}"]
     -- A backing integer has its value by the law of its type, as in `packedFacts`.
     let value := match v with
-      | .int _ n => if isPackedStruct f t then
+      | .int _ n => if isPackedVal f t then
           s!"\n    (show packedConst {air} {t} {int n} = pure ({sc.encF} {term}) from {air}_packed{t}.const rfl rfl)" else "rfl"
       | _ => "rfl"
     out := out.push s!"theorem {air}_osConst{k} (env : Env) : bits32 {air} env {printVal v} = pure {bits} :=\n  Cert.bits32_of {air}_packed{t}.via rfl (fun x => {g}) (fun _ => rfl) rfl {value}"
   for t in osFlagTys f do
     let (some D, some sc, some bits) := (packedDict? f t, scalar? f t, osBitsTerm c f t true "x") | continue
     -- `packedFacts` states the dictionary of a packed struct.
-    unless isPackedStruct f t do
+    unless isPackedVal f t do
       early := early ++ [s!"{air}_osDict{t}"]
       out := out.push s!"theorem {air}_osDict{t} : packable? {air} {t} = some {D} := rfl"
     late := late ++ [s!"{air}_osFlags{t}"]
@@ -5193,7 +5422,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   let always := packedFacts c f air ++ withinFacts c f air
   unless folded f do return always
   return always ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
-    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
+    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← rawUnionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ coerceFacts f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++ errEqFacts f air ++ optEqFacts f air ++
     osFacts c f air ++ constStoreFacts c f air ++ madeFacts c f air
 
@@ -7932,6 +8161,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if valued.any fun f => hasAggregates f || f.params.any (byValue f) then "\nimport Air2Lean.SemStruct" else "") ++
       (if valued.any hasTuples then "\nimport Air2Lean.SemTuple" else "") ++
       (if valued.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion\nimport Air2Lean.SemDefined" else "") ++
+      (if valued.any fun f => (structTys f).any (isRawUnion f) then "\nimport Air2Lean.CertUntagged" else "") ++
       (if valued.any (fun f => hasArrays f || checksBounds f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if valued.any fun f => narrowPtr f && hasAggregates f then "\nimport Air2Lean.SemSlice32" else "") ++
@@ -8065,7 +8295,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     for t in structTys f do
       let some (n, decls) := (match f.types[t]? with
         | some (.struct n ..) => some (n, structDecls)
-        | some (.union n ..) => some (n, unionDecls)
+        | some (.union n ..) => some (n, unionDeclsOf)
         | _ => none : Option (String × (StructCtx → Func → TyId → Except String (Array String)))) | continue
       unless declared.contains n do
         declared := declared.push n
@@ -8076,6 +8306,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ (← localFacts f (airName f))
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
+  -- The facts have opened the encodings and the fields of untagged unions. Later only the facts count, and a unification
+  -- that fails would compute the bytes of a constant.
+  let raw := (frag.flatMap fun (f : Func) =>
+    (structTys f).filterMap (fun (t : TyId) => match f.types[t]? with
+      | some (.union n _ none _) => some s!"{unionName n}.enc"
+      | _ => none) ++
+    (rawFields f).toArray.filterMap fun (make, t, k) => if make then none else rawGet? structs f t k).toList.eraseDups
+  unless raw.isEmpty do lines := lines ++ #[s!"attribute [local irreducible] {" ".intercalate raw}", ""]
   let callStep (f g : Func) : Option DefinedStep :=
     let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) g
     let errs := if (structs.errs f).contains (.call g.name) && errLaws.any (·.name == g.name) then some (of .errs) else none

@@ -3612,13 +3612,6 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindAct fc env inst.id
         s!"Zig.Packed.bitCast ({fc.emitTyOf inst.ty}) ({rv a} : {fc.emitValTy a})"
       (env, some l)
-    else if isPackedU (fc.valTy a) then
-      -- A packed union to its backing integer: the bits of its bytes.
-      let get := match (fc.valTyId? a).bind fc.packedUBigBits with
-        | some w => packedUOp true w "get"
-        | none => "Zig.PackedU.get"
-      let expr := s!"{get} ({fc.emitTyOf inst.ty}) {rv a}.bytes"
-      let (env, l) := bindAct fc env inst.id expr; (env, some l)
     else if isPackedU (fc.tyOfId inst.ty) then
       -- A backing integer to a packed union (0.16.0 `union_init`: every field has its width).
       let size := (fc.layouts[inst.ty]?.bind (·.size)).getD 0
@@ -3626,8 +3619,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id
         (rawUnionInit u "packed" size (rv a) (fc.emitValTy a) (fc.packedUBigBits inst.ty))
       (env, some l)
-    else if isPacked (fc.valTy a) then
-      -- A packed struct to its backing integer (`.unspecified` for a NaN field's bits).
+    else if isPacked (fc.valTy a) || isPackedU (fc.valTy a) then
+      -- A packed struct or union to its backing integer (`.unspecified` for an undetermined bit: of a NaN field, or
+      -- undefined in the union's bytes).
       let toBits := if (fc.valTyId? a).any (packedHasMask fc.types) then
         Rhs.act s!"Zig.Packed.toBits? {rv a}" else .val s!"(Zig.Packed.toBits {rv a})"
       let (env, l) := bindLet fc env inst.id toBits; (env, some l)

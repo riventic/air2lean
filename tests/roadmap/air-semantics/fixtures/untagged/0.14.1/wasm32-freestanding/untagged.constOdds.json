@@ -1,0 +1,203 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "untagged.constOdds",
+ "module": "root",
+ "src": {
+  "file": "untagged.zig",
+  "module": "untagged",
+  "decl_line": 142
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 10,
+   "tag": "store",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "ty": 2,
+     "elems": [
+      {
+       "ty": 3,
+       "utag": {
+        "ty": 4,
+        "enum": "0"
+       },
+       "uval": {
+        "ty": 5,
+        "val": "1"
+       }
+      },
+      {
+       "ty": 3,
+       "utag": {
+        "ty": 4,
+        "enum": "1"
+       },
+       "uval": {
+        "ty": 6,
+        "val": "-2"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "ty": 1,
+     "val": "{}"
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 2,
+   "child": 3,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "union",
+   "name": "untagged.Odd",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "u",
+     "ty": 5
+    },
+    {
+     "name": "i",
+     "ty": 6
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(untagged.Odd).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 8,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "u",
+     "value": "0"
+    },
+    {
+     "name": "i",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 24,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 24,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}
