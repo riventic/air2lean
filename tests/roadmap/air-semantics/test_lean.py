@@ -203,7 +203,7 @@ NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     # after the pointer), also in an array or a struct.
     'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull '
     # Casts from and to a `?*T`, the payload of one behind a pointer, a union's field and parent pointers.
-    'boxSet fromOptional nodeRoundTrip optEq optFromOrdinary optPayloadPtr parentFirst parentSecond').split())]
+    'boxSet fromOptional nodeRoundTrip optEq optFromOrdinary optPayloadPtr pairFirst pairMake parentFirst parentSecond').split())]
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -1293,7 +1293,7 @@ ERR_STORE_MUTANTS = {
         'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
         'err-store-outside-set': ('source', 'if i2 then (do\n        pure (.ret (.error "Bad"',
-                                  'if i2 then (do\n        pure (.ret (.error "Nope"', ['step', 'errs']),
+                                  'if i2 then (do\n        pure (.ret (.error "Nope"', 'step', 'errs'),
         'err-store-call-other-argument': ('calledWith', 'pick p1 p2', 'pick (p1 + 1) p2'),
         'err-store-copy-other-place': ('copied', '2 p0 i2)\n    pure .ret) : Zig.MM copiedLocals', '2 p1 i2)\n    pure .ret) : Zig.MM copiedLocals'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),

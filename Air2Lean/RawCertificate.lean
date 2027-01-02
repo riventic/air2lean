@@ -370,7 +370,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let ms := modelsOf fs
     lines := lines ++ #[s!"def rawNames_{n} : Table := {names fs}", "",
       s!"def rawCalled_{n} : Table := rawNames_{n}{if ms.isEmpty then "" else s!" ++ {list str ms.toArray}"}", "",
-      s!"{PolicyCert.depth raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
+      s!"{PolicyCert.listBudget raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
       s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
       s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
       s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of {ticks fs})",
@@ -379,7 +379,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
   if plain.any fun f => has? f then
     let ms := modelsOf plain
-    lines := lines ++ #[s!"{PolicyCert.depth raw.funcs.size}theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
+    lines := lines ++ #[s!"{PolicyCert.listBudget raw.funcs.size}theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
       s!"  closed_of_calls {calls "source" plain}", ""]
   for f in mems do
     let .ok r := relOf f | continue
@@ -418,7 +418,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       lines := lines ++ #[s!"def {table} : Table := {names ps}", "", s!"def {concTable} : Table := {names cs}", ""]
     let stmt (p t c : String) := s!"runConc {T} {p} {t} {c} n args"
     lines := lines ++ #[
-      s!"{PolicyCert.depth raw.funcs.size}theorem raw_conc_{n} (n : String) (args : List Value) :",
+      s!"{PolicyCert.listBudget raw.funcs.size}theorem raw_conc_{n} (n : String) (args : List Value) :",
       s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
       #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
         s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
