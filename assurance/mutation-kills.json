@@ -2443,6 +2443,41 @@
       },
       "entry_sha256": "dfcec30f650208d8a9ea9bb116a60fc9defa787e9317071aab126bfa5d7cb5b2"
     },
+    "tests/roadmap/air-semantics/looplocal_certificates.py#loop-reads-inner-block": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/looplocal_certificates.py"
+      },
+      "entry_sha256": "188b6fd4431983ae74cae08aef623d5618133186d62200bc8b0dd78fbd61ce39"
+    },
+    "tests/roadmap/air-semantics/looplocal_certificates.py#loop-sets-copy": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/looplocal_certificates.py"
+      },
+      "entry_sha256": "139a5c69bcc4c22c2430a61bfcf3d01ca2c7c89f2ff6ce21a783200dfb6df397"
+    },
+    "tests/roadmap/air-semantics/looplocal_certificates.py#loop-sets-outer-block": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/looplocal_certificates.py"
+      },
+      "entry_sha256": "df6d51664675371c17589d79f1dceb5885f6a550ebd9a84709c272660193f5de"
+    },
+    "tests/roadmap/air-semantics/looplocal_certificates.py#loop-stores-outer-block": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/looplocal_certificates.py"
+      },
+      "entry_sha256": "d791dfa83e3dd569914d1fe93234fc0f6ccac4e43bae4996cccaacaf03c908fc"
+    },
+    "tests/roadmap/air-semantics/looplocal_certificates.py#second-loop-other-start": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/looplocal_certificates.py"
+      },
+      "entry_sha256": "4dd9e42234405e973adce56bab17c195437474049d7ce069673d7a05b4a4c718"
+    },
     "tests/roadmap/air-semantics/mutations.py#abs-int-identity": {
       "killed_by": {
         "kind": "check",

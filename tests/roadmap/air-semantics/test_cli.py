@@ -148,7 +148,7 @@ def claim_trusted(text, needs_le):
 # Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
 # definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
 SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
-              'iogroup.add', 'iogroup.groupCounter', 'threads.claimOnce', 'threads.xchgRace'}
+              'iogroup.add', 'iogroup.groupCounter', 'threads.claimOnce', 'threads.parallelCounter', 'threads.xchgRace'}
 # Certified functions without a theorem about the exported function, and the reason in the certificate.
 RAW_OUTSIDE = {}
 
