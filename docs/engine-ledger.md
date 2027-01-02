@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 391 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 392 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -96,6 +96,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-pointer-targets-by-type](#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | V02, claude/v02-batch3 (2027-01-02) | - | None: nothing works around it. The refusal in `fragment` is removed when the row closes. |
 | [cert-complete-loop-locals](#row-cert-complete-loop-locals) | No certificate for a loop with a copy or several loops with stack blocks in a function with a completeness proof | V02, claude/v02-loop-registers (2027-01-01) | - | None: nothing works around it. The refusal is removed when the row closes. |
 | [cert-loop-open-register](#row-cert-loop-open-register) | No certificate for a loop that is left before a register local of its body is set | V02, claude/v02-loop-registers (2027-01-01) | - | None: nothing works around it. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
@@ -4179,7 +4180,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Historical note: DONE (PR #1736), by the order of the steps that closed `cert-nested-locals-cost`; the refusal is removed. `swap.reverse`: one side of a loop's step took more than 400 s, and now takes 7 s. A second cause was behind `moves.unwind`: in a function with several loops, `refine` with the lemma of another loop unfolded both (525 s, then the heartbeat limit); `loopCert` tries each lemma `with_reducible` first (26 s). `cursor.entry` was refused for the same reason but needs a fact, not time (`cert-loop-after-loop`).
+Historical note: DONE (PR #1736), by the order of the steps that closed `cert-nested-locals-cost`; the refusal is removed. `swap.reverse`: one side of a loop's step took more than 400 s, and now takes 7 s. Two more causes of the same kind were behind `sift.down` and `sift.downLeast` (more than 6 GB): the rest of a body was visited after a panic or a `throw`, and with a variable for the value of a checked operation before the value itself. The loop body of `sift.downLeast` now takes 3 s, and the 9 functions of `sift` check in 167 s and 3560 MiB. `kernels.int_mix`, which needed more than 12000 MiB, checks with the 24 functions of its fixture in 61 s and 2298 MiB. A further cause was behind `moves.unwind`: in a function with several loops, `refine` with the lemma of another loop unfolded both (525 s, then the heartbeat limit); `loopCert` tries each lemma `with_reducible` first (26 s). `cursor.entry` was refused for the same reason but needs a fact, not time (`cert-loop-after-loop`).
 
 Request: `simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.
 
@@ -4190,11 +4191,22 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V02, claude/v02-x-locals (2027-01-01).
 
-Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest of the body, before it knew the value of `x`, and again with it, so the time doubled with the blocks on the way. Air2Lean/SemRun.lean runs a body from the left: the continuation is normalized once, with the value. The 22 functions `signed` check in TIMES, at 4724 MiB or less; the refusal is removed. Tests: RunSteps.lean, run_mutations.py.
+Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest of the body, before it knew the value of `x`, and again with it, so the time doubled with the blocks on the way. Air2Lean/SemRun.lean runs a body from the left: the continuation is normalized once, with the value. All 22 functions `signed` of each version check: on a Linux host in 565 to 1083 s, at 4724 MiB or less. On the development Mac 0.17.1 took 5906 s, 4549 s of it in parts stopped at 12000 MiB and cut again: the `cbv` theorems `raw_steps_*` need up to 10 GB there; the refusal is removed. Tests: RunSteps.lean, run_mutations.py.
 
 Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
 
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
+
+<a id="row-cert-pointer-targets-by-type"></a>
+### #cert-pointer-targets-by-type No certificate for a sequential function whose uncalled pointer types reach a concurrent function
+
+Status: **open**. Requester: V02, claude/v02-batch3 (2027-01-02).
+
+Progress: Not started. The generator refuses these functions (`fragment`, Air2Lean/Certificate.lean); before, it wrote certificates that Lean rejects.
+
+Request: `Program.fnTargets` (Air2Lean/SemTargets.lean) has the functions of every pointer type in a function's type table, also of the types that it never calls. Reproducer: `seq.move` in tests/roadmap/alloc-translated (0.14.1, 0.15.2) calls `remap` of an allocator vtable; the other field types reach `heap.PageAllocator.alloc`, which has an atomic operation, so its certificate is in `Zig.ConcM` and the list of `seq_move_calls` cannot have it. Needed: targets by the types that `f` calls through, with the theorem that a value in the environment has the type of its instruction (`operandTy` in `Sem.callPtr`), so that `Program.fnAt_mem` holds for the smaller list.
+
+Deletion plan: None: nothing works around it. The refusal in `fragment` is removed when the row closes.
 
 <a id="row-cert-loop-after-loop"></a>
 ### #cert-loop-after-loop No certificate for a loop after a loop in a function with escaping locals

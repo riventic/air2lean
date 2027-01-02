@@ -1176,7 +1176,7 @@ def check_places(binary, tmp):
 
 
 # The functions of casts/casts.zig without a certificate, and why: a word of the reason.
-CAST_EXCLUDED = {'toBytes': 'a type whose bits have no rule', 'fromChoice': 'the packed struct `casts.Choice`'}
+CAST_EXCLUDED = {'fromChoice': 'the packed struct `casts.Choice`'}
 # Mutants of the generated modules of Zig 0.17.1 for x86_64, as in `BIT_MUTANTS`, per source: bits read without the
 # test of the enum, a NaN's bits determined in a cast from and to a float field, other bits, another `bool`, and an
 # enum's failed check as illegal behaviour in place of Sema's panic.
@@ -1245,8 +1245,6 @@ def check_compares(binary, tmp):
     check_packed(binary, tmp, COMPARE_EXCLUDED, COMPARE_MUTANTS)
 
 
-# The functions of constants/ without a certificate, and why: a word of the reason.
-CONSTANT_EXCLUDED = {'slices': {'partly': 'an error constant'}}
 # Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
 CONSTANT_MUTANTS = {
     'constants': {
@@ -1275,7 +1273,7 @@ CONSTANT_MUTANTS = {
 
 def check_constants(binary, tmp):
     """Constants with pointers and slices in them, at every position of an operand."""
-    check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
+    check_packed(binary, tmp, {}, CONSTANT_MUTANTS)
 
 
 # The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.

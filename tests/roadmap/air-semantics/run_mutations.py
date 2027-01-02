@@ -14,20 +14,26 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mutations  # noqa: E402
-from mutations import one  # noqa: E402
+from mutations import both, one  # noqa: E402
 
 # name -> the edit of Air2Lean/SemRun.lean, and the RunSteps checks that must fail.
 RUNS = {
-    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'values'),
+    'run-after-no-congr': one('@[congr] theorem after_congr', 'theorem after_congr', 'adds'),
     'run-result-no-congr': one('@[congr] theorem afterRes_congr', 'theorem afterRes_congr', 'straight branches'),
     'run-memory-no-congr': one('@[congr] theorem afterMem_congr', 'theorem afterMem_congr', 'chosen'),
     # The round's body without the frame, and then again on it.
     'run-round-not-first': one('run_iteration run_execIteration', 'run_iteration', 'round'),
     # What follows a panic and an unreachable point.
-    'run-panic-goes-on': one('| some x => afterRes (lead (throw x)) fun e => k e fr',
-                             '| some x => after (lead ((liftR (throw x)).run fr)) k', 'panic'),
-    'run-unreachable-goes-on': one('| .unreach => afterRes (lead (throw .illegal)) fun e => k e fr',
-                                   '| .unreach => after (lead ((liftR (throw .illegal)).run fr)) k', 'unreachable'),
+    'run-panic-goes-on': both([
+        ('''    match panicOf? name with
+    | some x => afterRes (lead (throw x)) fun e => k e fr
+    | none => after (lead ((callValue''', '''    afterRes (lead (match panicOf? name with | some x => throw x | none => pure ())) fun _ =>
+      after (lead ((callValue'''),
+        ('lead, h, after_throw]\n', 'lead, h, after_throw, afterRes_throw, afterRes_pure]\n')], 'panic'),
+    'run-unreachable-goes-on': one('map_lift_stuck after_lift_throw', 'map_lift_stuck', 'unreachable'),
+    'run-throw-goes-on': one('  after_throwMem after_throwConc', '  after_throwConc', 'throws'),
+    # The value of a step over the memory as a variable, and then as the result's.
+    'run-value-late': one('high] lift_map lift_bind', 'high] lift_bind', 'adds'),
     'run-try-unresolved': one(' execTo_ofExcept\n', '\n', 'try'),
 }
 

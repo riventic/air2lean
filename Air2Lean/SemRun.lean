@@ -66,6 +66,30 @@ theorem afterRes_ite [BodyMonad M Tgt] (c : Prop) [Decidable c] (x y : Result α
 theorem afterMem_lift [BodyMonad M Tgt] (x : Result α) (k : α → M β) :
     afterMem (StateT.lift x) k = afterRes (lead x) k := rfl
 
+/-! A `throw` of the generated code (`run_throwMM`, `run_throw`) drops what follows. -/
+
+theorem after_throwMem (e : Zig.Error) (k : α → σ → MemM β) : after (throw e : MemM (α × σ)) k = throw e := rfl
+theorem after_throwConc (e : Zig.Error) (k : α → σ → ConcM Tgt β) : after (throw e : ConcM Tgt (α × σ)) k = throw e := rfl
+theorem after_throwRes (e : Zig.Error) (k : α → σ → Result β) : after (throw e : Result (α × σ)) k = throw e := rfl
+
+/-! A step over the memory gives its value as soon as its result does: with `StateT.lift (f <$> x)` as it is, `simp` would
+visit what follows with a variable for the value, and again with `f` of the result's. -/
+
+theorem lift_map (f : α → β) (x : Result α) : (StateT.lift (f <$> x) : MemM β) = f <$> StateT.lift x := by
+  apply StateT.ext; intro m
+  simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
+theorem lift_bind (x : Result α) (f : α → Result β) :
+    (StateT.lift (x >>= f) : MemM β) = StateT.lift x >>= fun a => StateT.lift (f a) := by
+  apply StateT.ext; intro m
+  simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
+theorem lift_ite (c : Prop) [Decidable c] (x y : Result α) :
+    (StateT.lift (if c then x else y) : MemM α) = if c then StateT.lift x else StateT.lift y := by split <;> rfl
+theorem map_lift_throw (e : Zig.Error) (f : α → β) : (f <$> StateT.lift (throw e) : MemM β) = StateT.lift (throw e) := rfl
+theorem map_lift_stuck (f : α → β) : (f <$> StateT.lift stuck : MemM β) = StateT.lift stuck := rfl
+theorem after_lift_throw (e : Zig.Error) (k : α → σ → MemM β) :
+    after (StateT.lift (throw e) : MemM (α × σ)) k = StateT.lift (throw e) := rfl
+theorem after_lift_stuck (k : α → σ → MemM β) : after (StateT.lift stuck : MemM (α × σ)) k = StateT.lift stuck := rfl
+
 /-! A run in the place of `x`: its steps before `simp` visits it, with `k` after the last one. -/
 
 theorem after_run_ite (c : Prop) [Decidable c] (x y : StateT σ M α) (s : σ) (k : α → σ → M β) :
@@ -133,9 +157,9 @@ theorem execBody_bind {β : Type} (c : Ctx M) (l : List Inst) (env : Env) (fr : 
 
 /-- The instruction `i`, then `rest`, from the frame `fr`, then `k` (`execInst`, by `after_execInst`). Where a value that
 may stay unknown selects what follows (`try`), `k` is after the selection, as in the generated code. An instruction that
-no `rest` follows is as `execInst` has it. An instruction that ends the run has its `throw` in `afterRes` itself: with the
-`match` on `panicOf?` there, `simp` proves the congruence rule's hypothesis by the `rfl` of the name's table, whose type
-it does not accept, and visits `k`. -/
+no `rest` follows is as `execInst` has it. A panic has its `throw` in `afterRes` itself: with the `match` on `panicOf?`
+there, `simp` proves the congruence rule's hypothesis by the `rfl` of the name's table, whose type it does not accept, and
+visits `k`. -/
 def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr : Frame) (k : Exit → Frame → M β) : M β :=
   match i.op with
   | .arg index => afterRes (lead (match c.args[index]? with | some v => pure v | none => stuck)) fun v => bodyTo rest c (env.set i.id i.ty v) fr k
@@ -192,9 +216,7 @@ def execTo {β : Type} (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   | .br t v => afterRes (lead (operand c.func env v)) fun v => k (.br t v) fr
   | .«repeat» t => k (.rep t) fr
   | .ret v => afterRes (lead (operand c.func env v)) fun v => k (.ret v) fr
-  | .unreach => afterRes (lead (throw .illegal)) fun e => k e fr
-  | .trap => afterRes (lead (throw .panic)) fun e => k e fr
-  | .loop _ | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
+  | .loop _ | .unreach | .trap | .retLoad _ | .loopSwitchBr .. | .switchDispatch .. =>
     after (lead ((execInst c i rest env).run fr)) k
   | _ => after (lead ((evalStep c.prog.toProgramEnv c.func env i).run fr)) fun v fr => bodyTo rest c (env.set i.id i.ty v) fr k
 
@@ -352,8 +374,6 @@ theorem after_execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) (fr
   case br t v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case ret v => simp only [execInst, execTo, lead, after_liftR, after_run_pure]
   case «repeat» t => simp only [execInst, execTo]; exact after_run_pure ..
-  case unreach => simp only [execInst, execTo, lead, after_throw]
-  case trap => simp only [execInst, execTo, lead, after_throw]
   all_goals first | rfl | (simp only [execInst, execTo, bodyTo, lead] <;> exact after_run_bind ..)
 
 omit [LawfulMonad M] in
@@ -403,7 +423,8 @@ attribute [air_sem ↓] run_bind_after after_run_bind after_run_ite after_lead_i
 attribute [air_sem ↓] allocSlots_bind execBody_bind run_execBody after_bodyTo execTo execTo_ofExcept
 attribute [air_sem ↓] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons
 attribute [air_sem] slotsTo_nil slotsTo_cons bodyTo_nil bodyTo_cons switchTo_nil switchTo_cons lead_eq
-attribute [air_sem high] after_done after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
+attribute [air_sem high] lift_map lift_bind lift_ite map_lift_throw map_lift_stuck after_lift_throw after_lift_stuck
+  after_throwMem after_throwConc after_throwRes after_done after_pure after_bind after_map afterMem_pure afterMem_bind afterMem_map afterRes_pure
   afterRes_bind afterRes_map afterRes_throw afterRes_stuck after_ite afterMem_ite afterRes_ite afterMem_lift
 attribute [air_sem low] after_eq afterMem_eq afterRes_eq
 

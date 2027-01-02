@@ -88,6 +88,11 @@ def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : 
 theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
     Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
 
+theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
+    (h : valOkIn f (f.types.size + 1) t v = true) (hs : argsOk f ts vs = true) : argsOk f (t :: ts) (v :: vs) = true := by
+  rw [argsOk, h, hs]
+  rfl
+
 /-- The generated `!=` of two structures or optionals. -/
 theorem Cert.not_beq {E : Type} [BEq E] (a b : E) : (!(a == b)) = (a != b) := rfl
 
@@ -703,6 +708,9 @@ theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true :
 
 theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
+
+theorem noPtr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
+    (Value.ofExcept g e).noPtr = e.toOption.all fun a => (g a).noPtr := by cases e <;> rfl
 
 /-- `valOk` of an optional's value, for any type, which `simp` may not know yet (`tyOf f t`). -/
 theorem valOk_ofOpt {α : Type} (ty : Ty) (g : α → Value) (o : Option α) :
