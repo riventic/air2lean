@@ -125,7 +125,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
 | [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
-| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
+| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop or a larger set | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
 
@@ -4602,12 +4602,12 @@ Request: Values of packed unions as their bits: a `Scalar` and a `PackedLaw` (Ai
 Deletion plan: No workaround: the functions are refused (`Certificate.operandWord`).
 
 <a id="row-cert-declared-error-sources"></a>
-### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union
+### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop or a larger set
 
 Status: **open**. Requester: V02 lane declared-errors (PR #1732, 2027-01-01).
 
-Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).
+Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors). PR #1740: a parameter that a loop reads (`inLoop`: `Certificate.capHyps`), and errors in a tagged union (`unionConstant`, `unionUndefined`: `TypedOn.union`, `<U>.errs`).
 
-Request: (1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
+Request: (1) A theorem that every result of a loop passes the test of its errors, as `Has` gives it for tagged unions (Air2Lean/SemHeld.lean): fixtures `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
 
 Deletion plan: No workaround: the functions are refused with the source of the error as the reason.

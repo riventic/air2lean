@@ -768,7 +768,7 @@ def failed_theorems(cert, result):
 
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
-STRUCT_EXCLUDED = {'where': 'error of a declared set'}
+STRUCT_EXCLUDED = {}
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
@@ -848,10 +848,9 @@ UNION_EXCLUDED = {'turned': 'place differently'}
 UNION_PARTS = [
     ['coarse', 'lefts', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
-     'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
+     'needRight', 'needTwice', 'onlyRight', 'orSide', 'pick', 'same', 'swapArgs', 'toggled', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orHigh', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
-    ['orSide', 'toggled'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
 # field, another constant of a union, the test of another tag, and a load of a union that claims less alignment.
@@ -1277,7 +1276,6 @@ def check_constants(binary, tmp):
 # The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
 ERR_STORE_EXCLUDED = {'errstores': {
     name: f'inst \\d+: a store of a type outside the fragment: an error of a declared set {source}$' for name, source in {
-        'inLoop': 'that a loop takes from outside, or gives',
         'narrowed': 'of a larger set',
         'calledLoop': 'from the call of `errstores.search`, which has a loop',
     }.items()}}

@@ -4150,11 +4150,11 @@
   },
   {
    "id": "cert-declared-error-sources",
-   "title": "No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union",
+   "title": "No certificate for a store of a declared error that comes from a loop or a larger set",
    "status": "open",
    "requester": "V02 lane declared-errors (PR #1732, 2027-01-01)",
-   "progress": "Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).",
-   "request": "(1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.",
+   "progress": "Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors). PR #1740: a parameter that a loop reads (`inLoop`: `Certificate.capHyps`), and errors in a tagged union (`unionConstant`, `unionUndefined`: `TypedOn.union`, `<U>.errs`).",
+   "request": "(1) A theorem that every result of a loop passes the test of its errors, as `Has` gives it for tagged unions (Air2Lean/SemHeld.lean): fixtures `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.",
    "workaround_sites": [],
    "deletion_plan": "No workaround: the functions are refused with the source of the error as the reason."
   }

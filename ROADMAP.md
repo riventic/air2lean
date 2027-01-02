@@ -248,7 +248,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-shift-before-check](docs/engine-ledger.md#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | - |
 | [cert-unchecked-slicing](docs/engine-ledger.md#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | - |
 | [cert-packed-constant](docs/engine-ledger.md#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | - |
-| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
+| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop or a larger set | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
