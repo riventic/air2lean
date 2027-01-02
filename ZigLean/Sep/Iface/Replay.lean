@@ -325,21 +325,19 @@ theorem replay_calls_kept {c : MemM α} {φ : α × Mem → Prop} {r : α × Mem
     (ht.post fun _ _ h => have ⟨h₁, h₂, h₃⟩ := sep_lift.mp h; ⟨⟨h₁, h₂⟩, h₃⟩) run
 
 /-- A program whose returning runs change no block keeps the invariant. -/
-theorem replay_keep {c : MemM α} {φ : α → Prop}
-    (h : ∀ v m', c m = some (.ok (v, m')) → φ v ∧ m'.blocks = m.blocks) :
-    FTriple (calls cc ctx m₀ m) ((replay c).run m) (fun r => ⟪φ r.1⟫ ⋆ calls cc ctx m₀ r.2) :=
-  replay_intro fun v m' hr _ ⟨hc, hp⟩ => sep_lift.mpr ⟨(h v m' hr).1, hc.keep (h v m' hr).2, hp⟩
+theorem replay_keep {c : MemM α} (h : ∀ v m', c m = some (.ok (v, m')) → m'.blocks = m.blocks) :
+    FTriple (calls cc ctx m₀ m) ((replay c).run m) (fun r => calls cc ctx m₀ r.2) :=
+  replay_intro fun v m' hr _ ⟨hc, hp⟩ => ⟨hc.keep (h v m' hr), hp⟩
 
 @[fsym] theorem replay_load {T : Type} [Enc T] {a : Nat} {p : Ptr} :
     FTriple (calls cc ctx m₀ m) ((replay (load T a p)).run m) (fun r => calls cc ctx m₀ r.2) :=
-  (replay_keep (φ := fun _ => True) fun v m' hr => by
+  replay_keep fun v m' hr => by
     obtain ⟨b, blk, o, -, -, rfl⟩ := load_inv hr
-    exact ⟨trivial, Mem.readAt_blocks ..⟩).post fun _ _ h => (sep_lift.mp h).2
+    exact Mem.readAt_blocks ..
 
 @[fsym] theorem replay_tick :
     FTriple (calls cc ctx m₀ m) ((replay tick).run m) (fun r => calls cc ctx m₀ r.2) :=
-  (replay_keep (φ := fun _ => True) fun v m' hr => by
-    cases hr; exact ⟨trivial, rfl⟩).post fun _ _ h => (sep_lift.mp h).2
+  replay_keep fun v m' hr => by cases hr; rfl
 
 /-- A pure computation: its value, when it has one. -/
 @[fsym] theorem replay_value {x : Zig.Result α} : FTriple P (replayValue x) (fun a => ⟪x = pure a⟫ ⋆ P) := by
