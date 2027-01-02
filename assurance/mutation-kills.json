@@ -7453,14 +7453,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/operand_certificates.py"
       },
-      "block_sha256": "ed22e529405edd5705bb7a8b6068985ed0344ecc95376fd55243c90c7770d38c"
+      "block_sha256": "c44171eec18c9298b278c2eff52865cfedcd319a1a80a3c50a0b27b07fdb4a41"
     },
     "tests/roadmap/air-semantics/operand_certificates.py#optional-eq-other-constant": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/operand_certificates.py"
       },
-      "block_sha256": "ed22e529405edd5705bb7a8b6068985ed0344ecc95376fd55243c90c7770d38c"
+      "block_sha256": "c44171eec18c9298b278c2eff52865cfedcd319a1a80a3c50a0b27b07fdb4a41"
     },
     "tests/roadmap/air-semantics/os_certificates.py#os-call-dropped": {
       "killed_by": {
@@ -7999,14 +7999,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "2f04cf3e0c0e88bbcef14d62bb04a25097e1874af54e4ca39e3a109925c59bab"
+      "entry_sha256": "a6a0c678119743b6d39957a441d2b63e34ccd7cf997a5b00104baeca024be236"
     },
     "tests/roadmap/air-semantics/test_lean.py#array-to-vector-sentinel-as-lane": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "5c371b769969b0066f42f0f3dd767e8d2fe6046a710e78193dffaf250a1f1564"
+      "entry_sha256": "84c0feba81445ac22de6ef82e06969b218970ae783cf54a2deec87ee34891543"
     },
     "tests/roadmap/air-semantics/test_lean.py#atomic-enum-other-expected": {
       "killed_by": {
@@ -8174,42 +8174,42 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#cast-nan-bits-read": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#cast-nan-determined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#cast-other-bits": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#cast-other-bool": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#cast-tag-untested": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#clampadd-add-as-sub": {
       "killed_by": {
@@ -8244,105 +8244,105 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#compare-inverted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#compare-item-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#compare-nan-determined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-address": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-argument-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-empty-length": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-field-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-item-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-optional-null": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-returned-block": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-slice-argument": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-slice-block": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-slice-length": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#constant-stored-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#digitorzero-nonerr-as-err": {
       "killed_by": {
@@ -8370,84 +8370,84 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "9f1b76124892d6564e5e3577c9e23e944844b038d85c0afb8d0d6858f07fc7dc"
+      "entry_sha256": "a02335696c87d948f4c9bd9ae0744b43150b1d9939bbb87f1366adaba978b235"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-set-ok-other-alignment": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "33118179e329ad10db359aea42f2e35a74e90efe87c4fe5b3ceb41f4c2af7423"
+      "entry_sha256": "6cdc3bf9fbc41c54634ac545b4c50e46ebce0964ccfb6658513d05c83b4c4f7c"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-block-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-call-other-argument": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-copy-other-place": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-dropped-concurrent": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-other-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-other-field-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-other-payload": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-other-place": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#err-store-outside-set": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "294e4d8ac4b6985e9735ccb850455cb8d8ba9d002ff8abed6c4cada4bb4c5ce2"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#failname-wrong-block": {
       "killed_by": {
@@ -8601,77 +8601,77 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "31e8ec3c012c570b53cb31017c4e4744dae4bcbfdfdbcc9df56d0cd8294973d3"
+      "entry_sha256": "3c7c07a9059415d10ac8a17edd7621130980b812e3a669db6be46556664685ee"
     },
     "tests/roadmap/air-semantics/test_lean.py#optional-flag-not-set": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "4154c1296fb7843e8e910f42dff818135abf13e76bd04c7ed13631a24e86a4ef"
+      "entry_sha256": "79232bfb3e0d0689f2c904e494604c39e024cd28fda1c3c95814be63443b7722"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-bits-other-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "cb805ee1428d3df6cdf40beb778af451436980783d0e16b5d302702e6494fde2"
+      "entry_sha256": "a3554340d9ce3e328360bcd25ef1c5360c812a81ffdd04bd091c578372d2d3fa"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-constant-other-bits": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-nan-bytes-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "c375dc2ff7584a5eca220803b532850f8b1b8adeedc64f5aff5f21a20d33556e"
+      "entry_sha256": "1262ec7f036ef21aa2da76ce377b2aa3a2698fb1e03654560b53551a965d2189"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-nan-determined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "46d68889c642841dae9caea9a8424a35cb498a2c67af1ea243dfcb76dfb6fa30"
+      "entry_sha256": "154e9a4537c6213730e3454cd41ae55d7b7df768df3446001ec614408cf344a0"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-place-other-bit": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-read-other-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "5d8ff9da840de98e99d9493f41fa53ddf601e16afc1fb50317d614c5468ab0bb"
+      "entry_sha256": "ea82a02f98ab14afcecc78cbae58da7b997f9d09a43006b65ee6d3ee17ab94fc"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-store-other-alignment": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#packed-tag-untested": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "e65bf0c64b09372c1886095d704adc0d029a1f44aadf312c2bd468a2a6612857"
+      "entry_sha256": "3809f9cba059d99a0c64c655180ab11c87c973dd824fc35d23e84eb9f337b2fe"
     },
     "tests/roadmap/air-semantics/test_lean.py#parent-other-size": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "0883e6849b5979cdffbe67459aa02dc621e825dd1b3f3321513d908b3466ce7e"
+      "entry_sha256": "a7135f3638eb904c88a0dc7e82ee08c0fe7c55b3c5cf7072c70fef9a885a5411"
     },
     "tests/roadmap/air-semantics/test_lean.py#parsedigit-wrong-error": {
       "killed_by": {
@@ -8692,98 +8692,98 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "f6049457b83fd9ebde91de3d745be733f94ba8954ad8abeef33ed5a93921180b"
+      "entry_sha256": "ab1d6ee094e82ac359156f79ddf63d9b0b159e1c91ffa2d00fbc2bd2bedfed5a"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-enum-other-tag": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-lane-as-bits": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-lane-other-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-load-other-alignment": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-load-other-bit": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-nan-bits-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-nested-base-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-padded-load-value-bytes": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-padded-store-value-bytes": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-padded-undef-value-bytes": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-store-other-bit": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-store-other-host": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#place-undef-other-width": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "block_sha256": "0f7a9b59238b4b323e1523a89fb0695c12ca708b84c6103c40f98888841256fe"
+      "block_sha256": "2305220b0bd88471ca8e613d6fd40598a3e36d16821dffbaffa281798a2d72c6"
     },
     "tests/roadmap/air-semantics/test_lean.py#policy-lookup-place": {
       "killed_by": {
@@ -8951,7 +8951,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "5532b9343e64cda4bfa5d6f55d9ba6e845843ed9d9f6c2470ec2b6330be034c2"
+      "entry_sha256": "9fa2f1d5ce8a6ff8ef71b8dce06503777a649f1f30e409e43b81c91ab5727cdc"
     },
     "tests/roadmap/air-semantics/test_lean.py#slice-other-length": {
       "killed_by": {
@@ -9147,7 +9147,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "ad080a7b89650441e7fc59bbeab3851d9c46449dddba1a1b8e0b03e95bf7898d"
+      "entry_sha256": "56a3a788921a77684c6575792c388458dce7cffeef619441f22bef5a8bffb4ec"
     },
     "tests/roadmap/air-semantics/test_lean.py#toi32-unchecked": {
       "killed_by": {
@@ -9168,42 +9168,42 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "bb1a58b74833f11c435016626269d5b43ee130a28718be0b89cfeda41a82cfca"
+      "entry_sha256": "8530eec4cbbb59258dea0e64bb45765675c61c5ac4cdaff2a7aaf249b1b8d3a3"
     },
     "tests/roadmap/air-semantics/test_lean.py#union-made-of-other-field": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "73a322ae2942f178e133286b87a08c2bb07ff4942791ba9b7072d3774de1c938"
+      "entry_sha256": "a4ca217d4e5281ebe341871e2e154c74c8865ac729c7fd0d3eeb1a38469dfb14"
     },
     "tests/roadmap/air-semantics/test_lean.py#union-other-constant": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "30f7bcb3e6469ca789f354d07f23229179d00f6083144ada4af00477caeb5581"
+      "entry_sha256": "54df4be8f3d6d8ed17b7a0ee2a7dba33cd2b2691e7bb9c7d36bfe580791d5e90"
     },
     "tests/roadmap/air-semantics/test_lean.py#union-other-tag": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "a8a98dfb38e56c641b5b35c3fb2c08b632b7f970c92b00a046888e8ab4476f04"
+      "entry_sha256": "6700764d611f1db6aa648cf4bbc2dcea135351f3ebde115430c95dc6cd1adf91"
     },
     "tests/roadmap/air-semantics/test_lean.py#union-other-tag-written": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "7f04efdd4252ba62b8776a6d2b6e44f18058e5598c63649fbc1ba5d54abd7f8f"
+      "entry_sha256": "2a1654e7d5eb03482fe341a733d90097cf58893a744e874720058f7101033638"
     },
     "tests/roadmap/air-semantics/test_lean.py#vector-to-array-reversed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "0d57d6e689eb4d1fe135cdb6f9070ca856a62569f5d03873728978b13cc2e8d9"
+      "entry_sha256": "e828dadc4690b8bed6feec85c370dd33d2ea63745a541c096d2ac6bf9020f7b1"
     },
     "tests/roadmap/air-semantics/test_lean.py#writeflag-field-offset": {
       "killed_by": {
