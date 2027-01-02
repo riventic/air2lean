@@ -52,6 +52,9 @@ import Lean.Meta.Tactic.Simp.RegisterCommand
   body registers a second invariant for the credit mode (`B.credits.inv … s n` with its exact
   count `n`, and `B.credits.post`; `LoopMode`): `fsym` takes it when the state at the loop holds
   credits and no plain mode, with the backend's counted loop rule (`loop_exact`).
+  It also marks the **state at a label** `E.br.at` of a program whose exits are the type `E`: the state where the
+  paths that leave a block by `br` meet. `fsym` shows it at the end of each of these paths and walks the rest of the
+  program once, from it (`Auto.lean`, §Joins of paths).
 * `@[fsym_upd]` marks a **ghost update** `EUpd P Q` of a library family (the bump ledger,
   `ZigLean/Sep/Inv/Bump.lean`; P09-E5). At a return that neither the planner nor the caller's
   updates close, `fsym` tries the registered updates whose `@[fsym_atom]`s are there: those of `P`
@@ -438,6 +441,29 @@ def isGhostInv (xs : Array Expr) (σ? : Option Expr) : MetaM Bool := do
   let some σ := σ? | return true
   return !(← isDefEq σ (mkConst ``Nat))
 
+/-- The part that `@[fsym_inv]` registers of a label `E.br`: `E.br.at`. -/
+def labelStatePart : String := "at"
+
+open Meta in
+/-- Check that `decl` is the state `E.br.at` at the label `E.br`, or say why not: a definition of an `FAssn` without
+universe parameters whose last parameters are the values that the label carries and the locals. -/
+def checkLabelState (decl label : Name) : MetaM Unit := do
+  let fail {α} (why : MessageData) : MetaM α :=
+    throwError "@[fsym_inv] {decl}: {why}; expected the definition `E.br.at` of the state at the label `E.br`"
+  let some (.ctorInfo c) := (← getEnv).find? label | fail m!"`{label}` is not an exit of a program"
+  unless c.numParams == 0 && c.levelParams.isEmpty do fail m!"`{label}` is of a type with parameters"
+  let some (.defnInfo d) := (← getEnv).find? decl | fail "not a definition"
+  unless d.levelParams.isEmpty do fail "a definition with universe parameters"
+  forallTelescope d.type fun xs res => do
+    unless ← isDefEq res (mkConst `Zig.FAssn) do fail "its value is not of type FAssn"
+    unless xs.size > c.numFields do fail "no parameter for the locals"
+    for x in xs do unless (← x.fvarId!.getBinderInfo).isExplicit do fail m!"the parameter {x} is not explicit"
+    let vs := xs.extract (xs.size - 1 - c.numFields) (xs.size - 1)
+    forallTelescope c.type fun ys _ => do
+      for v in vs, y in ys do
+        unless ← isDefEq (← inferType v) (← inferType y) do
+          fail m!"its parameter {v} is not of the type of the label's value"
+
 open Meta in
 /-- Check that `decl` is `B.inv`, `B.meas` or `B.post` of a loop body `B` (a definition of a
 `StateT σ m ε` program, `Zig.MM σ ε` or `CM Tgt σ ε`), or say why not: a definition without
@@ -453,6 +479,7 @@ def checkLoopInv (decl : Name) : MetaM Unit := do
       a loop body `B`"
   let some (body, mode, last) := loopInvKey? (← getEnv) decl
     | fail "not a name `B.inv`, `B.meas` or `B.post`"
+  if last == labelStatePart then return ← checkLabelState decl body
   unless last ∈ loopInvParts do fail "its name does not end in `inv`, `meas` or `post`"
   let credits := mode == .credits
   if credits && last == "meas" then
@@ -534,6 +561,10 @@ def loopInvOf (env : Environment) (body : Name) (mode : LoopMode := .plain) :
   let s := fsymInvExt.getState env
   let get (part : String) := s.find? (body, mode, part)
   (get "inv", get "meas", get "post")
+
+/-- The registered state at the label `label` (`E.br.at`, `@[fsym_inv]`). -/
+def labelStateOf (env : Environment) (label : Name) : Option Name :=
+  (fsymInvExt.getState env).find? (label, .plain, labelStatePart)
 
 /-- `c` is an `@[fsym_atom]` or the head of a range law or a sum law (planned by its law, never
 unfolded). -/

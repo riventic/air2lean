@@ -15,13 +15,14 @@ import Air2Lean.InvGenWait
 import Air2Lean.InvGenSwap
 import Air2Lean.InvGenSwitch
 import Air2Lean.InvGenFollow
+import Air2Lean.InvGenJoin
 import Air2Lean.Revision
 
 /-!
 The invariant generator as an executable (`lake build air2lean-invgen`):
 
     air2lean-invgen MODULE NAMESPACE --source FILE [--spec MODULE FILE]... [--contract NAME]...
-      --fingerprints FILE [--headers FILE] [-o FILE]
+      [--joins NAME]... --fingerprints FILE [--headers FILE] [-o FILE]
 
 `--fingerprints FILE` (a JSON list of `[definition, fingerprint]`, `scripts/invgen.py`) gives the
 semantic fingerprints of the translated functions; the record names, per loop, the function that
@@ -44,7 +45,9 @@ what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`
 statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`, `Air2Lean/InvGenCount.lean`,
 `Air2Lean/InvGenCountProtocol.lean`), a step of a protocol
 (`Air2Lean/InvGenProtocol.lean`), a theorem that starts one (`Air2Lean/InvGenCountProtocol.lean`), or an equation between
-places of a thread (`Air2Lean/InvGenFollow.lean`).
+places of a thread (`Air2Lean/InvGenFollow.lean`). `--joins NAME` names the statement of a function: the output is then the
+states at the joins of its body and of its loops' (`Air2Lean/InvGenJoin.lean`), with the contracts of its calls and, as
+definitions, what is known of its variables where it reaches a loop.
 `MODULE` may also be a module of code structures, which stand for the
 generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
@@ -67,6 +70,8 @@ structure CliOptions where
   specs : Array (String × String) := #[]
   /-- The contracts (`--contract NAME`). -/
   contracts : Array String := #[]
+  /-- The statements of the functions whose joins get states (`--joins NAME`); the file then holds nothing else. -/
+  joins : Array String := #[]
   /-- The semantic fingerprints of the translated functions (`--fingerprints FILE`, required). -/
   fingerprints : Option String := none
   /-- What the translated functions' pointer parameters point to (`--headers FILE`). -/
@@ -79,6 +84,7 @@ def options : List String → Option CliOptions
   | [] => some {}
   | "--spec" :: m :: f :: rest => (options rest).map fun o => { o with specs := #[(m, f)] ++ o.specs }
   | "--contract" :: c :: rest => (options rest).map fun o => { o with contracts := #[c] ++ o.contracts }
+  | "--joins" :: c :: rest => (options rest).map fun o => { o with joins := #[c] ++ o.joins }
   | "--fingerprints" :: f :: rest => (options rest).map fun o => { o with fingerprints := some f }
   | "--headers" :: f :: rest => (options rest).map fun o => { o with headers := some f }
   | ["-o", f] => some { out := some f }
@@ -87,10 +93,10 @@ def options : List String → Option CliOptions
 unsafe def main (argv : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
     IO.eprintln "usage: air2lean-invgen MODULE NAMESPACE --source FILE \
-      [--spec MODULE FILE]... [--contract NAME]... --fingerprints FILE [--headers FILE] [-o FILE]"
+      [--spec MODULE FILE]... [--contract NAME]... [--joins NAME]... --fingerprints FILE [--headers FILE] [-o FILE]"
     return 2
   let module :: ns :: "--source" :: source :: rest := argv | usage
-  let some { specs, contracts, fingerprints := some fps, headers, out } := options rest | usage
+  let some { specs, contracts, joins, fingerprints := some fps, headers, out } := options rest | usage
   try
     -- `[[definition, fingerprint], …]` of the translated functions
     let fingerprints ← IO.ofExcept <|
@@ -128,6 +134,9 @@ unsafe def main (argv : List String) : IO UInt32 := do
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
     let ((text, skipped), _) ←
       (do
+        if !joins.isEmpty then
+          return ← Air2Lean.InvGen.Join.generate module.toName ns.toName generatorRecord (Json.arr inputs) specNames
+            (contracts.map fun (c : String) => c.toName) (joins.map fun (c : String) => c.toName) fingerprints
         -- (a file generated with contracts holds the loops that call by them only)
         let states ← if contracts.isEmpty then
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]

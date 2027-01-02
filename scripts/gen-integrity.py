@@ -354,6 +354,8 @@ FIXTURES = [
      ["--namespace", "Upto", "--prefix", "upto."], "exact"),
     ("tests/roadmap/loop-tactics/wait/Wait/Gen.lean", "tests/roadmap/loop-tactics/wait/air",
      ["--namespace", "Wait", "--prefix", "wait."], "exact"),
+    ("tests/roadmap/loop-tactics/joins/Joins/Gen.lean", "tests/roadmap/loop-tactics/joins/air",
+     ["--namespace", "Joins", "--prefix", "joins."], "exact"),
     ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
@@ -388,6 +390,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/partial", "Partial", "partial."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
                                       ("tests/roadmap/loop-tactics/upto", "Upto", "upto."),
+                                      ("tests/roadmap/loop-tactics/joins", "Joins", "joins."),
                                       ("tests/roadmap/loop-tactics/wait", "Wait", "wait."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
@@ -894,14 +897,16 @@ def invgen_errors(targets=None, contracts=None):
             # and that function's semantic fingerprint
             if not all(isinstance(e.get("function"), str) and e["function"] and
                        re.fullmatch(r"[0-9a-f]{64}", str(e.get("fingerprint")))
-                       for e in record["loops"] + record.get("states", [])):
-                raise ValueError("a loop or allocator state without its function's semantic fingerprint")
+                       for e in record["loops"] + record.get("states", []) + record.get("joins", [])):
+                raise ValueError("a loop, allocator state or function with joins without its function's semantic fingerprint")
             if not {"Air2Lean.InvGen", "Air2Lean.InvGenMain"} <= {m for m, _ in generator["modules"]}:
                 raise ValueError("a revision that is not the generator's (no Air2Lean.InvGen, Air2Lean.InvGenMain)")
             if (record["module"], record["namespace"], [name for name, _ in inputs]) != (module, namespace, sources):
                 raise ValueError(f"not the record of {module} (namespace {namespace}) read from {', '.join(sources)}")
             if (record.get("specs", []), record.get("contracts", [])) != ([spec] if spec else [], contracts):
                 raise ValueError(f"not the record of the contracts {contracts} of {spec}")
+            if [e["statement"] for e in record.get("joins", [])] != invgen["JOINS"].get(path, []):
+                raise ValueError("not the record of the target's statements (scripts/invgen.py, JOINS)")
         except (OSError, ValueError, KeyError, TypeError) as error:
             errors.append(f"{path}: no valid air2lean-invgen record ({error}); "
                           "regenerate it with scripts/invgen.py write")

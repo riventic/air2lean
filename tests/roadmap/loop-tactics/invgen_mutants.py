@@ -10,8 +10,8 @@ only it: a loop's plain-mode and credit-mode invariants repeat their facts) must
 and FIXTURE/Proof.lean must then fail with an error inside one of the theorems listed in `in` (from
 its `theorem` line to the next declaration), so that an import error or a failure elsewhere does not
 count. With `inv`, the mutant changes that
-generated file instead: NAMESPACE/Gen.lean, a wrong program, over which the specifications SPEC and
-the committed Inv.lean are compiled again. WORK/olean holds the compiled modules of NAMESPACE and
+generated file instead: NAMESPACE/Gen.lean, a wrong program, or a generated file among the modules
+SPEC; the modules after it in the order of their imports are compiled again. WORK/olean holds the compiled modules of NAMESPACE and
 LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a time (default 1: each one
 elaborates the whole proof).
 """
@@ -100,10 +100,9 @@ def run(fixture, ns, work, mutant, theorems, specs):
     (mdir / 'src' / target).write_text(text)
     env = dict(os.environ, LEAN_PATH=f"{mdir / 'olean'}:{os.environ.get('LEAN_PATH', '')}")
     # The mutated file and what lies between it and the proof, in the order of their imports.
-    if target == f'{ns}/Gen.lean':
-        files = [target, *(f'{spec}.lean' for spec in specs), f'{ns}/Inv.lean']
-    else:
-        files = [target]
+    modules = [f'{module}.lean' for module in (f'{ns}/Gen', *specs)]
+    files = modules[modules.index(target):]
+    if target != modules[0]:
         # (the namespace's directory in `mdir` hides the one in WORK/olean, so its other modules go along)
         for olean in (work / 'olean' / ns).glob('*.olean'):
             shutil.copy(olean, mdir / 'olean' / ns)

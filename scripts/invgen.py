@@ -113,6 +113,8 @@ FIRST = [
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/upto/Upto/Inv.lean', 'tests/roadmap/loop-tactics/upto', 'Upto.Gen', 'Upto'),
+    *((f'tests/roadmap/loop-tactics/joins/Joins/{inv}.lean', 'tests/roadmap/loop-tactics/joins', 'Joins.Gen', 'Joins')
+      for inv in ('Inv', 'StatesInv')),
     ('tests/roadmap/loop-tactics/wait/Wait/Inv.lean', 'tests/roadmap/loop-tactics/wait', 'Wait.Gen', 'Wait'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
      'Consume.Gen', 'Consume'),
@@ -150,8 +152,8 @@ FIRST = [
      'AllocPools.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
-    ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    *((f'tests/roadmap/alloc-arena/ArenaSpecFixed/{part}.lean', 'tests/roadmap/alloc-arena',
+       'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux') for part in ('SearchInv', 'StatesInv')),
     *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
@@ -272,6 +274,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/upto/Upto/Inv.lean': (
         'UptoSpec', [f'Upto.{f}' for f in ('PumpStmt', 'SeekStmt', 'SendAllStmt', 'PumpFromStmt', 'PumpThenStmt',
                                            'PumpAnyStmt', 'PumpMoreStmt', 'tick_spec', 'attempt_spec', 'send_spec')]),
+    'tests/roadmap/loop-tactics/joins/Joins/Inv.lean': ('ReserveSpec', ['Joins.ReserveStmt']),
+    # (the states at the joins: `FIRST_JOINS`)
+    'tests/roadmap/loop-tactics/joins/Joins/StatesInv.lean': ('JoinsSpec', []),
     'tests/roadmap/loop-tactics/wait/Wait/Inv.lean': (
         'WaitSpec', [f'Wait.{f}_spec' for f in ('move', 'read', 'poll')]),
     # (a read of the status register that the loop waits on)
@@ -306,6 +311,15 @@ FIRST_CONTRACTS = {
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
+    # (the contracts of what `alloc` calls, and what its guard tells of the request)
+    'tests/roadmap/alloc-arena/ArenaSpecFixed/StatesInv.lean': (
+        'ArenaSpecFixed.AllocSpec',
+        [*(f'AllocArena.ArenaSpecFixed.{c}' for c in (
+            'Padded', 'child_decode', 'beginResize_ct', 'endResize_ct', 'nodeSizeFor_spec', 'alignedIndex_spec',
+            'search_chain', 'push_found', 'push_ends', 'push_joined', 'tryPush_ct')),
+         'Zig.NodeLayout.ends_storeNext',
+         *(f'Zig.CAllocSpec.{c}' for c in ('resize_head', 'resize_upTo', 'alloc_cown')),
+         *(f'Zig.FTotalTriple.{c}' for c in ('region_storePacked_wpts', 'region_storeAll', 'region_storeBytesAll'))]),
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
@@ -319,6 +333,14 @@ FIRST_CONTRACTS = {
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
         f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.capacity', f'AllocArena.{spec}.give_back'])
        for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
+}
+
+# A target with the states at the joins of functions (`air2lean-invgen --joins …`, Air2Lean/InvGenJoin.lean) and no
+# loops: the statements of these functions. Its contracts (`FIRST_CONTRACTS`) are what the walks are given.
+FIRST_JOINS = {
+    'tests/roadmap/loop-tactics/joins/Joins/StatesInv.lean': ['Joins.ClipStmt', 'Joins.MarkStmt', 'Joins.ReserveStmt',
+                                                              'Joins.TakeStmt'],
+    'tests/roadmap/alloc-arena/ArenaSpecFixed/StatesInv.lean': ['AllocArena.ArenaSpecFixed.AllocStmt'],
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -352,6 +374,7 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/upto': ('tests/roadmap/loop-tactics/upto/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/joins': ('tests/roadmap/loop-tactics/joins/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/wait': ('tests/roadmap/loop-tactics/wait/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
@@ -449,6 +472,9 @@ def golden_targets():
 TARGETS = FIRST + [target for _, _, target in variants()] + OPEN_TARGETS + golden_targets()
 CONTRACTS = {**FIRST_CONTRACTS, **OPEN_CONTRACTS,
              **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants() if path in FIRST_CONTRACTS}}
+
+
+JOINS = {**FIRST_JOINS, **{target[0]: FIRST_JOINS[path] for _, path, target in variants() if path in FIRST_JOINS}}
 
 
 def module_path(module):
@@ -576,7 +602,7 @@ def fingerprints(doc):
 
 
 def record_entries(text):
-    """The entries of the record of the generated file `text`: its loops and allocator states.
+    """The entries of the record of the generated file `text`: its loops, allocator states and functions with joins.
     `ValueError`: it has no readable record."""
     prefix = integrity()['INVGEN_PREFIX']
     first = text.split(b'\n', 1)[0]
@@ -585,7 +611,12 @@ def record_entries(text):
     record = json.loads(first[len(prefix):])
     if not isinstance(record, dict) or 'loops' not in record:
         raise ValueError('a record without loops')
-    return record['loops'] + record.get('states', [])
+    return record['loops'] + record.get('states', []) + record.get('joins', [])
+
+
+def entry_name(entry):
+    """What an entry of a record is about: a loop, an allocator state, or the statement whose function's joins have states."""
+    return entry.get('loop') or entry.get('state') or entry['statement']
 
 
 def previous(path):
@@ -606,9 +637,9 @@ def previous(path):
 def lost_loops(old, fresh):
     """The loops and states that have an invariant in the generated file `old` and a refusal in
     `fresh`, as `(name, reason)`. One that `fresh` does not name is no refusal: the program changed."""
-    had = {e.get('loop') or e['state'] for e in record_entries(old) if 'family' in e}
+    had = {entry_name(e) for e in record_entries(old) if 'none' not in e}
     return [(name, e['none']) for e in record_entries(fresh)
-            if 'none' in e and (name := e.get('loop') or e['state']) in had]
+            if 'none' in e and (name := entry_name(e)) in had]
 
 
 def changed_functions(committed, fresh):
@@ -616,7 +647,7 @@ def changed_functions(committed, fresh):
     loop's and allocator state's `function` and `fingerprint`), with their loops and states; a
     function only one record has counts as changed."""
     def loops(text):
-        return [(e.get('loop') or e['state'], e['function'], e['fingerprint']) for e in record_entries(text)]
+        return [(entry_name(e), e['function'], e['fingerprint']) for e in record_entries(text)]
     try:
         old, new = loops(committed), loops(fresh)
     except (ValueError, KeyError, TypeError):
@@ -632,7 +663,7 @@ def changed_functions(committed, fresh):
 _PREPARE = threading.Lock()
 
 
-def prepare(root, module, namespace, work, spec, contracts, over=None, air=None):
+def prepare(root, module, namespace, work, spec, contracts, joins=(), over=None, air=None):
     """Prepare a private overlay and command. Only one worker may build in Lake at a time.
     `over`: a directory of sources that come before the fixture root's (another program under the
     module's name). With `air`, the translation of that export is written there first."""
@@ -668,6 +699,8 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
         options += ['--spec', spec, spec_source(root, spec)]
         for contract in contracts:
             options += ['--contract', contract]
+    for statement in joins:
+        options += ['--joins', statement]
     overlay.link()
     return lean_overlay, overlay.lean_path(), [
         os.environ.get('LEAN') or 'lean', *lean_overlay.deps().native_code(LIBRARY), '--run',
@@ -682,7 +715,7 @@ def generate(target, work, over=None, air=None):
     path, root, module, namespace = target
     with _PREPARE:
         overlay, lean_path, command = prepare(root, module, namespace, work, *CONTRACTS.get(path, (None, ())),
-                                              over=over, air=air)
+                                              JOINS.get(path, ()), over=over, air=air)
     result = overlay.in_front(lean_path, command)
     if result.returncode:
         sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {source(root, module)}')
