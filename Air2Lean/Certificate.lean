@@ -4904,9 +4904,17 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
   let mut names : List String := []
   let mut checks : List String := []
   let mut out := #[]
+  let mut dicts : List TyId := []
   for (s, t) in packedCasts f do
-    let (some D, some D') := (packedDict? f s, packedDict? f t) | continue
+    let (some dict, some dict') := (packedDict? f s, packedDict? f t) | continue
     let (some a, some b) := (scalar? f s, scalar? f t) | continue
+    -- A name per function and type: two packed structs with the same fields have the same dictionary, and a law that
+    -- has the dictionary itself applies to the casts of the other type too, also in the functions after `f`.
+    let (D, D') := (s!"{air}_dict{s}", s!"{air}_dict{t}")
+    for (u, d) in [(s, dict), (t, dict')] do
+      unless dicts.contains u do
+        dicts := u :: dicts
+        out := out.push s!"def {air}_dict{u} : PackedDict := {d}"
     let laned := lanedTy f s || lanedTy f t
     if laned then out := out ++ noCoercion f air s t
     let det := !packedHasMask f.types s
