@@ -4771,6 +4771,17 @@
         "asm",
         "asm-0.17.1"
       ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "b293ff756a",
+      "effect": "`globals0` has one more block, a second `[0]u32` constant: a constant without bytes shares no block (`Func.constKey?`, SEM-07), so one pointer constant names block 1; nothing else differs",
+      "commits": [
+        "b293ff756a9f65d0e5b41e425792f46e444d83a6"
+      ],
+      "workloads": [
+        "lists-0.17.1"
+      ]
     }
   ]
 }
