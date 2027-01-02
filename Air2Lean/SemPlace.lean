@@ -109,7 +109,7 @@ theorem storeLaneAtOf_place (o : ByteOrder) {α : Type} {w : Nat} [Packed α w] 
     storeLaneAtOf o lanes host align p i v = if i.toNat < lanes then
       BitRule.lane.store o host align (laneBitOf o lanes w i.toNat) p v else throw .illegal := rfl
 
-theorem storeCellAt_place {α : Type} [Enc α] (lanes size align : Nat) (p : Ptr) (i : BitVec 64) (v : α) :
+theorem storeCellAt_place {α : Type} {_ : Enc α} (lanes size align : Nat) (p : Ptr) (i : BitVec 64) (v : α) :
     storeCellAt lanes size (Nat.gcd align size) p i v = if i.toNat < lanes then
       store (Nat.gcd (Nat.gcd align size) (i.toNat * size)) (p.add ↑(i.toNat * size)) v
         else throw .illegal := by

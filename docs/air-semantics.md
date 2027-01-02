@@ -928,7 +928,9 @@ entry). The relation goes at the call boundary (`Air2Lean/SemView.lean`, proved 
   writer is still caught as a race. It needs `Mem.ClockWf`: no recorded access has observed an
   access of the running thread that it has not made yet. Every memory that a run reaches has this
   property (a thread's own clock component only grows, another thread learns it only through a
-  fork, join or release edge); the theorem states it as a hypothesis.
+  fork, join or release edge); the theorem states it as a hypothesis. The read is the caller's, so it is through the
+  dictionary that the generated caller names (`ViewParam.dict`), which is not the registered instance for an integer with
+  padding bits or a `bool` at some versions, nor for an array, an optional, … of one.
 
 So `f_step` reads: if `Zig.readSlice` of each slice parameter succeeds from `m`, then
 `execFunc` from `m` and the generated definition on the read items have the same values and
@@ -990,7 +992,9 @@ with other read entries and another number of accesses in the running thread's c
 * **The error of a read.** A slice may have an item that the callee never reads, and that item may be
   undefined or race. The generated caller then ends in that error, where the program has a value. So the
   statement `RelN ReadErr` has this case beside agreement: the conservative direction, as for a
-  function of slices itself.
+  function of slices itself. It needs that the decoder of an item has no other error (`DecodesUb`). Every dictionary of
+  the interpreter has this (`encOf_decodesUb`, `Air2Lean/SemReadErrs.lean`, over all types and targets), and so has the
+  dictionary that the generated caller names for the same type (`Stored.decodesUb`).
 
 `tests/roadmap/air-semantics/ReadCongr.lean` has the kernel-checked counterexamples: the three primitives,
 the conditions of `Mem.ReadsWf`, and the read error; `mutations.py` weakens each condition.
@@ -2694,6 +2698,10 @@ is an error of the run.
 * `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
   with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
   version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.
+* `tests/roadmap/air-semantics/slice_certificates.py`: the certificates of functions of slices whose items have a
+  dictionary of their own (integers with padding bits, `bool`, and arrays, optionals, error unions, tuples, structs, enums
+  and unions of them), and of their callers, at each Zig version and target of the fixture, and mutants of a generated
+  module; and the certificate of a cast to a pointer to a function, alone.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

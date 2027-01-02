@@ -212,7 +212,7 @@ def errUnionAt (b : Nat) (d : Option Zig.ErrorDomain) (size align : Nat) (bs : A
 theorem part_extract (β α : Type) (bs : Array Zig.Byte) (off size : Nat) :
     Zig.Bytes.part β (α := α) bs off size = bs.extract off (off + size) := rfl
 
-theorem get_decodeAt (β α : Type) [Zig.Enc β] (bs : Array Zig.Byte) (off : Nat) :
+theorem get_decodeAt (β α : Type) {_ : Zig.Enc β} (bs : Array Zig.Byte) (off : Nat) :
     Zig.Bytes.get β (α := α) bs off = @Zig.Enc.decodeAt β _ bs off := rfl
 
 theorem item_itemAt (β α : Type) (bs : Array Zig.Byte) (len size : Nat) {w : Nat} (i : BitVec w) :

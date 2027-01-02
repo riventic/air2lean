@@ -7714,6 +7714,41 @@
       },
       "entry_sha256": "00b3d4ff357674c25a8ae39ab20f35756a500c84bb9646a362f4ff5373f5a590"
     },
+    "tests/roadmap/air-semantics/slice_certificates.py#slice-items-other-alignment": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/slice_certificates.py"
+      },
+      "entry_sha256": "0bfda65fce035c347ba1aad1c5e2888d2fff7dbb98dd78bfe2653625f92f1c9d"
+    },
+    "tests/roadmap/air-semantics/slice_certificates.py#slice-items-other-item": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/slice_certificates.py"
+      },
+      "entry_sha256": "0b900b564d4f2d9cc481fcdb2d17771ca182369cf08a50519d5d9346e08a11b6"
+    },
+    "tests/roadmap/air-semantics/slice_certificates.py#slice-items-other-operation": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/slice_certificates.py"
+      },
+      "entry_sha256": "a836e76d79fa32001706811269a1a7e97b5665dc969345b0b36afe52f32f615f"
+    },
+    "tests/roadmap/air-semantics/slice_certificates.py#slice-items-other-padding": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/slice_certificates.py"
+      },
+      "entry_sha256": "c0fa58d481eeab089d5525c263a38bc6a5a3183a639fce39445a786080cd35f8"
+    },
+    "tests/roadmap/air-semantics/slice_certificates.py#slice-items-registered-dictionary": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/slice_certificates.py"
+      },
+      "entry_sha256": "31821a97ad29df5dc2ff4c6b9394198d8211d37861a149dc8c93413d041082f7"
+    },
     "tests/roadmap/air-semantics/spawn_certificates.py#captured-future-other-run": {
       "killed_by": {
         "kind": "check",

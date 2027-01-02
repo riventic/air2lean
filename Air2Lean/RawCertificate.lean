@@ -132,7 +132,7 @@ private def noFinal : String := "the certificate has no final theorem that this 
 
 /-- The final theorem of the function `f` in `Zig.MemM`. `has`: the certificate has the theorem of that name.
 `view`: `f` has a viewed slice. `reaches`: it calls such a function, directly or not. -/
-private def final (f : Func) (d gen source : String) (has : String → Bool) (isMem view reaches caller : Bool) :
+private def final (structs : Certificate.StructCtx) (f : Func) (d gen source : String) (has : String → Bool) (isMem view reaches caller : Bool) :
     Except String Final := do
   let s := Certificate.sig f
   let params := " ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})")
@@ -140,7 +140,7 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
   let mem := "(m : Zig.Mem)"
   if view then
     let direct := (Certificate.callsIn f).isEmpty || !(has s!"{d}_run" || has s!"{d}_sound")
-    let vs ← Certificate.viewSig f (!direct)
+    let vs ← Certificate.viewSig structs f (!direct)
     let names := " ".intercalate (s.ps.toList.map fun (i, _) => s!"p{i}")
     let reads := " ".intercalate (vs.views.toList.map fun v => s!"a{v.idx} m{v.idx} r{v.idx}")
     let rhs := s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}"
@@ -207,6 +207,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0
   let declNames := parts.declNames
+  let structs := Certificate.StructCtx.of ns parts.structNames #[]
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   let declOf (n : String) : String :=
     String.ofList ((plainName (leanDecl n)).toList.map fun c => if c.isAlphanum then c else '_')
@@ -228,7 +229,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       unless has s!"{d}_run" || has s!"{d}_sound" do throw noFinal
     else
       let isView := views.any (·.name == f.name)
-      discard <| final f d "" "" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
+      discard <| final structs f d "" "" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
   -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
   let mut status : Array (Except String Chain) := #[]
   for f in program.funcs, i in [:program.funcs.size] do
@@ -387,7 +388,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let d := declOf f.name
     let gen := s!"{ns}.{leanDecl f.name}"
     let isView := views.any (·.name == f.name)
-    let t ← final f d gen s!"source_{i}" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
+    let t ← final structs f d gen s!"source_{i}" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
     let x := s!"({run} {str f.name} [{t.encArgs}]).run m"
     let canon := s!"(run program {str f.name} [{t.encArgs}]).run m"
     let (belowStmt, belowProof) := t.below x

@@ -86,11 +86,6 @@ theorem valOkIn_sig (f : Func) (name : String) (params : Array TyId) (ret : TyId
     rw [ih, hp]
     rfl
 
-theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
-    (h : valOkIn f (f.types.size + 1) t v = true) (hs : argsOk f ts vs = true) : argsOk f (t :: ts) (v :: vs) = true := by
-  rw [argsOk, h, hs]
-  rfl
-
 /-- An error of a declared set is a value of its type. -/
 theorem valOkIn_err {f : Func} {n : Nat} {t : TyId} {names : Array String} {e : String}
     (h : f.types[t]? = some (.errorSet (some names))) (he : names.toList.contains e = true) :
