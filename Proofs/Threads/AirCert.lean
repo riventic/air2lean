@@ -22004,12 +22004,13 @@ theorem parallelCounter_loop88_body (args : List Value) (slots : List (InstId ×
     | with_reducible rfl
     | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
     | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
-    | (refine (memcpy_countC (by omega) ..).trans ?_)
+    | (with_reducible refine memcpy_countC_map ?count ..; (case count => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega))
+    | (with_reducible refine (memcpy_countC (by omega) ..).trans ?_)
     | (with_reducible refine bind_congr_pureC fun _ h => ?_; first | (with_reducible replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (with_reducible replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h))
-    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
+    | (with_reducible refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (with_reducible refine bind_congr fun _ => ?_)
+    | (with_reducible refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h25, h85, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
@@ -22090,12 +22091,13 @@ theorem parallelCounter_loop59_body (args : List Value) (slots : List (InstId ×
     | with_reducible rfl
     | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
     | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
-    | (refine (memcpy_countC (by omega) ..).trans ?_)
+    | (with_reducible refine memcpy_countC_map ?count ..; (case count => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega))
+    | (with_reducible refine (memcpy_countC (by omega) ..).trans ?_)
     | (with_reducible refine bind_congr_pureC fun _ h => ?_; first | (with_reducible replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (with_reducible replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h))
-    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
+    | (with_reducible refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (with_reducible refine bind_congr fun _ => ?_)
+    | (with_reducible refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h56, h57, h44, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
@@ -22227,12 +22229,13 @@ theorem parallelCounter_loop32_body (args : List Value) (slots : List (InstId ×
        cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h4, h25, h27, h29, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
     | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
-    | (refine (memcpy_countC (by omega) ..).trans ?_)
+    | (with_reducible refine memcpy_countC_map ?count ..; (case count => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega))
+    | (with_reducible refine (memcpy_countC (by omega) ..).trans ?_)
     | (with_reducible refine bind_congr_pureC fun _ h => ?_; first | (with_reducible replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (with_reducible replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h))
-    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
+    | (with_reducible refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (with_reducible refine bind_congr fun _ => ?_)
+    | (with_reducible refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h4, h25, h27, h29, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
@@ -22402,12 +22405,13 @@ theorem parallelCounter_loop9_body (args : List Value) (slots : List (InstId × 
     | with_reducible rfl
     | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
     | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
-    | (refine (memcpy_countC (by omega) ..).trans ?_)
+    | (with_reducible refine memcpy_countC_map ?count ..; (case count => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega))
+    | (with_reducible refine (memcpy_countC (by omega) ..).trans ?_)
     | (with_reducible refine bind_congr_pureC fun _ h => ?_; first | (with_reducible replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (with_reducible replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h))
-    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
+    | (with_reducible refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (with_reducible refine bind_congr fun _ => ?_)
+    | (with_reducible refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h4, h6, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
@@ -22511,12 +22515,13 @@ theorem parallelCounter_step (p0 : BitVec 32) :
        cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
     | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [Zig.CNorm.liftMem_pure, pure_bind])
-    | (refine (memcpy_countC (by omega) ..).trans ?_)
+    | (with_reducible refine memcpy_countC_map ?count ..; (case count => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega))
+    | (with_reducible refine (memcpy_countC (by omega) ..).trans ?_)
     | (with_reducible refine bind_congr_pureC fun _ h => ?_; first | (with_reducible replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (with_reducible replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h))
-    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
+    | (with_reducible refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (with_reducible refine bind_congr fun _ => ?_)
+    | (with_reducible refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_parallelCounter_name, air_parallelCounter_dialect, air_parallelCounter_body, air_parallelCounter_types, air_parallelCounter_layouts, air_parallelCounter_params, air_parallelCounter_abiCalls, air_parallelCounter_ioModel, air_sem, enc_parallelCounter, policy_parallelCounter, entry_parallelCounter, frame_parallelCounter, Renumber.execFuncAt, Renumber.execFuncVAt, Renumber.selFrame, air_parallelCounter_atomic0, air_parallelCounter_init1, air_parallelCounter_sentinel19, spawn_policy, Option.toList_none, Value.items?_ofList, target_bump, source_6, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, callee_6, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
@@ -23687,6 +23692,7 @@ def rawNames_eq : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
@@ -23699,6 +23705,7 @@ def rawNames_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_le : Table := rawNames_le
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
@@ -23707,6 +23714,7 @@ theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
 
@@ -23752,6 +23760,7 @@ def rawTable_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawConc_le : Table := ["threads.bump", "threads.claim", "threads.claimOnce", "threads.disjoint", "threads.race", "threads.swapFlag", "threads.xchgRace"]
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Threads.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Threads.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
@@ -23760,6 +23769,7 @@ theorem raw_conc_le (n : String) (args : List Value) :
     hc (samePolicy_of ⟨rawTick_2.trans tick_bump.symm, ⟨rawTick_3.trans tick_claim.symm, ⟨rawTick_4.trans tick_claimOnce.symm, ⟨rawTick_5.trans tick_disjoint.symm, ⟨rawTick_7.trans tick_race.symm, ⟨rawTick_8.trans tick_swapFlag.symm, ⟨rawTick_10.trans tick_xchgRace.symm, trivial⟩⟩⟩⟩⟩⟩⟩) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Threads.Tgt rawProgram table concTable n args) (runConc Threads.Tgt program table concTable n args) :=
   have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
