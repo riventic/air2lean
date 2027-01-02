@@ -60,6 +60,9 @@ private def heartbeats (size : Nat) : String :=
 def depth (size : Nat) : String :=
   if size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * size} in\n"
 
+/-- The budget of a proof whose term has a proof for each of the program's `size` functions. -/
+def listBudget (size : Nat) : String := heartbeats (size / 8) ++ depth size
+
 /-- The lines of the theorem `name` about `program`, which the certificate calls `prog` and whose functions it calls
 `<source>_<i>`. -/
 def write (name prog source : String) (program : Program) (base : Option Base := none) : Array String × Written := Id.run do
