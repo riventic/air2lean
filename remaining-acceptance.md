@@ -1199,7 +1199,8 @@ elaborate every certificate that the census counts and pins the rejected ones ([
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function
-([PR1656](https://github.com/riventic/air2lean/pull/1656), with a loop [PR1736](https://github.com/riventic/air2lean/pull/1736)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
+([PR1656](https://github.com/riventic/air2lean/pull/1656), with a loop [PR1736](https://github.com/riventic/air2lean/pull/1736)). A loop beside read-only copies and stack blocks, set or allocated before it, in it or
+after it, and nested loops have one rule over every generated state (`Air2Lean/SemLoop.lean`, [PR1737](https://github.com/riventic/air2lean/pull/1737)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
 have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
 policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). A call of an OS row has one certificate rule for the whole
 family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded

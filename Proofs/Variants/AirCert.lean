@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemLoop
 import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
@@ -11181,7 +11182,7 @@ def enc_advance : Variants.advanceExit → Exit
 
 set_option maxHeartbeats 1400000 in
 theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
-    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
+    (s : Variants.advanceLocals) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, (.cell 2 3 []))) (h4 : env 4 = some (4, (.cell 4 4 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
@@ -11201,7 +11202,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -11209,7 +11210,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     | rfl)
 
 theorem advance_loop7_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
-    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
+    (s : Variants.advanceLocals) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, (.cell 2 3 []))) (h4 : env 4 = some (4, (.cell 4 4 []))) (m : Zig.Mem) :
     ((execLoop ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ 7 #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
@@ -11230,7 +11231,7 @@ theorem advance_loop7_comm (args : List Value) (slots : List (InstId × Zig.Ptr)
       (fun r => (mapRes enc_advance (fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))) r, m)) <$> (Zig.loop (Variants.advance.loop7 x1) Variants.advance.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Variants.advance.again7 enc_advance (fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i))))
-    (fun s m => advance_loop7_body args slots env st x1 h1 h2 h4 s m)
+    (fun t m => advance_loop7_body args slots env st x1 t h1 h2 h4 m)
     (by intro e; cases e <;> rfl) s m
 
 theorem advance_loop7_exits (x1 : BitVec 32) (s : Variants.advanceLocals) (r : Variants.advanceExit × Variants.advanceLocals)
@@ -11238,11 +11239,10 @@ theorem advance_loop7_exits (x1 : BitVec 32) (s : Variants.advanceLocals) (r : V
     Exit.again 7 (enc_advance r.1) = false ∧ exitOk [6] [] (enc_advance r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 1 1 (Value.int false 32 x1)) 2 3 (.cell 2 3 [])) 4 4 (.cell 4 4 []))
   exact ok_transfer_pure (F := fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i))))
-    (fun m => advance_loop7_comm [] [] env {} x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => advance_loop7_comm [] [] env {} x1 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem advance_loop7 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
+theorem advance_loop7 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
     ⟨11, 5, (.condBr (.inst 10) #[⟨28, 2, (.line 4)⟩,
@@ -11259,19 +11259,18 @@ theorem advance_loop7 (args : List Value) (slots : List (InstId × Zig.Ptr)) (en
     ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
     ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
     ⟨20, 5, (.repeat 7)⟩])
-    (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 []))
-    (hc2 : st.cells 2 = some (Value.int false 8 (enum_variants'Light.bits (enum_variants'Light.ofBits ((st.cell 2).toBV 8))))) (hc4 : st.cells 4 = some (Value.int false 32 (Value.toBV 32 (st.cell 4)))) :
+    (x1 : BitVec 32) (s : Variants.advanceLocals)
+    (h : env 1 = some (1, (Value.int false 32 x1)) ∧ env 2 = some (3, (.cell 2 3 [])) ∧ env 4 = some (4, (.cell 4 4 [])) ∧ st.cells 2 = some (Value.int false 8 (enum_variants'Light.bits s.cur)) ∧ st.cells 4 = some (Value.int false 32 s.i)) :
     (execLoop ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_advance (fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))) <$>
-        (Zig.loop (Variants.advance.loop7 (Value.toBV 32 (env.val 1))) Variants.advance.again7).run { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }) := by
+        (Zig.loop (Variants.advance.loop7 x1) Variants.advance.again7).run s) := by
   subst hB
-  have e : (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }.cur)))) 4 (some (Value.int false 32 { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }.i))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc2, Frame.setCell_eq _ _ _ hc4]
+  obtain ⟨h1, h2, h4, hc2, hc4⟩ := h
+  have e : (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i))) = st := by rw [Frame.setCell_eq _ _ _ hc2, Frame.setCell_eq _ _ _ hc4]
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact advance_loop7_comm args slots env st (Value.toBV 32 (env.val 1)) h1 h2 h4 { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) } m
+  exact advance_loop7_comm args slots env st x1 s h1 h2 h4 m
 
 set_option maxHeartbeats 2200000 in
 /-- `variants.advance`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -11279,12 +11278,13 @@ theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_pure (advance_loop7 _ _ _ _ _ rfl _ _ ?_) (fun r hr => advance_loop7_exits _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_pure (advance_loop7 _ _ _ _ _ rfl _ _ ?_) (fun r hr => advance_loop7_exits _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -11863,7 +11863,7 @@ def enc_totalArea : Variants.totalAreaExit → Exit
 
 set_option maxHeartbeats 1400000 in
 theorem totalArea_loop7_body (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Variants.totalAreaLocals) (m : Zig.Mem) :
+    (s : Variants.totalAreaLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, (.cell 1 3 []))) (h3 : env 3 = some (4, (.cell 3 4 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
@@ -11886,17 +11886,17 @@ theorem totalArea_loop7_body (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)
       (fun r => ((enc_totalArea r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Variants.totalArea.loop7 a0 x5).run s := by
   have ho0 : ∀ x ∈ a0, (union_variants'Shape.dec (union_variants'Shape.enc x)) = x := readAt_range air_totalArea_range8 r0
   conv => rhs; rw [Variants.totalArea.loop7]
-  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
-    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
 theorem totalArea_loop7_comm (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Variants.totalAreaLocals) (m : Zig.Mem) :
+    (s : Variants.totalAreaLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, (.cell 1 3 []))) (h3 : env 3 = some (4, (.cell 3 4 []))) (m : Zig.Mem) :
     ((execLoop ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
@@ -11919,7 +11919,7 @@ theorem totalArea_loop7_comm (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)
       (fun r => (mapRes enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Variants.totalArea.loop7 a0 x5) Variants.totalArea.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Variants.totalArea.again7 enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
-    (fun s m => totalArea_loop7_body m₀ a0 p0 hs0 r0 args slots env st x5 h0 h5 h1 h3 s m)
+    (fun t m => totalArea_loop7_body m₀ a0 p0 hs0 r0 args slots env st x5 t h0 h5 h1 h3 m)
     (by intro e; cases e <;> rfl) s m
 
 theorem totalArea_loop7_exits (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (x5 : BitVec 64) (s : Variants.totalAreaLocals) (r : Variants.totalAreaExit × Variants.totalAreaLocals)
@@ -11927,11 +11927,10 @@ theorem totalArea_loop7_exits (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape
     Exit.again 7 (enc_totalArea r.1) = false ∧ exitOk [6] [] (enc_totalArea r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 4 (.cell 3 4 []))
   exact ok_transfer_pure (F := fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
-    (fun m => totalArea_loop7_comm m₀ a0 p0 hs0 r0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => totalArea_loop7_comm m₀ a0 p0 hs0 r0 [] [] env {} x5 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem totalArea_loop7 (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
+theorem totalArea_loop7 (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
     ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -11950,19 +11949,18 @@ theorem totalArea_loop7 (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (ar
     ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
     ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
     ⟨23, 6, (.repeat 7)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 (Value.toSlice (env.val 0))) = pure a0)
-    (hc1 : st.cells 1 = some (Value.int false 64 (Value.toBV 64 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
+    (x5 : BitVec 64) (s : Variants.totalAreaLocals)
+    (h : env 0 = some (0, (Value.slice p0)) ∧ env 5 = some (5, (Value.int false 64 x5)) ∧ env 1 = some (3, (.cell 1 3 [])) ∧ env 3 = some (4, (.cell 3 4 [])) ∧ st.cells 1 = some (Value.int false 64 s.total) ∧ st.cells 3 = some (Value.int false 64 s.local3)) :
     (execLoop ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) <$>
-        (Zig.loop (Variants.totalArea.loop7 a0 (Value.toBV 64 (env.val 5))) Variants.totalArea.again7).run { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
+        (Zig.loop (Variants.totalArea.loop7 a0 x5) Variants.totalArea.again7).run s) := by
   subst hB
-  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.total))) 3 (some (Value.int false 64 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.local3))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
+  obtain ⟨h0, h5, h1, h3, hc1, hc3⟩ := h
+  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))) = st := by rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact totalArea_loop7_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+  exact totalArea_loop7_comm m₀ a0 p0 hs0 r0 args slots env st x5 s h0 h5 h1 h3 m
 
 /-- `variants.totalArea` run with the items of its slices as a view equals the generated definition. -/
 theorem totalArea_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (union_variants'Shape)) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (m : Zig.Mem) :
@@ -11970,14 +11968,15 @@ theorem totalArea_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (union_vari
       (fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0 := by
   conv => rhs; rw [Variants.totalArea]
   have ho0 : ∀ x ∈ a0, (union_variants'Shape.dec (union_variants'Shape.enc x)) = x := readAt_range air_totalArea_range8 r0
-  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => totalArea_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_pure (totalArea_loop7 m₀ a0 p0 hs0 r0 _ _ _ _ _ rfl _ _ ?_) (fun r hr => totalArea_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_pure (totalArea_loop7 m₀ a0 p0 hs0 r0 _ _ _ _ _ rfl _ _ ?_) (fun r hr => totalArea_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
-    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk])
-    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_totalArea, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk])
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

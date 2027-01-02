@@ -219,7 +219,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Labelled switches | `loop_switch_br`/`switch_dispatch` on an integer, an enum, a `bool`, an error or the tag of a union | the same `f.loop<n>` and `f.again<n>`, the selector in the `Locals` field `dispatchValue<n>`, an exit `.dispatch<n> v` per dispatch | loop commutation up to the writes of the exits ([§Labelled switches](#labelled-switches)) | **done**, also nested, in loops and around loops; not with a tagged union that a loop reads or a local holds |
-| Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** (in a function with a loop: allocated before it) |
+| Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` stay outside |
 | Words of the oracle | `ret_addr`; `sin` … `log10` of a float or of each lane of a vector | `Zig.returnAddress`, `Zig.returnAddressOf`; `Zig.Float.libmCall` | none: both sides are the same call, whose next word of `Mem.arbitrary` moves the oracle | **done** |
@@ -252,19 +252,27 @@ including the final-exit tick:
    mapped by `F`, and `again₁ ∘ enc = again₂`, then `Zig.loop b₁ again₁` from `F s` is
    `Zig.loop b₂ again₂` from `s`, mapped. `F` writes every register's cell from its `Locals`
    field (`Frame.setCell`, in increasing id order, the normal form of `Frame.setCell_comm`);
-3. per loop, four lemmas: `f_loop<n>_body` (one iteration, for every environment that binds
-   the loop's captured values and register addresses, by the same normalization as `f_step`,
-   with the inner loops' lemmas in the simp set), `f_loop<n>_comm` (`loop_comm` of it),
-   `f_loop<n>_exits` (below) and `f_loop<n>`, the rewrite used at the loop: the generated
-   state and captured values decoded from the environment and the frame (`Env.val`,
-   `Frame.cell`), with its side conditions discharged by `simp` at the use;
-4. after a loop the continuation reads an opaque exit. The generated exit type also has the
+3. per loop, for **every generated state `s`**: `f_loop<n>_body` (one iteration, by the same normalization as
+   `f_step`), `f_loop<n>_comm` (`loop_comm` of it), `f_loop<n>_exits` (below) and `f_loop<n>`, the rule used at
+   the loop. What `s` has to do with the interpreter's state is a hypothesis for each thing that the body names
+   (`Certificate.LoopLocals`): the environment binds a captured value, a register's address, or a read-only copy with
+   the value of its field; the table of stack blocks (`Ctx.slots`) has the address in the field of each block whose
+   `alloc` is in the body; the frame has every register's cell. A step finds `s` by unification with its
+   generated side and proves the hypotheses by `simp`. So it does not matter whether the local was set before the
+   loop, in an outer loop's round or after another loop;
+4. a loop that reads, or runs before a reader of, a block or a copy that it does not set has to **keep** the field:
+   the interpreter has the value in an environment that no round changes, the generated code has it in `s`.
+   `f_loop<n>_kept` says that one round of the generated body keeps the fields `LoopLocals.kept` (the same
+   normalization, on the generated side alone), and `loop_kept` (`Air2Lean/SemLoop.lean`, by fixpoint induction) that
+   the loop does: it is the loop of the body that starts each round from `s`'s fields, and its final state has them
+   (`f_loop<n>_keeps`);
+5. after a loop the continuation reads an opaque exit. The generated exit type also has the
    constructors of the loop's inner blocks and its own `repeat`, which a loop never returns but
    on which the two continuations differ (the semantics is stuck, the generated code panics).
    `wfBody` (every `br` and `repeat` targets an enclosing block or loop, decided on the decoded
    function) and `execBody_ok` (a well-formed body exits only to those), proved once, give
    `execLoop_ok`; `ok_transfer` carries it to the generated loop through `f_loop<n>_comm`.
-   The step proof then splits on the generated exit (`bind_congr_ok`, `cases e`) and
+   The step proof then splits on the generated exit (`loop_bind`, `cases e`) and
    normalizes each possible case; the impossible ones close by their exit hypothesis.
 
 ### Labelled switches
@@ -400,13 +408,12 @@ left. It is set by one store or assembly output of the whole, or of all of its f
 of them. A local whose `alloc` does not run before the first loop starts from its default ([§Labelled
 switches](#labelled-switches)), so that every state of the frame at a loop is that of a generated state.
 A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
-the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
-a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
-field. The loop lemmas map every
-register into the frame and read every block's address from the environment, so both kinds of local
-must also be allocated before every loop. A loop's lemma does not say that the field with a block's address is as before,
-and the next loop starts from that field: a loop after a loop excludes a function with an escaping local (ledger
-[`cert-loop-after-loop`](engine-ledger.md#row-cert-loop-after-loop)).
+the generated code. The certificate runs both, and each `load` reads the stored value on both sides. Beside a loop
+the relation between the two is a hypothesis of the loop's lemma ([§Loops](#loops)), as for the address of a stack
+block, at any place of the `alloc`: before the loop, in its body or after it, with any number and nesting of loops. Two
+cases stay outside (`Certificate.localsReason`, `completeLoopReason`): a loop that stores to a copy allocated before it,
+and a function with a completeness proof, which reads a loop's state from the environment and the frame alone (ledger
+[`cert-complete-loop-locals`](engine-ledger.md#row-cert-complete-loop-locals)).
 
 **Allocation point.** Native code reserves a frame in one step, before the first use of a local, so the
 function's entry is where its blocks begin ([PR1416](https://github.com/riventic/air2lean/pull/1416),
@@ -2659,6 +2666,9 @@ is an error of the run.
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
+* `tests/roadmap/air-semantics/looplocal_certificates.py`: the certificates of loops beside read-only copies and stack
+  blocks set before a loop, in it and after it, in nested loops and with a labelled switch (`looplocals/`), at 64-bit and
+  32-bit pointers; each mutant of a generated loop fails first at the lemma of that loop.
 * `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads, bounds
   checks, names, slices, `@memset` and `@memcpy` at 32-bit pointers (§Pointer width; `narrow/`), at every version; each
   mutant of a generated index, length, copy or slice fails the step theorem of its function.

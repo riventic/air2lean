@@ -396,20 +396,6 @@ theorem switchTo_cons (c : Ctx M) (x : Value) (sc : SwitchCase) (more : List Swi
 
 end
 
-section
-variable {m : Type → Type} [Monad m] [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m] {σ α β : Type}
-
-/-! Two sides that start with the same loop. A certificate only asks whether its goal has this form: for another one,
-`refine` with the lemma of a loop would unfold the loop, in vain. -/
-
-theorem of_loop {b : StateT σ m α} {a : α → Bool} {s : σ} {k₁ k₂ : α × σ → m β}
-    (h : (Zig.loop b a).run s >>= k₁ = (Zig.loop b a).run s >>= k₂) : (Zig.loop b a).run s >>= k₁ = (Zig.loop b a).run s >>= k₂ := h
-theorem of_loop_mem {b : StateT σ MemM α} {a : α → Bool} {s : σ} {μ : Zig.Mem} {k₁ k₂ : (α × σ) × Zig.Mem → Result β}
-    (h : ((Zig.loop b a).run s).run μ >>= k₁ = ((Zig.loop b a).run s).run μ >>= k₂) :
-    ((Zig.loop b a).run s).run μ >>= k₁ = ((Zig.loop b a).run s).run μ >>= k₂ := h
-
-end
-
 open Lean Meta Simp in
 /-- `e` with its `match`, if the value that it selects by is known. -/
 def knownMatch? (e : Expr) : MetaM (Option Expr) := do

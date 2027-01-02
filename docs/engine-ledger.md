@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 390 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 392 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -97,7 +97,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-pointer-targets-by-type](#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | V02, claude/v02-batch3 (2027-01-02) | - | None: nothing works around it. The refusal in `fragment` is removed when the row closes. |
-| [cert-loop-after-loop](#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | V02, claude/v02-locals-cost (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
+| [cert-complete-loop-locals](#row-cert-complete-loop-locals) | No certificate for a loop with a copy or several loops with stack blocks in a function with a completeness proof | V02, claude/v02-loop-registers (2027-01-01) | - | None: nothing works around it. The refusal is removed when the row closes. |
+| [cert-loop-open-register](#row-cert-loop-open-register) | No certificate for a loop that is left before a register local of its body is set | V02, claude/v02-loop-registers (2027-01-01) | - | None: nothing works around it. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
@@ -412,6 +413,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop |
 | [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check |
+| [cert-loop-after-loop](#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals |
 | [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check |
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
@@ -4209,13 +4211,35 @@ Deletion plan: None: nothing works around it. The refusal in `fragment` is remov
 <a id="row-cert-loop-after-loop"></a>
 ### #cert-loop-after-loop No certificate for a loop after a loop in a function with escaping locals
 
-Status: **open**. Requester: V02, claude/v02-locals-cost (2027-01-01).
+Status: **closed**. Requester: V02, claude/v02-locals-cost (2027-01-01).
 
-Progress: Not started. `localsReason` (Air2Lean/Certificate.lean) refuses these functions; `cert-late-register` refused them before for another reason.
+Historical note: DONE (PR #1737): the lemma of a loop is over every generated state, with hypotheses on what the environment, the frame and the table of stack blocks hold, and a loop keeps the fields that no round sets (`<fn>_loop<id>_keeps`, by `loop_kept` of Air2Lean/SemLoop.lean). So one rule covers two loops, nested loops, stack blocks allocated in or after a loop, and read-only copies beside a loop; the refusals in `localsReason` are removed. Tests: looplocal_certificates.py, LocalReasons.lean, CopyReasons.lean.
 
 Request: The generated state has a field with the address of each escaping local. The lemma of a loop (`<fn>_loop<id>_exits`) says which exits it has, and not that these fields are as before. The next loop starts from the state after the first, so its two sides start with `v := p` and `v := s.v`, and the proof stops there. Reproducer: `cursor.entry` (tests/roadmap/c-ptr-arith/air/0.17.1/cursor). Needed: the lemma also gives that no round changes these fields. A nested loop beside an escaping local is refused for the same missing fact.
 
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
+
+<a id="row-cert-complete-loop-locals"></a>
+### #cert-complete-loop-locals No certificate for a loop with a copy or several loops with stack blocks in a function with a completeness proof
+
+Status: **open**. Requester: V02, claude/v02-loop-registers (2027-01-01).
+
+Progress: Not started. `completeLoopReason` (Air2Lean/Certificate.lean) refuses these functions.
+
+Request: A recursive function, and one in `Zig.M` that calls another, has a completeness proof. `CompleteDecl.loopClosure` states it of a loop at the generated state that `loopState` decodes from the environment and the frame, which has no field of a read-only copy, of a stack block that the body allocates, or of a stack block after another loop. Reproducer: `descend` in tests/roadmap/air-semantics/looplocals/looplocals.zig (its loop allocates a block and calls it). Needed: the relational form of `<fn>_loop<id>` (every generated state, with hypotheses) for `loopClosure` and `CompleteEnv.step`, with the facts of `loop_kept` for the approximations of the fixpoint. A split body in such a function needs the same: each of its parts is a member of the compiler's fixpoint.
+
+Deletion plan: None: nothing works around it. The refusal is removed when the row closes.
+
+<a id="row-cert-loop-open-register"></a>
+### #cert-loop-open-register No certificate for a loop that is left before a register local of its body is set
+
+Status: **open**. Requester: V02, claude/v02-loop-registers (2027-01-01).
+
+Progress: Not started. `CertLocals.openReason` (Air2Lean/CertLocals.lean) refuses these functions.
+
+Request: Reproducer: `sort.siftDown__func_785` (tests/roadmap/extern-abi/air-order/0.17.1), whose loop is left by one exit before `child` is set and by the same exit after it. The cell of the register then has no value on one path and a value on the other, and the field of the generated state has a value on both. The lemma of a loop (`loop_comm`, and `<fn>_loop<id>`) says that the frame after the loop is a function of the generated state, which is false here. Needed: the lemma up to the cells that nothing reads after the loop (an `alloc` clears them at the next round), and the congruence of `execBody` for frames that differ only there.
+
+Deletion plan: None: nothing works around it.
 
 <a id="row-cert-vector-operands"></a>
 ### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors

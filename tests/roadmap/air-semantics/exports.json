@@ -107,6 +107,28 @@
     },
 
     {
+      "out": "fixtures/looplocals/{version}/x86_64-linux",
+      "source": "looplocals/looplocals.zig",
+      "filter": "looplocals.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/looplocals/{version}/s390x-linux",
+      "source": "looplocals/looplocals.zig",
+      "filter": "looplocals.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/looplocals/{version}/wasm32-freestanding",
+      "source": "looplocals/looplocals.zig",
+      "filter": "looplocals.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+
+    {
       "out": "fixtures/errstores/{version}/x86_64-linux",
       "source": "errstores/errstores.zig",
       "filter": "errstores.",

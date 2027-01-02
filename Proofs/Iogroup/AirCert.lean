@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLoop
 import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
@@ -34177,7 +34178,7 @@ def enc_Io_Mutex_lock : Iogroup.Io_Mutex_lockExit → Exit
 
 set_option maxHeartbeats 2000000 in
 theorem Io_Mutex_lock_loop27_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockLocals) :
+    (s : Iogroup.Io_Mutex_lockLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) :
     (execIteration ⟨program, air_Io_Mutex_lock, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨28, 4, (.block #[⟨66, 4, (.line 14)⟩,
     ⟨29, 9, (.fieldPtr (.inst 0) 0)⟩,
     ⟨67, 4, (.line 14)⟩,
@@ -34208,17 +34209,17 @@ theorem Io_Mutex_lock_loop27_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args 
     ⟨46, 15, (.repeat 27)⟩]) env).run st =
       (fun r => (enc_Io_Mutex_lock r.1, st)) <$> (Iogroup.Io_Mutex_lock.loop27 x0 x1).run s := by
   conv => rhs; rw [Iogroup.Io_Mutex_lock.loop27]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, h0, h1, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem Io_Mutex_lock_loop27_comm (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockLocals) :
+    (s : Iogroup.Io_Mutex_lockLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) :
     (execLoop ⟨program, air_Io_Mutex_lock, args, call, (fun _ => none), slots⟩ 27 #[⟨28, 4, (.block #[⟨66, 4, (.line 14)⟩,
     ⟨29, 9, (.fieldPtr (.inst 0) 0)⟩,
     ⟨67, 4, (.line 14)⟩,
@@ -34250,18 +34251,17 @@ theorem Io_Mutex_lock_loop27_comm (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args 
       mapRes enc_Io_Mutex_lock (fun s : Iogroup.Io_Mutex_lockLocals => st) <$> (Zig.loop (Iogroup.Io_Mutex_lock.loop27 x0 x1) Iogroup.Io_Mutex_lock.again27).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 27) Iogroup.Io_Mutex_lock.again27 enc_Io_Mutex_lock (fun s : Iogroup.Io_Mutex_lockLocals => st)
-    (fun s => Io_Mutex_lock_loop27_body call args slots env st x0 x1 h0 h1 s)
+    (fun t => Io_Mutex_lock_loop27_body call args slots env st x0 x1 t h0 h1)
     (by intro e; cases e <;> rfl) s
 
 theorem Io_Mutex_lock_loop27_exits (x0 : Zig.Ptr) (x1 : Zig.Io) (s : Iogroup.Io_Mutex_lockLocals) :
     Returns (fun r => Exit.again 27 (enc_Io_Mutex_lock r.1) = false ∧ exitOk [26] [] (enc_Io_Mutex_lock r.1) = true) ((Zig.loop (Iogroup.Io_Mutex_lock.loop27 x0 x1) Iogroup.Io_Mutex_lock.again27).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 1 (Value.handle .io))
   exact returns_transfer (P := fun e => Exit.again 27 e = false ∧ exitOk [26] [] e = true) (F := fun s : Iogroup.Io_Mutex_lockLocals => ({} : Frame))
-    (Io_Mutex_lock_loop27_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (Io_Mutex_lock_loop27_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 s (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 27 _ env [26] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem Io_Mutex_lock_loop27 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨28, 4, (.block #[⟨66, 4, (.line 14)⟩,
+theorem Io_Mutex_lock_loop27 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨28, 4, (.block #[⟨66, 4, (.line 14)⟩,
     ⟨29, 9, (.fieldPtr (.inst 0) 0)⟩,
     ⟨67, 4, (.line 14)⟩,
     ⟨30, 8, (.block #[⟨68, 4, (.dbg (some "self") (some (.inst 29)))⟩,
@@ -34289,17 +34289,14 @@ theorem Io_Mutex_lock_loop27 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : Lis
     ⟨79, 4, (.dbg none none)⟩,
     ⟨44, 15, (.br 28 .void)⟩] #[⟨45, 15, (.br 26 .void)⟩])⟩])⟩,
     ⟨46, 15, (.repeat 27)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (1, (Value.handle .io)))
-     :
+    (x0 : Zig.Ptr) (x1 : Zig.Io) (s : Iogroup.Io_Mutex_lockLocals)
+    (h : env 0 = some (0, (Value.ptr x0)) ∧ env 1 = some (1, (Value.handle .io))) :
     (execLoop ⟨program, air_Io_Mutex_lock, args, call, (fun _ => none), slots⟩ 27 B env).run st =
       mapRes enc_Io_Mutex_lock (fun s : Iogroup.Io_Mutex_lockLocals => st) <$>
-        (Zig.loop (Iogroup.Io_Mutex_lock.loop27 (Value.toPtr (env.val 0)) ⟨⟩) Iogroup.Io_Mutex_lock.again27).run (default : Iogroup.Io_Mutex_lockLocals) := by
+        (Zig.loop (Iogroup.Io_Mutex_lock.loop27 x0 x1) Iogroup.Io_Mutex_lock.again27).run s := by
   subst hB
-  have e : st = st := by
-    dsimp only
-    rw []
-  conv => lhs; rw [← e]
-  exact Io_Mutex_lock_loop27_comm call args slots env st (Value.toPtr (env.val 0)) ⟨⟩ h0 h1 (default : Iogroup.Io_Mutex_lockLocals)
+  obtain ⟨h0, h1⟩ := h
+  exact Io_Mutex_lock_loop27_comm call args slots env st x0 x1 s h0 h1
 
 set_option maxHeartbeats 4800000 in
 set_option maxRecDepth 1792 in
@@ -34308,16 +34305,17 @@ theorem Io_Mutex_lock_step (call : Oracle (Zig.ConcM Iogroup.Tgt)) (p0 : Zig.Ptr
     execFunc program call air_Io_Mutex_lock [(Value.ptr p0), (Value.handle .io)] =
       (fun v => (Value.ofExcept (fun _ => Value.void) v)) <$> Iogroup.Io_Mutex_lock p0 p1 := by
   conv => rhs; rw [Iogroup.Io_Mutex_lock]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Io_Mutex_lock_loop27, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_returns (Io_Mutex_lock_loop27_exits _ _ _) ?_
+    | ((try with_reducible refine Cert.loop_alone ?_); (first | with_reducible refine Cert.loop_bind (Io_Mutex_lock_loop27 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lock_loop27_exits _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_map (Io_Mutex_lock_loop27 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lock_loop27_exits _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_self (Io_Mutex_lock_loop27 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lock_loop27_exits _ _ _) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Io_Mutex_lock_loop27, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Io_Mutex_lock_loop27, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lock_name, air_Io_Mutex_lock_dialect, air_Io_Mutex_lock_body, air_Io_Mutex_lock_types, air_Io_Mutex_lock_layouts, air_Io_Mutex_lock_params, air_Io_Mutex_lock_abiCalls, air_Io_Mutex_lock_ioModel, air_sem, enc_Io_Mutex_lock, policy_Io_Mutex_lock, entry_Io_Mutex_lock, frame_Io_Mutex_lock, air_Io_Mutex_lock_atomic0, air_Io_Mutex_lock_atomic1, air_Io_Mutex_lock_word8, air_Io_Mutex_lock_wordBits8, source_0, callee_1, bound_1, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem Io_Mutex_lock_fix (args : List Value)
@@ -34433,7 +34431,7 @@ def enc_Io_Mutex_lockUncancelable : Iogroup.Io_Mutex_lockUncancelableExit → Ex
 
 set_option maxHeartbeats 1800000 in
 theorem Io_Mutex_lockUncancelable_loop23_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockUncancelableLocals) :
+    (s : Iogroup.Io_Mutex_lockUncancelableLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) :
     (execIteration ⟨program, air_Io_Mutex_lockUncancelable, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨24, 2, (.block #[⟨57, 2, (.line 14)⟩,
     ⟨25, 8, (.fieldPtr (.inst 0) 0)⟩,
     ⟨58, 2, (.line 14)⟩,
@@ -34460,7 +34458,7 @@ theorem Io_Mutex_lockUncancelable_loop23_body (call : Oracle (Zig.ConcM Iogroup.
     ⟨38, 14, (.repeat 23)⟩]) env).run st =
       (fun r => (enc_Io_Mutex_lockUncancelable r.1, st)) <$> (Iogroup.Io_Mutex_lockUncancelable.loop23 x0 x1).run s := by
   conv => rhs; rw [Iogroup.Io_Mutex_lockUncancelable.loop23]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -34468,7 +34466,7 @@ theorem Io_Mutex_lockUncancelable_loop23_body (call : Oracle (Zig.ConcM Iogroup.
     | rfl)
 
 theorem Io_Mutex_lockUncancelable_loop23_comm (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockUncancelableLocals) :
+    (s : Iogroup.Io_Mutex_lockUncancelableLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) :
     (execLoop ⟨program, air_Io_Mutex_lockUncancelable, args, call, (fun _ => none), slots⟩ 23 #[⟨24, 2, (.block #[⟨57, 2, (.line 14)⟩,
     ⟨25, 8, (.fieldPtr (.inst 0) 0)⟩,
     ⟨58, 2, (.line 14)⟩,
@@ -34496,18 +34494,17 @@ theorem Io_Mutex_lockUncancelable_loop23_comm (call : Oracle (Zig.ConcM Iogroup.
       mapRes enc_Io_Mutex_lockUncancelable (fun s : Iogroup.Io_Mutex_lockUncancelableLocals => st) <$> (Zig.loop (Iogroup.Io_Mutex_lockUncancelable.loop23 x0 x1) Iogroup.Io_Mutex_lockUncancelable.again23).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 23) Iogroup.Io_Mutex_lockUncancelable.again23 enc_Io_Mutex_lockUncancelable (fun s : Iogroup.Io_Mutex_lockUncancelableLocals => st)
-    (fun s => Io_Mutex_lockUncancelable_loop23_body call args slots env st x0 x1 h0 h1 s)
+    (fun t => Io_Mutex_lockUncancelable_loop23_body call args slots env st x0 x1 t h0 h1)
     (by intro e; cases e <;> rfl) s
 
 theorem Io_Mutex_lockUncancelable_loop23_exits (x0 : Zig.Ptr) (x1 : Zig.Io) (s : Iogroup.Io_Mutex_lockUncancelableLocals) :
     Returns (fun r => Exit.again 23 (enc_Io_Mutex_lockUncancelable r.1) = false ∧ exitOk [22] [] (enc_Io_Mutex_lockUncancelable r.1) = true) ((Zig.loop (Iogroup.Io_Mutex_lockUncancelable.loop23 x0 x1) Iogroup.Io_Mutex_lockUncancelable.again23).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 1 (Value.handle .io))
   exact returns_transfer (P := fun e => Exit.again 23 e = false ∧ exitOk [22] [] e = true) (F := fun s : Iogroup.Io_Mutex_lockUncancelableLocals => ({} : Frame))
-    (Io_Mutex_lockUncancelable_loop23_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (Io_Mutex_lockUncancelable_loop23_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 s (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 23 _ env [22] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem Io_Mutex_lockUncancelable_loop23 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨24, 2, (.block #[⟨57, 2, (.line 14)⟩,
+theorem Io_Mutex_lockUncancelable_loop23 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨24, 2, (.block #[⟨57, 2, (.line 14)⟩,
     ⟨25, 8, (.fieldPtr (.inst 0) 0)⟩,
     ⟨58, 2, (.line 14)⟩,
     ⟨26, 7, (.block #[⟨59, 2, (.dbg (some "self") (some (.inst 25)))⟩,
@@ -34531,17 +34528,14 @@ theorem Io_Mutex_lockUncancelable_loop23 (call : Oracle (Zig.ConcM Iogroup.Tgt))
     ⟨69, 2, (.dbg none none)⟩,
     ⟨36, 14, (.br 24 .void)⟩] #[⟨37, 14, (.br 22 .void)⟩])⟩])⟩,
     ⟨38, 14, (.repeat 23)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (1, (Value.handle .io)))
-     :
+    (x0 : Zig.Ptr) (x1 : Zig.Io) (s : Iogroup.Io_Mutex_lockUncancelableLocals)
+    (h : env 0 = some (0, (Value.ptr x0)) ∧ env 1 = some (1, (Value.handle .io))) :
     (execLoop ⟨program, air_Io_Mutex_lockUncancelable, args, call, (fun _ => none), slots⟩ 23 B env).run st =
       mapRes enc_Io_Mutex_lockUncancelable (fun s : Iogroup.Io_Mutex_lockUncancelableLocals => st) <$>
-        (Zig.loop (Iogroup.Io_Mutex_lockUncancelable.loop23 (Value.toPtr (env.val 0)) ⟨⟩) Iogroup.Io_Mutex_lockUncancelable.again23).run (default : Iogroup.Io_Mutex_lockUncancelableLocals) := by
+        (Zig.loop (Iogroup.Io_Mutex_lockUncancelable.loop23 x0 x1) Iogroup.Io_Mutex_lockUncancelable.again23).run s := by
   subst hB
-  have e : st = st := by
-    dsimp only
-    rw []
-  conv => lhs; rw [← e]
-  exact Io_Mutex_lockUncancelable_loop23_comm call args slots env st (Value.toPtr (env.val 0)) ⟨⟩ h0 h1 (default : Iogroup.Io_Mutex_lockUncancelableLocals)
+  obtain ⟨h0, h1⟩ := h
+  exact Io_Mutex_lockUncancelable_loop23_comm call args slots env st x0 x1 s h0 h1
 
 set_option maxHeartbeats 4200000 in
 set_option maxRecDepth 1632 in
@@ -34550,12 +34544,13 @@ theorem Io_Mutex_lockUncancelable_step (call : Oracle (Zig.ConcM Iogroup.Tgt)) (
     execFunc program call air_Io_Mutex_lockUncancelable [(Value.ptr p0), (Value.handle .io)] =
       (fun _ => Value.void) <$> Iogroup.Io_Mutex_lockUncancelable p0 p1 := by
   conv => rhs; rw [Iogroup.Io_Mutex_lockUncancelable]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Io_Mutex_lockUncancelable_loop23, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_returns (Io_Mutex_lockUncancelable_loop23_exits _ _ _) ?_
+    | ((try with_reducible refine Cert.loop_alone ?_); (first | with_reducible refine Cert.loop_bind (Io_Mutex_lockUncancelable_loop23 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lockUncancelable_loop23_exits _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_map (Io_Mutex_lockUncancelable_loop23 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lockUncancelable_loop23_exits _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_self (Io_Mutex_lockUncancelable_loop23 _ _ _ _ _ _ rfl _ _ _ ?_) (Io_Mutex_lockUncancelable_loop23_exits _ _ _) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Io_Mutex_lockUncancelable_loop23, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_Io_Mutex_lockUncancelable_name, air_Io_Mutex_lockUncancelable_dialect, air_Io_Mutex_lockUncancelable_body, air_Io_Mutex_lockUncancelable_types, air_Io_Mutex_lockUncancelable_layouts, air_Io_Mutex_lockUncancelable_params, air_Io_Mutex_lockUncancelable_abiCalls, air_Io_Mutex_lockUncancelable_ioModel, air_sem, enc_Io_Mutex_lockUncancelable, policy_Io_Mutex_lockUncancelable, entry_Io_Mutex_lockUncancelable, frame_Io_Mutex_lockUncancelable, air_Io_Mutex_lockUncancelable_atomic0, air_Io_Mutex_lockUncancelable_atomic1, air_Io_Mutex_lockUncancelable_word7, air_Io_Mutex_lockUncancelable_wordBits7, source_1, callee_2, bound_2, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -34751,7 +34746,7 @@ def enc_groupConcurrent : Iogroup.groupConcurrentExit → Exit
 
 set_option maxHeartbeats 2000000 in
 theorem groupConcurrent_loop13_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, .cell 10 16 [])) (s : Iogroup.groupConcurrentLocals) :
+    (s : Iogroup.groupConcurrentLocals) (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, (.cell 10 16 []))) :
     (execIteration ⟨program, air_groupConcurrent, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (2 : Int)))⟩,
@@ -34774,17 +34769,17 @@ theorem groupConcurrent_loop13_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (arg
     ⟨31, 17, (.repeat 13)⟩]) env).run (Frame.setCell st 10 (some (Value.int false 64 s.local10))) =
       (fun r => (enc_groupConcurrent r.1, (Frame.setCell st 10 (some (Value.int false 64 r.2.local10))))) <$> (Iogroup.groupConcurrent.loop13 x0 x1 x8).run s := by
   conv => rhs; rw [Iogroup.groupConcurrent.loop13]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, h0, h1, h8, h10, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h8, h10, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, h0, h1, h8, h10, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h8, h10, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem groupConcurrent_loop13_comm (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, .cell 10 16 [])) (s : Iogroup.groupConcurrentLocals) :
+    (s : Iogroup.groupConcurrentLocals) (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, (.cell 10 16 []))) :
     (execLoop ⟨program, air_groupConcurrent, args, call, (fun _ => none), slots⟩ 13 #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (2 : Int)))⟩,
@@ -34808,18 +34803,17 @@ theorem groupConcurrent_loop13_comm (call : Oracle (Zig.ConcM Iogroup.Tgt)) (arg
       mapRes enc_groupConcurrent (fun s : Iogroup.groupConcurrentLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10)))) <$> (Zig.loop (Iogroup.groupConcurrent.loop13 x0 x1 x8) Iogroup.groupConcurrent.again13).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 13) Iogroup.groupConcurrent.again13 enc_groupConcurrent (fun s : Iogroup.groupConcurrentLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10))))
-    (fun s => groupConcurrent_loop13_body call args slots env st x0 x1 x8 h0 h1 h8 h10 s)
+    (fun t => groupConcurrent_loop13_body call args slots env st x0 x1 x8 t h0 h1 h8 h10)
     (by intro e; cases e <;> rfl) s
 
 theorem groupConcurrent_loop13_exits (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr) (s : Iogroup.groupConcurrentLocals) :
     Returns (fun r => Exit.again 13 (enc_groupConcurrent r.1) = false ∧ exitOk [12] [] (enc_groupConcurrent r.1) = true) ((Zig.loop (Iogroup.groupConcurrent.loop13 x0 x1 x8) Iogroup.groupConcurrent.again13).run s) := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.handle .io)) 1 3 (Value.ptr x1)) 8 11 (Value.ptr x8)) 10 16 (.cell 10 16 []))
   exact returns_transfer (P := fun e => Exit.again 13 e = false ∧ exitOk [12] [] e = true) (F := fun s : Iogroup.groupConcurrentLocals => (Frame.setCell ({} : Frame) 10 (some (Value.int false 64 s.local10))))
-    (groupConcurrent_loop13_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 x8 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (groupConcurrent_loop13_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 x1 x8 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 13 _ env [12] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem groupConcurrent_loop13 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨14, 15, (.load (.inst 10))⟩,
+theorem groupConcurrent_loop13 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (2 : Int)))⟩,
     ⟨18, 17, (.condBr (.inst 17) #[⟨42, 2, (.line 5)⟩,
@@ -34839,17 +34833,16 @@ theorem groupConcurrent_loop13 (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : L
     ⟨29, 15, (.arith .add .unchecked (.inst 14) (.int 15 (1 : Int)))⟩,
     ⟨30, 2, (.store (.inst 10) (.inst 29))⟩,
     ⟨31, 17, (.repeat 13)⟩])
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h8 : env 8 = some (11, (Value.ptr (Value.toPtr (env.val 8))))) (h10 : env 10 = some (16, .cell 10 16 []))
-    (hc10 : st.cells 10 = some (Value.int false 64 (Value.toBV 64 (st.cell 10)))) :
+    (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr) (s : Iogroup.groupConcurrentLocals)
+    (h : env 0 = some (0, (Value.handle .io)) ∧ env 1 = some (3, (Value.ptr x1)) ∧ env 8 = some (11, (Value.ptr x8)) ∧ env 10 = some (16, (.cell 10 16 [])) ∧ st.cells 10 = some (Value.int false 64 s.local10)) :
     (execLoop ⟨program, air_groupConcurrent, args, call, (fun _ => none), slots⟩ 13 B env).run st =
       mapRes enc_groupConcurrent (fun s : Iogroup.groupConcurrentLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10)))) <$>
-        (Zig.loop (Iogroup.groupConcurrent.loop13 ⟨⟩ (Value.toPtr (env.val 1)) (Value.toPtr (env.val 8))) Iogroup.groupConcurrent.again13).run { (default : Iogroup.groupConcurrentLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) } := by
+        (Zig.loop (Iogroup.groupConcurrent.loop13 x0 x1 x8) Iogroup.groupConcurrent.again13).run s := by
   subst hB
-  have e : (Frame.setCell st 10 (some (Value.int false 64 { (default : Iogroup.groupConcurrentLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) }.local10))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc10]
+  obtain ⟨h0, h1, h8, h10, hc10⟩ := h
+  have e : (Frame.setCell st 10 (some (Value.int false 64 s.local10))) = st := by rw [Frame.setCell_eq _ _ _ hc10]
   conv => lhs; rw [← e]
-  exact groupConcurrent_loop13_comm call args slots env st ⟨⟩ (Value.toPtr (env.val 1)) (Value.toPtr (env.val 8)) h0 h1 h8 h10 { (default : Iogroup.groupConcurrentLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) }
+  exact groupConcurrent_loop13_comm call args slots env st x0 x1 x8 s h0 h1 h8 h10
 
 set_option maxHeartbeats 3200000 in
 /-- `iogroup.groupConcurrent`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
@@ -34857,16 +34850,17 @@ theorem groupConcurrent_step (call : Oracle (Zig.ConcM Iogroup.Tgt)) (p0 : Zig.I
     execFunc program call air_groupConcurrent [(Value.handle .io)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Iogroup.groupConcurrent p0 := by
   conv => rhs; rw [Iogroup.groupConcurrent]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, groupConcurrent_loop13, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_returns (groupConcurrent_loop13_exits _ _ _ _) ?_
+    | ((try with_reducible refine Cert.loop_alone ?_); (first | with_reducible refine Cert.loop_bind (groupConcurrent_loop13 _ _ _ _ _ _ rfl _ _ _ _ ?_) (groupConcurrent_loop13_exits _ _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_map (groupConcurrent_loop13 _ _ _ _ _ _ rfl _ _ _ _ ?_) (groupConcurrent_loop13_exits _ _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_self (groupConcurrent_loop13 _ _ _ _ _ _ rfl _ _ _ _ ?_) (groupConcurrent_loop13_exits _ _ _ _) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, groupConcurrent_loop13, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, groupConcurrent_loop13, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupConcurrent_name, air_groupConcurrent_dialect, air_groupConcurrent_body, air_groupConcurrent_types, air_groupConcurrent_layouts, air_groupConcurrent_params, air_groupConcurrent_abiCalls, air_groupConcurrent_ioModel, air_sem, enc_groupConcurrent, policy_groupConcurrent, entry_groupConcurrent, frame_groupConcurrent, air_groupConcurrent_init0, air_groupConcurrent_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_6, callee_7, bound_7, callee_8, bound_8, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem groupConcurrent_fix (args : List Value)
@@ -34892,7 +34886,7 @@ def enc_groupCounter : Iogroup.groupCounterExit → Exit
 
 set_option maxHeartbeats 1600000 in
 theorem groupCounter_loop13_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, .cell 10 16 [])) (s : Iogroup.groupCounterLocals) :
+    (s : Iogroup.groupCounterLocals) (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, (.cell 10 16 []))) :
     (execIteration ⟨program, air_groupCounter, args, genC, (fun _ => none), slots⟩ (Array.toList #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (3 : Int)))⟩,
@@ -34908,17 +34902,17 @@ theorem groupCounter_loop13_body (args : List Value) (slots : List (InstId × Zi
     ⟨25, 17, (.repeat 13)⟩]) env).run (Frame.setCell st 10 (some (Value.int false 64 s.local10))) =
       (fun r => (enc_groupCounter r.1, (Frame.setCell st 10 (some (Value.int false 64 r.2.local10))))) <$> (Iogroup.groupCounter.loop13 x0 x1 x8).run s := by
   conv => rhs; rw [Iogroup.groupCounter.loop13]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, h0, h1, h8, h10, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h8, h10, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, h0, h1, h8, h10, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h8, h10, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem groupCounter_loop13_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, .cell 10 16 [])) (s : Iogroup.groupCounterLocals) :
+    (s : Iogroup.groupCounterLocals) (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr x1))) (h8 : env 8 = some (11, (Value.ptr x8))) (h10 : env 10 = some (16, (.cell 10 16 []))) :
     (execLoop ⟨program, air_groupCounter, args, genC, (fun _ => none), slots⟩ 13 #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (3 : Int)))⟩,
@@ -34935,18 +34929,17 @@ theorem groupCounter_loop13_comm (args : List Value) (slots : List (InstId × Zi
       mapRes enc_groupCounter (fun s : Iogroup.groupCounterLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10)))) <$> (Zig.loop (Iogroup.groupCounter.loop13 x0 x1 x8) Iogroup.groupCounter.again13).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 13) Iogroup.groupCounter.again13 enc_groupCounter (fun s : Iogroup.groupCounterLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10))))
-    (fun s => groupCounter_loop13_body args slots env st x0 x1 x8 h0 h1 h8 h10 s)
+    (fun t => groupCounter_loop13_body args slots env st x0 x1 x8 t h0 h1 h8 h10)
     (by intro e; cases e <;> rfl) s
 
 theorem groupCounter_loop13_exits (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr) (s : Iogroup.groupCounterLocals) :
     Returns (fun r => Exit.again 13 (enc_groupCounter r.1) = false ∧ exitOk [12] [] (enc_groupCounter r.1) = true) ((Zig.loop (Iogroup.groupCounter.loop13 x0 x1 x8) Iogroup.groupCounter.again13).run s) := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.handle .io)) 1 3 (Value.ptr x1)) 8 11 (Value.ptr x8)) 10 16 (.cell 10 16 []))
   exact returns_transfer (P := fun e => Exit.again 13 e = false ∧ exitOk [12] [] e = true) (F := fun s : Iogroup.groupCounterLocals => (Frame.setCell ({} : Frame) 10 (some (Value.int false 64 s.local10))))
-    (groupCounter_loop13_comm [] [] env {} x0 x1 x8 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (groupCounter_loop13_comm [] [] env {} x0 x1 x8 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 13 _ env [12] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem groupCounter_loop13 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨14, 15, (.load (.inst 10))⟩,
+theorem groupCounter_loop13 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨14, 15, (.load (.inst 10))⟩,
     ⟨15, 2, (.block #[⟨16, 18, (.bitcast false (.inst 14))⟩,
     ⟨17, 19, (.cmp .lt (.inst 16) (.int 18 (3 : Int)))⟩,
     ⟨18, 17, (.condBr (.inst 17) #[⟨41, 2, (.line 4)⟩,
@@ -34959,17 +34952,16 @@ theorem groupCounter_loop13 (args : List Value) (slots : List (InstId × Zig.Ptr
     ⟨23, 15, (.arith .add .unchecked (.inst 14) (.int 15 (1 : Int)))⟩,
     ⟨24, 2, (.store (.inst 10) (.inst 23))⟩,
     ⟨25, 17, (.repeat 13)⟩])
-    (h0 : env 0 = some (0, (Value.handle .io))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h8 : env 8 = some (11, (Value.ptr (Value.toPtr (env.val 8))))) (h10 : env 10 = some (16, .cell 10 16 []))
-    (hc10 : st.cells 10 = some (Value.int false 64 (Value.toBV 64 (st.cell 10)))) :
+    (x0 : Zig.Io) (x1 : Zig.Ptr) (x8 : Zig.Ptr) (s : Iogroup.groupCounterLocals)
+    (h : env 0 = some (0, (Value.handle .io)) ∧ env 1 = some (3, (Value.ptr x1)) ∧ env 8 = some (11, (Value.ptr x8)) ∧ env 10 = some (16, (.cell 10 16 [])) ∧ st.cells 10 = some (Value.int false 64 s.local10)) :
     (execLoop ⟨program, air_groupCounter, args, genC, (fun _ => none), slots⟩ 13 B env).run st =
       mapRes enc_groupCounter (fun s : Iogroup.groupCounterLocals => (Frame.setCell st 10 (some (Value.int false 64 s.local10)))) <$>
-        (Zig.loop (Iogroup.groupCounter.loop13 ⟨⟩ (Value.toPtr (env.val 1)) (Value.toPtr (env.val 8))) Iogroup.groupCounter.again13).run { (default : Iogroup.groupCounterLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) } := by
+        (Zig.loop (Iogroup.groupCounter.loop13 x0 x1 x8) Iogroup.groupCounter.again13).run s := by
   subst hB
-  have e : (Frame.setCell st 10 (some (Value.int false 64 { (default : Iogroup.groupCounterLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) }.local10))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc10]
+  obtain ⟨h0, h1, h8, h10, hc10⟩ := h
+  have e : (Frame.setCell st 10 (some (Value.int false 64 s.local10))) = st := by rw [Frame.setCell_eq _ _ _ hc10]
   conv => lhs; rw [← e]
-  exact groupCounter_loop13_comm args slots env st ⟨⟩ (Value.toPtr (env.val 1)) (Value.toPtr (env.val 8)) h0 h1 h8 h10 { (default : Iogroup.groupCounterLocals) with local10 := (Value.toBV 64 (st.cell 10)), c := Value.toPtr (env.val 1), g := Value.toPtr (env.val 8) }
+  exact groupCounter_loop13_comm args slots env st x0 x1 x8 s h0 h1 h8 h10
 
 set_option maxHeartbeats 3200000 in
 /-- `iogroup.groupCounter`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
@@ -34977,16 +34969,17 @@ theorem groupCounter_step (p0 : Zig.Io) :
     execFunc program genC air_groupCounter [(Value.handle .io)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Iogroup.groupCounter p0 := by
   conv => rhs; rw [Iogroup.groupCounter]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, groupCounter_loop13, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_returns (groupCounter_loop13_exits _ _ _ _) ?_
+    | ((try with_reducible refine Cert.loop_alone ?_); (first | with_reducible refine Cert.loop_bind (groupCounter_loop13 _ _ _ _ _ rfl _ _ _ _ ?_) (groupCounter_loop13_exits _ _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_map (groupCounter_loop13 _ _ _ _ _ rfl _ _ _ _ ?_) (groupCounter_loop13_exits _ _ _ _) (id_map _) ?_ | with_reducible refine Cert.loop_self (groupCounter_loop13 _ _ _ _ _ rfl _ _ _ _ ?_) (groupCounter_loop13_exits _ _ _ _) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, groupCounter_loop13, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, groupCounter_loop13, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_groupCounter_name, air_groupCounter_dialect, air_groupCounter_body, air_groupCounter_types, air_groupCounter_layouts, air_groupCounter_params, air_groupCounter_abiCalls, air_groupCounter_ioModel, air_sem, enc_groupCounter, policy_groupCounter, entry_groupCounter, frame_groupCounter, air_groupCounter_init0, air_groupCounter_sentinel20, spawn_policy, Option.toList_none, Value.items?_ofList, target_add_task, eager_add_task, source_7, callee_9, bound_9, callee_10, bound_10, callee_11, bound_11, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem groupCounter_fix (args : List Value)

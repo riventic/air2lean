@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(390 rows: 98 open, 292 closed); the open rows are [below](#open-engine-rows).
+(392 rows: 99 open, 293 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -220,7 +220,8 @@ request, a reproducer and the deletion plan of its workarounds.
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-pointer-targets-by-type](docs/engine-ledger.md#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | - |
-| [cert-loop-after-loop](docs/engine-ledger.md#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | - |
+| [cert-complete-loop-locals](docs/engine-ledger.md#row-cert-complete-loop-locals) | No certificate for a loop with a copy or several loops with stack blocks in a function with a completeness proof | - |
+| [cert-loop-open-register](docs/engine-ledger.md#row-cert-loop-open-register) | No certificate for a loop that is left before a register local of its body is set | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |

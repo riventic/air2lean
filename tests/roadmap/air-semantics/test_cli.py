@@ -72,7 +72,8 @@ CERTIFIED = {
                'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.reverse', 'slices.second',
                'slices.sentinelArr', 'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total'],
     'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.claim',
-                'threads.claimOnce', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
+                'threads.claimOnce', 'threads.disjoint', 'threads.parallelCounter', 'threads.race', 'threads.swapFlag',
+                'threads.writeFlag', 'threads.xchgRace'],
     'variants': ['variants.advance', 'variants.area', 'variants.codeOf', 'variants.isRound', 'variants.isUrgent',
                  'variants.lightOf', 'variants.next', 'variants.prioValue', 'variants.radius', 'variants.severity',
                  'variants.totalArea'],
@@ -147,7 +148,7 @@ def claim_trusted(text, needs_le):
 # Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
 # definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
 SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
-              'iogroup.add', 'iogroup.groupCounter', 'threads.claimOnce', 'threads.xchgRace'}
+              'iogroup.add', 'iogroup.groupCounter', 'threads.claimOnce', 'threads.parallelCounter', 'threads.xchgRace'}
 # Certified functions without a theorem about the exported function, and the reason in the certificate.
 RAW_OUTSIDE = {}
 

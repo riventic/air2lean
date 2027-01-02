@@ -3789,12 +3789,32 @@
   {
    "id": "cert-loop-after-loop",
    "title": "No certificate for a loop after a loop in a function with escaping locals",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-locals-cost (2027-01-01)",
-   "progress": "Not started. `localsReason` (Air2Lean/Certificate.lean) refuses these functions; `cert-late-register` refused them before for another reason.",
+   "progress": "DONE (PR #1737): the lemma of a loop is over every generated state, with hypotheses on what the environment, the frame and the table of stack blocks hold, and a loop keeps the fields that no round sets (`<fn>_loop<id>_keeps`, by `loop_kept` of Air2Lean/SemLoop.lean). So one rule covers two loops, nested loops, stack blocks allocated in or after a loop, and read-only copies beside a loop; the refusals in `localsReason` are removed. Tests: looplocal_certificates.py, LocalReasons.lean, CopyReasons.lean.",
    "request": "The generated state has a field with the address of each escaping local. The lemma of a loop (`<fn>_loop<id>_exits`) says which exits it has, and not that these fields are as before. The next loop starts from the state after the first, so its two sides start with `v := p` and `v := s.v`, and the proof stops there. Reproducer: `cursor.entry` (tests/roadmap/c-ptr-arith/air/0.17.1/cursor). Needed: the lemma also gives that no round changes these fields. A nested loop beside an escaping local is refused for the same missing fact.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it. The refusal in `localsReason` is removed when the row closes."
+  },
+  {
+   "id": "cert-complete-loop-locals",
+   "title": "No certificate for a loop with a copy or several loops with stack blocks in a function with a completeness proof",
+   "status": "open",
+   "requester": "V02, claude/v02-loop-registers (2027-01-01)",
+   "progress": "Not started. `completeLoopReason` (Air2Lean/Certificate.lean) refuses these functions.",
+   "request": "A recursive function, and one in `Zig.M` that calls another, has a completeness proof. `CompleteDecl.loopClosure` states it of a loop at the generated state that `loopState` decodes from the environment and the frame, which has no field of a read-only copy, of a stack block that the body allocates, or of a stack block after another loop. Reproducer: `descend` in tests/roadmap/air-semantics/looplocals/looplocals.zig (its loop allocates a block and calls it). Needed: the relational form of `<fn>_loop<id>` (every generated state, with hypotheses) for `loopClosure` and `CompleteEnv.step`, with the facts of `loop_kept` for the approximations of the fixpoint. A split body in such a function needs the same: each of its parts is a member of the compiler's fixpoint.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it. The refusal is removed when the row closes."
+  },
+  {
+   "id": "cert-loop-open-register",
+   "title": "No certificate for a loop that is left before a register local of its body is set",
+   "status": "open",
+   "requester": "V02, claude/v02-loop-registers (2027-01-01)",
+   "progress": "Not started. `CertLocals.openReason` (Air2Lean/CertLocals.lean) refuses these functions.",
+   "request": "Reproducer: `sort.siftDown__func_785` (tests/roadmap/extern-abi/air-order/0.17.1), whose loop is left by one exit before `child` is set and by the same exit after it. The cell of the register then has no value on one path and a value on the other, and the field of the generated state has a value on both. The lemma of a loop (`loop_comm`, and `<fn>_loop<id>`) says that the frame after the loop is a function of the generated state, which is false here. Needed: the lemma up to the cells that nothing reads after the loop (an `alloc` clears them at the next round), and the congruence of `execBody` for frames that differ only there.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   },
   {
    "id": "cert-vector-operands",
