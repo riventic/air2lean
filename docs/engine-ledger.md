@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 389 rows, 99 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 391 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -98,7 +98,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | V02, claude/v02-x-locals (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
-| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
@@ -120,6 +120,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
 | [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-repr-cast-unions](#row-cert-repr-cast-unions) | No certificate for a `@bitCast` through the bytes in memory of an array with tagged unions | V02, claude/v02-bit-casts (PR #1738, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
+| [cert-void-cast](#row-cert-void-cast) | No certificate for a `@bitCast` of `void` or of an array of `void` | V02, claude/v02-bit-casts (PR #1738, 2027-01-02) | - | No workaround: the functions are refused (`Certificate.instReason`). |
+| [cert-carried-vector](#row-cert-carried-vector) | No certificate for a load of a vector whose lanes may be undefined, carried as bytes | V02, claude/v02-bit-casts (PR #1738, 2027-01-02) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
 | [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
 | [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
@@ -4195,13 +4197,13 @@ Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
 
 <a id="row-cert-vector-operands"></a>
-### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
+### #cert-vector-operands No certificate rule for overflow pairs on vectors
 
 Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: Not started; handoff claude__v02-arrays.md, section 4.
+Progress: PR #1738: a vector constant is an operand of every vector operation (`vDiv`, `vMod`, `vNeg` of examples/vectors/vectors.zig, fixture tests/roadmap/air-semantics/laneops). Open: the overflow builtins.
 
-Request: `vecFacts` in Air2Lean/Certificate.lean. Reproducers: `vDiv`, `vMod`, `vNeg` and `vOverflow` in examples/vectors/vectors.zig.
+Request: `vecFacts` in Air2Lean/Certificate.lean states a lane-wise operation through `laneStep`, which gives one vector; an overflow builtin gives the tuple of a vector of results and a vector of bits. Needed: a rule for an operation whose lanes give a pair. Reproducer: `vOverflow` in examples/vectors/vectors.zig.
 
 Deletion plan: None: nothing works around it.
 
@@ -4504,6 +4506,28 @@ Status: **open**. Requester: V02, claude/v02-bit-casts (PR #1738, 2027-01-01).
 Progress: Not started. Such a cast (up to Zig 0.16) reads each part with the dictionary of a cast, where an optional's flag byte other than 0 or 1 is `.unspecified` and an error is its code. The memory rules of arrays, tuples and structs hold over any dictionaries of the parts (`Sem.StoredBy`, `TupleBy`); the rule of a tagged union (`StoredAlts`, `Stored.union`) holds only over the dictionaries of memory.
 
 Request: State `StoredAlts` and `Stored.union` over any dictionaries of the payloads, as `StoredBy`, and add the arm to `Certificate.reprStoredTerm`. Fixtures: `auto_items.unionPayload1`, `auto_items.unionsToInt`, `tuple_fields.intToTaggedFields`, `struct_fields.intToStructUnions` and `union_payloads` of tests/roadmap/packed-casts.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
+
+<a id="row-cert-void-cast"></a>
+### #cert-void-cast No certificate for a `@bitCast` of `void` or of an array of `void`
+
+Status: **open**. Requester: V02, claude/v02-bit-casts (PR #1738, 2027-01-02).
+
+Progress: Not started. Only handwritten AIR has one (4 functions of tests/roadmap/packed-casts/air-handwritten).
+
+Request: `void` has no Lean type that `Certificate.scalar?` gives to a value, so neither a `void` constant as the operand nor an array of `void` has an encoding. Needed: `void` as a kind of value (`Unit`, no bytes) with its `Stored` rule. Fixtures: `void_cast.voidToInt`, `intToVoids`, `voidsToInt` and `voidToVoids`.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
+
+<a id="row-cert-carried-vector"></a>
+### #cert-carried-vector No certificate for a load of a vector whose lanes may be undefined, carried as bytes
+
+Status: **open**. Requester: V02, claude/v02-bit-casts (PR #1738, 2027-01-02).
+
+Progress: Not started; 1 function at Zig 0.15.2. The store to a lane of it has its rule (Air2Lean/CertLaneStore.lean).
+
+Request: A value with undefined parts is carried as `Zig.Bytes`, and the parts of such a value have rules for structs, arrays and optionals, not for a vector, whose lanes are bits of one integer in memory. Needed: the lane of a carried vector as a part (`Sem.carriedPart`, `Certificate.memNote`). Fixture: `strided_runtime.boolAt` of tests/roadmap/vector-layouts/air-strided-runtime at 0.15.2.
 
 Deletion plan: No workaround: the functions are refused (`Certificate.instReason`).
 

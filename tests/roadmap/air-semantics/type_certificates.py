@@ -38,7 +38,7 @@ ONLY = {
 PARTS = {
     'tuples': {None: {'chosenValue': 'parameter', 'lanes': 'whose size has no rule'},
                '0.14.1/x86_64-linux': {'looped': 'register local set late'}},
-    'lanes': {None: {'reduced': 'reduction'}, SMALL: {'castBack': 'an item of a value'}},
+    'lanes': {None: {}},
     'lane_index': {None: {}},
     'equal': {None: {}},
     'handles': {None: {}},

@@ -1631,8 +1631,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
   -- An item of an array value: both sides check the index (`Zig.vindex`).
   | .arrayElemVal a n => do
     vals [a, n]
-    -- A lane by an index of the run has its rule at 64-bit pointers only (`Cert.item_items`).
-    unless typed (fun t => isArray f t || ((Sem.vecTy? f t).isSome && !narrowPtr f)) a &&
+    unless typed (fun t => isArray f t || (Sem.vecTy? f t).isSome) a &&
         typed (fun t => (Sem.usizeOf? f t).isSome) n do
       throw s!"inst {i.id}: an item of a value that is no array or vector of the fragment"
   -- Optionals, nullable pointers and error unions as values
