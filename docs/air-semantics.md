@@ -1053,6 +1053,10 @@ is the scheduler's part, outside the function's meaning.
   because the native op has another meaning (padding bits that a backend compares or does not mask,
   `.Max` and `.Min` of a packed struct on a self-hosted backend); the op is then stuck. AIR has no
   fence: Zig removed `@fence` in 0.14.
+* **The owner of a mutex.** Std makes an unlock of a `Thread.Mutex` by another thread undefined, and no AIR operation
+  says so. `Sem.execFunc` starts such a function (`ownerCheckedUnlocks`, by name) with the ghost step `Sem.ownerCheck`, as the
+  generated code does (`Zig.mutexOwnerCheck p0`, [std-models.md](std-models.md)): `.illegal` unless the running thread holds
+  the mutex. It reads no byte and writes nothing, so a run in which the holder unlocks is the one without it. It is no sync op.
 * **Program.** `runConc p names conc` (`Air2Lean/SemTree.lean`) is the least fixpoint for the
   functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
   `Zig.callMC` calls it. Such a callee stays in `table`, with `f_sound` if it has calls of its own, since
@@ -2685,6 +2689,10 @@ is an error of the run.
 * `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
   spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
+* `tests/roadmap/air-semantics/owner_certificates.py`: the certificates of the unlock of a `Thread.Mutex` and of what calls it, in
+  the exports of event-reuse/air-group and thread-rwlock. A generated unlock without the owner check, with the check of another word, or
+  with it after the swap has none. The `bound.owner` checks of `SemArms.lean` run the step: an unlock by another thread, a second one
+  and one of a mutex never locked are `.illegal`.
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
   call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
   mutants of a generated module.

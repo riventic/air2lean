@@ -568,6 +568,7 @@ defaults of the generated fields, and `execFunc_selectors` relates it to `execFu
 def execFuncAt {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
     [BodyMonad M Tgt] (fr : Frame) (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) : M Value :=
   if argsOk f f.params.toList args then do
+    ownerCheck f.name args
     if prog.entryTicked f.name then BodyMonad.mem Zig.tick
     if prog.framed f.name then BodyMonad.mem Zig.enterFrame
     let slots ← allocSlots (slotsOf f)
@@ -583,6 +584,7 @@ def execFuncAt {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CC
 def execFuncVAt (fr : Frame) (prog : Prog) (call : Oracle) (view : InstId → Option (Array Value)) (f : Func)
     (args : List Value) : MemM Value :=
   if argsOk f f.params.toList args then do
+    ownerCheck f.name args
     if prog.entryTicked f.name then Zig.tick
     if prog.framed f.name then Zig.enterFrame
     let (e, _) ← (execBody ⟨prog, f, args, call, view, []⟩ f.body.toList (fun _ => none)).run fr
@@ -624,8 +626,10 @@ theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : 
         | .ret v => pure v
         | _ => BodyMonad.mem (StateT.lift stuck)
     have hk := bind_congr (x := (allocSlots (slotsOf f) : M _)) key
+    simp only [ha, ↓reduceIte]
+    refine bind_congr fun _ => ?_
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
-      simp only [ha, ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
       first
         | exact hk
         | exact bind_congr fun _ => hk
@@ -646,8 +650,10 @@ theorem execFuncV_selectors (sel : List (InstId × Value)) (prog : Prog) (call :
         match e with
         | .ret v => pure v
         | _ => StateT.lift stuck
+    simp only [ha, ↓reduceIte]
+    refine bind_congr fun _ => ?_
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
-      simp only [ha, ht, hf, Bool.false_eq_true, ↓reduceIte] at key ⊢ <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at key ⊢ <;>
       first
         | exact key
         | exact bind_congr fun _ => key

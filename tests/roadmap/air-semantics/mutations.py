@@ -1445,6 +1445,10 @@ SEM = {
     'nomem-any-alloc': one('    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
                            '    | .alloc => true\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
                            'copy.nomem.block'),
+    # The owner check of a mutex unlock (`ownerCheck`).
+    'owner-unchecked': one('    ownerCheck f.name args\n', '', 'bound.owner.other bound.owner.joined bound.owner.twice bound.owner.never'),
+    'owner-every-function': one('  if ownerCheckedUnlocks.contains name then match args with\n', '  if true then match args with\n',
+                                'bound.owner.none'),
     # A store of a lane at a runtime index (`laneAt?`).
     'lane-store-bound-dropped': one('    checkBound f t k\n    match laneAt? f t a k.toNat with',
                                     '    match laneAt? f t a k.toNat with', 'lane.store.runtime.past'),

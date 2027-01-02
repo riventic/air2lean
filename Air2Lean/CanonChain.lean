@@ -264,6 +264,7 @@ theorem execFunc_oracle (p : Prog) {o o' : Oracle M} (h : ∀ n args, RlM r (o n
       match e.1 with
       | .ret v => pure v
       | _ => BodyMonad.mem (StateT.lift stuck) : M Value)
+    refine RlM.bind_right fun _ => ?_
     by_cases ht : p.entryTicked f.name = true <;> by_cases hf : p.framed f.name = true <;>
       simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
       first

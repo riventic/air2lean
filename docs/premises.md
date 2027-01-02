@@ -1333,7 +1333,10 @@ their numbers are not used again.
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
   order of the `alloc`s in the body (nested bodies included; `Sem.slotsOf`), and frees them at its
-  `ret`, as native code reserves a frame in one step. In a build with error return tracing, the
+  `ret`, as native code reserves a frame in one step. Before the body of an unlock of a mutex with an owner
+  (`ownerCheckedUnlocks`: `Thread.Mutex.FutexImpl.unlock` of Zig 0.14.1 and 0.15.2) the function runs the owner check that the
+  generated code has there (`Sem.ownerCheck`): `.illegal` unless the running thread holds the mutex. It is no AIR operation and
+  only removes behaviour: std gives an unlock by another thread no meaning. In a build with error return tracing, the
   decoded function has the hidden trace parameter as its last parameter, and the current trace, which
   a backend keeps in a register, as a constant local that `err_return_trace`,
   `save_err_return_trace_index` and a call that passes the trace read (`Raw.errTraces`, by the table of

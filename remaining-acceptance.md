@@ -1208,7 +1208,8 @@ assembly blocks (integer operands, read-write and memory outputs, faults, enviro
 names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). `Io.async` and the `await` and `cancel` of an `Io.Future` are
 covered, with the tasks; a result with an error of a declared set by a theorem about the task, but not for a task
 with a loop or with such an error among its parameters
-([PR1708](https://github.com/riventic/air2lean/pull/1708)). Errors of a declared set are covered in parameters (optionals, error
+([PR1708](https://github.com/riventic/air2lean/pull/1708)). The unlock of a `Thread.Mutex` of Zig 0.14.1 and 0.15.2 and what calls it
+are covered: `Sem.execFunc` checks the owner as the generated code does ([PR1743](https://github.com/riventic/air2lean/pull/1743)). Errors of a declared set are covered in parameters (optionals, error
 unions, structs, tuples and arrays of them too), and in stores of what a call, a load or a copy gives: one theorem per called function
 says that its results have only errors of their sets (`<fn>_errs`,
 [PR1732](https://github.com/riventic/air2lean/pull/1732)). A spawn may capture any value of the fragment (structs, optionals,

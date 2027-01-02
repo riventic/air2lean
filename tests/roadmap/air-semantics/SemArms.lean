@@ -4552,9 +4552,17 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
   let f := afn params body d
   { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
 
+/-- The unlock of a mutex at its first argument, a word that is 0 while it is free, under the name `name`. -/
+def unlockFn (name : String) : Func :=
+  { bfn name #[tPU32] #[⟨10, tU32, .atomicRmw .xchg .release (.inst 0) (cU32 0)⟩, ret 11 .void] with ret := tVoid }
+/-- The names that `wholeRun` runs as `unlockFn`: the translated unlock of a `Thread.Mutex`, which has an owner
+(`ownerCheckedUnlocks`), and one that has none. -/
+def unlockNames : List String := ["Thread.Mutex.FutexImpl.unlock", "c.unlock"]
+
 /-- A run of `c.main(p, g, io)` with the child's body `cb` and result type `cr` under the schedule `o`, and its
 option counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. The targets give
-the child's result type changed by `res`, or none. A call of any other function gives the byte 9. -/
+the child's result type changed by `res`, or none. Both may call the unlocks of `unlockNames`; a call of any other
+function gives the byte 9 in `c.main`. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
     (cb mb : Array Inst) (gs : Array Global) (cr : TyId) (res : Option (ResultTy → ResultTy)) (o : Nat → Nat) : Outcome × Array Nat :=
   let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
@@ -4562,9 +4570,13 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
   let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, []⟩
   letI : SpawnTargets ST := childTargets policy (res.map (· (s.prog.funcs.getD 1 child).resultTy))
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let unlock : Oracle (Zig.ConcM ST) := fun name args =>
+    if unlockNames.contains name then execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (unlockFn name) args
+    else none' name args
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
-      execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (s.prog.funcs.getD 1 child) args
+      execFunc (M := Zig.ConcM ST) { funcs := #[] } unlock (s.prog.funcs.getD 1 child) args
+    else if unlockNames.contains name then unlock name args
     else pure (u8 9)
   let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (checkedTask s.prog t (runTask G t))
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
@@ -4669,10 +4681,29 @@ def childErrOr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
   ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.errUnionErr tEU32 "A")]
     #[⟨33, tEU32, .wrapErrPayload (.inst 1)⟩, ret 34 (.inst 33)]⟩]
 
+/-- `%k`: one try to lock the mutex at the first argument. -/
+def lockI (k : InstId) : Inst := ⟨k, tOptU32, .cmpxchg false (.inst 0) (cU32 0) (cU32 1) .acquire .monotonic⟩
+def unlockI (k : InstId) (name : String := "Thread.Mutex.FutexImpl.unlock") : Inst := bcall k tVoid name #[.inst 0]
+
 /-- `%k = &g` of the `threadlocal` global 0, a `u32`. -/
 def navI (k : InstId) : Inst := ⟨k, tPU32, .runtimeNavPtr 0⟩
 
 def boundChecks : List Whole := [
+  -- The unlock of a mutex with an owner: by the thread that locked it, and by it again after each lock.
+  { name := "bound.owner.holder", main := #[lockI 20, unlockI 21, lockI 22, unlockI 23] ++ retCell, want := [.val (u32 0)] },
+  -- By another thread, which neither a spawn nor a join makes the holder; a second one; one of a mutex never locked.
+  { name := "bound.owner.other", main := #[lockI 20] ++ spawnI ++ #[joinI 12] ++ retCell, child := #[unlockI 20] ++ childRet,
+    want := [.err .illegal] },
+  { name := "bound.owner.joined", main := spawnI ++ #[joinI 12, unlockI 20] ++ retCell, child := #[lockI 20] ++ childRet,
+    want := [.err .illegal] },
+  { name := "bound.owner.twice", main := #[lockI 20, unlockI 21, unlockI 22] ++ retCell, want := [.err .illegal] },
+  { name := "bound.owner.never", main := #[unlockI 20] ++ retCell, want := [.err .illegal] },
+  -- Each thread unlocks what it locked itself.
+  { name := "bound.owner.next", main := #[lockI 20, unlockI 21] ++ spawnI ++ #[joinI 12] ++ retCell,
+    child := #[lockI 20, unlockI 21] ++ childRet, want := [.val (u32 0)] },
+  -- The same unlock under a name that the check is not for: any thread may run it.
+  { name := "bound.owner.none", main := #[lockI 20] ++ spawnI ++ #[joinI 12] ++ retCell,
+    child := #[unlockI 20 "c.unlock"] ++ childRet, want := [.val (u32 0)] },
   -- A spawned thread has an instance of its own with the initial value, whatever this thread stored, and
   -- its store reaches no other thread's.
   { name := "bound.tls.initial", globals := #[gTls "t" tU32 (cU32 5)], want := [.val (u32 5)],

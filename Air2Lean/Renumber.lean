@@ -4496,6 +4496,7 @@ theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o
       | br t v => rfl
       | rep t => rfl
     have hk := bind_congr (x := (allocSlots (slotsOf f) : M _)) key
+    refine bind_congr fun _ => ?_
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
       simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
       first
