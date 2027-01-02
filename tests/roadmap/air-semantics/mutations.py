@@ -738,8 +738,9 @@ SEM = {
                                   'flow.switch.range.high'),
     'switch-range-unsigned': one('    pure (Zig.le s l x && Zig.le s x h)',
                                  '    pure (Zig.le false l x && Zig.le false x h)', 'flow.switch.range.signed'),
+    # A certificate takes a round from a law (`run_iteration`, `Air2Lean/SemRun.lean`), whose proof rejects this mutant.
     'loop-tick-dropped': one('  if c.prog.ticked c.func.name then liftMem Zig.tick\n', '  if false then liftMem Zig.tick\n',
-                             'flow.loop.ticks', ('Pointers', ['sumTo_loop6_body'])),
+                             'flow.loop.ticks'),
     'loop-tick-always': one('  if c.prog.ticked c.func.name then liftMem Zig.tick\n', '  if true then liftMem Zig.tick\n',
                             'flow.loop.ticks.pure'),
     # The selectors of a `switch` that are no integer, and labeled switches.

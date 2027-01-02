@@ -23,11 +23,17 @@ COPIES = {
                                      'if regs.contains a == sh.escaping.contains a then', 'copy.whole copy.items copy.parts copy.escaping'),
 }
 
+# The same for the locals beside a loop, and the LocalReasons checks.
+LOCALS = {
+    'loop-after-loop-escaping': one('(isLoop ·.op))[1]? then', '(isLoop ·.op))[2]? then', 'loop.twice.escaping'),
+}
+
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/copy_mutations.py'
-mutations.GROUPS = {'copies': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/CopyReasons.lean')}
+mutations.GROUPS = {'copies': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/CopyReasons.lean'),
+                    'locals': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/LocalReasons.lean')}
 mutations.COMPILED = ['Air2Lean/Certificate.lean']
-mutations.MUTANTS = {name: ('copies', mutant) for name, mutant in COPIES.items()}
+mutations.MUTANTS = {name: ('copies', mutant) for name, mutant in COPIES.items()} | {name: ('locals', mutant) for name, mutant in LOCALS.items()}
 
 
 if __name__ == '__main__':
