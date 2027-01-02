@@ -7478,12 +7478,17 @@ partial def decidePost (e : Expr) : TacticM (Expr × Option Expr) := do
   let (b, p?) ← decidePost br
   return (b, ← mkEqTrans? pf p?)
 
-/-- The unassigned unknowns of the posts that the walk infers (`inferPosts`): each post's own,
-or those it is assigned through (a step's continuation post, an unknown applied to the
-variables that a substitution reverted: `?Q := ?Q' b`). -/
+/-- The unassigned unknown posts of the unknown post `E`: itself, or those it is assigned through (a step's
+continuation post, an unknown applied to the variables that a substitution reverted: `?E := ?E' b`). An
+unknown of another type is none: a witness of the state (`?n : Nat`) in an inferred post, which a later step
+fixes. -/
+def unknownPosts (E : MVarId) : MetaM (Array MVarId) := do
+  (← getMVars (mkMVar E)).filterM fun U => U.withContext do
+    forallTelescope (← instantiateMVars (← U.getType)) fun _ res => return res.isConstOf ``Zig.FAssn
+
+/-- The unknown posts of the posts that the walk infers (`inferPosts`, `unknownPosts`). -/
 def exitPosts : TacticM (Array MVarId) := do
-  (← (← caches).inferPosts.get).foldlM (init := #[]) fun acc m => do
-    return acc ++ (← getMVars (mkMVar m))
+  (← (← caches).inferPosts.get).foldlM (init := #[]) fun acc m => return acc ++ (← unknownPosts m)
 
 /-- `e` names an unassigned unknown post that the walk infers (`exitPosts`). -/
 def hasExitPost (e : Expr) : TacticM Bool := do
@@ -10412,9 +10417,7 @@ def finishExits (root : Expr) (only : Option MVarId := none) (infer := true) :
   let notes ← (← caches).exits.get
   if notes.isEmpty then return []
   let live ← getMVars root
-  -- (`only`, or the unknowns it is assigned through, as `exitPosts`: a substitution in the walk reverted
-  -- a variable of its context, `?E := ?E' b`)
-  let only ← only.mapM fun E => getMVars (mkMVar E)
+  let only ← only.mapM (unknownPosts ·)
   let mut keep := #[]
   let mut groups : Array (MVarId × Array ExitNote) := #[]
   let mut left := []
@@ -12830,16 +12833,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           return gs
         let stopped := !(← stepLeft.get).isEmpty
         let early ← finishExits (mkMVar step) (only := E) (infer := !stopped)
-        -- (`?E`, or what it is assigned through, `finishExits`)
-        let unknowns ← getMVars (mkMVar E)
+        let unknowns ← unknownPosts E
         if stopped || (!unknowns.isEmpty && !early.isEmpty) then
           Report.stopMessage m!"fsym: the exit post of the loop is not inferred (its step's \
             walk {if stopped then "stopped" else "has exits whose join does not fit"}){indentExpr x}"
           return early ++ (← Report.leave g [k] "exit_post_not_inferred" "rule_continuation" (some x))
         for U in unknowns do
           U.assign (← withLCtx (← U.getDecl).lctx (← U.getDecl).localInstances do
-            forallTelescope (← instantiateMVars (← U.getType)) fun rs res => do
-              unless res.isConstOf ``Zig.FAssn do throwError "fsym: exit post type {res}"
+            forallTelescope (← instantiateMVars (← U.getType)) fun rs _ =>
               mkLambdaFVars rs (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
         return early ++ (← settled h (walk h user extra stepBudget)))
