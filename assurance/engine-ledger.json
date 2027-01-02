@@ -3778,7 +3778,7 @@
   },
   {
    "id": "cert-vector-operands",
-   "title": "No certificate rule for overflow pairs on vectors",
+   "title": "No certificate rule for vector constants as operands and for overflow pairs on vectors",
    "status": "open",
    "requester": "V02, claude/v02-arrays (2026-12-26)",
    "progress": "PR #1738: a vector constant is an operand of every vector operation (`vDiv`, `vMod`, `vNeg` of examples/vectors/vectors.zig, fixture tests/roadmap/air-semantics/laneops). Open: the overflow builtins.",

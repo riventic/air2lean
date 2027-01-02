@@ -98,7 +98,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | V02, claude/v02-x-locals (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
-| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
@@ -4197,7 +4197,7 @@ Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
 
 <a id="row-cert-vector-operands"></a>
-### #cert-vector-operands No certificate rule for overflow pairs on vectors
+### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
 
 Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
 

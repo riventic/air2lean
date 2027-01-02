@@ -221,7 +221,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
 | [cert-nested-locals-cost](docs/engine-ledger.md#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | - |
-| [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for overflow pairs on vectors | - |
+| [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
 | [invgen-memory-branch-loop](docs/engine-ledger.md#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | 1 |
