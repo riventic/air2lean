@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 388 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 390 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -120,7 +120,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-made-run-time](#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | V02 lane undef-args (PR #1728, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.madeReason`). |
 | [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
-| [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
+| [cert-union-local-placement](#row-cert-union-local-placement) | No certificate for a local union or packed value that only the semantics places in memory | V02, claude/v02-untagged-unions (PR #1739, 2027-01-01) | - | No workaround: the functions are refused. |
+| [cert-untagged-view](#row-cert-untagged-view) | No certificate for a viewed slice whose items are `extern` or `packed` unions | V02, claude/v02-untagged-unions (PR #1739, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.viewParams`, `localReason`). |
 | [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
@@ -417,6 +418,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts |
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model |
 | [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes |
+| [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one |
 
 ## Shared mechanisms
 
@@ -4509,13 +4511,35 @@ Deletion plan: No workaround: the functions are refused (`Certificate.boundsReas
 <a id="row-cert-packed-constant"></a>
 ### #cert-packed-constant No certificate for a constant of a packed union, or of a packed struct with one
 
-Status: **open**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
+Status: **closed**. Requester: V02, claude/v02-operands-2 (PR #1733, 2027-01-01).
 
-Progress: Not started. A packed union has no values in the certificate fragment (`Certificate.scalar?`), so its constants have no term.
+Historical note: DONE (PR #1739): a packed union is its bytes (`encRaw`, Air2Lean/CertUntagged.lean) and a packed value by `Cert.PackedLaw.union`, so a constant of one, or of a packed struct with one, follows from `PackedLaw.const`. An `extern` union's constant is `constAgg_rawUnion`.
 
 Request: Values of packed unions as their bits: a `Scalar` and a `PackedLaw` (Air2Lean/CertPacked.lean). Fixtures: `setUnion` and six more functions of tests/roadmap/packed-casts, `packed_const016.passConst`.
 
 Deletion plan: No workaround: the functions are refused (`Certificate.operandWord`).
+
+<a id="row-cert-union-local-placement"></a>
+### #cert-union-local-placement No certificate for a local union or packed value that only the semantics places in memory
+
+Status: **open**. Requester: V02, claude/v02-untagged-unions (PR #1739, 2027-01-01).
+
+Progress: Not started.
+
+Request: A pointer to a field of a local union (`r.u = v`) is a use that `Sem.regUses` does not admit, so `Sem.regAlloc` is false and the interpreter gives the local a block. The translator keeps the local in a register and writes `Bits.set_u v s.r`. The two memories then differ by a block, and `Certificate.localReason` refuses the function ("a local that the translator and the semantics place differently"). Wanted: parts of a union (tagged or not) and of a packed value in `Value.cell` paths, with the generated `set_<field>` as the store. That changes `Sem.regAlloc` and the evaluation of a store, which the lane may not do. Reproducers: `setBits` of tests/roadmap/air-semantics/untagged/untagged.zig, `readField` of padded_packed.zig, `placed` of union_results.zig, `layout.setMode`.
+
+Deletion plan: No workaround: the functions are refused.
+
+<a id="row-cert-untagged-view"></a>
+### #cert-untagged-view No certificate for a viewed slice whose items are `extern` or `packed` unions
+
+Status: **open**. Requester: V02, claude/v02-untagged-unions (PR #1739, 2027-01-01).
+
+Progress: Not started.
+
+Request: The theorem of a slice view (Air2Lean/SemView.lean) asks that no item holds a pointer (`Value.noPtr`), which `Certificate.noPtrTy` decides by the type. The bytes of a union without a tag can be fragments of a pointer whatever its fields are: with `Word = extern union { n: u32, b: [4]u8 }`, four bytes of a stored `*u32` copied into `s[0]` make `(union_Word.enc s[0]).noPtr = false`, and the generated function takes that value. Wanted: the hypothesis `noPtr` of each item at the call, as `ho<i>` is for tagged unions, discharged by the caller from what it read, or a view theorem over `Value.PtrsIn`. The same premise refuses a function that has a viewed slice and a parameter of such a union. Reproducer: `viewed` of tests/roadmap/air-semantics/untagged/untagged.zig.
+
+Deletion plan: No workaround: the functions are refused (`Certificate.viewParams`, `localReason`).
 
 <a id="row-cert-declared-error-sources"></a>
 ### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union

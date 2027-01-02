@@ -1212,8 +1212,10 @@ with a loop or with such an error among its parameters
 unions, structs, tuples and arrays of them too), and in stores of what a call, a load or a copy gives: one theorem per called function
 says that its results have only errors of their sets (`<fn>_errs`,
 [PR1732](https://github.com/riventic/air2lean/pull/1732)). A spawn may capture any value of the fragment (structs, optionals,
-error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
-operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, untagged unions, tuples, and a complete run of
+error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. An `extern` or
+`packed` union is a value of the fragment by its bytes, in memory, as a constant and in other values
+([PR1739](https://github.com/riventic/air2lean/pull/1739)). Open: assembly outputs into a local kept in `Locals`, vector
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, viewed slices of untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

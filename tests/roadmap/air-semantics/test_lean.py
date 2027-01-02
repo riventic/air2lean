@@ -1083,8 +1083,6 @@ def check_parts(binary, tmp):
     check_functions(binary, tmp, PART_FUNCTIONS, 'parts behind pointers', PART_MUTANTS)
 
 
-# The functions of places/places.zig without a certificate, and why: a word of the reason.
-PLACE_EXCLUDED = {'getChoice': 'a result of the packed struct'}
 # Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
 # alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
 # another tag, a nested field without its base's offset, and of packed structs another first bit, alignment
@@ -1136,17 +1134,14 @@ PACKED_GEN_MUTATIONS = {
 
 def check_places(binary, tmp):
     """Accesses through bit-pointers and lane pointers: at every version, both byte orders and both pointer
-    widths each function of places.zig but the excluded ones has a certificate, and all of them check."""
+    widths each function of places.zig has a certificate, and all of them check."""
     for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures/places').glob('*/*')):
         version, target = air.parts[-2:]
         here = tmp / f'{version}-{target}'
         here.mkdir()
         gen, cert, certified = certify(binary, air, here, 'Places', 'places.')
         names = {path.stem.removeprefix('places.') for path in air.glob('*.json')}
-        assert set(certified) == {f'places.{name}' for name in names - set(PLACE_EXCLUDED)}, (version, target, certified)
-        text = cert.read_text()
-        for name, reason in PLACE_EXCLUDED.items():
-            assert re.search(rf'^\* `places\.{name}`: .*{reason}', text, re.M), (version, target, name, reason)
+        assert set(certified) == {f'places.{name}' for name in names}, (version, target, certified)
         check_module(gen, cert, here)
         print(f'places {version} {target}: {len(certified)} certificates check')
         if version == '0.17.1' and target in PLACE_MUTANTS:
@@ -1175,8 +1170,6 @@ def check_places(binary, tmp):
             reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
-# The functions of casts/casts.zig without a certificate, and why: a word of the reason.
-CAST_EXCLUDED = {'toBytes': 'a type whose bits have no rule', 'fromChoice': 'the packed struct `casts.Choice`'}
 # Mutants of the generated modules of Zig 0.17.1 for x86_64, as in `BIT_MUTANTS`, per source: bits read without the
 # test of the enum, a NaN's bits determined in a cast from and to a float field, other bits, another `bool`, and an
 # enum's failed check as illegal behaviour in place of Sema's panic.
@@ -1220,11 +1213,9 @@ def check_packed(binary, tmp, excluded, mutants):
 
 def check_casts(binary, tmp):
     """`@bitCast` from and to packed structs."""
-    check_packed(binary, tmp, {'casts': CAST_EXCLUDED}, CAST_MUTANTS)
+    check_packed(binary, tmp, {}, CAST_MUTANTS)
 
 
-# The functions of compares/ without a certificate, and why: a word of the reason.
-COMPARE_EXCLUDED = {'compares': {'sameChoice': 'the packed struct `compares.Choice`'}}
 # Mutants as in `CAST_MUTANTS`: the other comparison, a NaN's bits compared as the model's, a constant with another
 # field, and an item of a `switch` that is missed.
 COMPARE_MUTANTS = {
@@ -1242,11 +1233,9 @@ COMPARE_MUTANTS = {
 
 def check_compares(binary, tmp):
     """`==` and `!=` of packed structs, and a `switch` on one."""
-    check_packed(binary, tmp, COMPARE_EXCLUDED, COMPARE_MUTANTS)
+    check_packed(binary, tmp, {}, COMPARE_MUTANTS)
 
 
-# The functions of constants/ without a certificate, and why: a word of the reason.
-CONSTANT_EXCLUDED = {'slices': {'partly': 'an error constant'}}
 # Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
 CONSTANT_MUTANTS = {
     'constants': {
@@ -1275,7 +1264,7 @@ CONSTANT_MUTANTS = {
 
 def check_constants(binary, tmp):
     """Constants with pointers and slices in them, at every position of an operand."""
-    check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
+    check_packed(binary, tmp, {}, CONSTANT_MUTANTS)
 
 
 # The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.

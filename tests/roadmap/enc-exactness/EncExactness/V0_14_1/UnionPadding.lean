@@ -495,7 +495,7 @@ def wholeCast24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
     let i3 ← pure i1
     let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← Zig.load (U24) 4 i1
-    let i6 ← Zig.PackedU.get (BitVec 24) i5.bytes
+    let i6 ← Zig.Packed.toBits? i5
     let i7 ← Zig.intCast false false 32 i6 (safe := false)
     pure (.ret i7)) : Zig.MM wholeCast24Locals wholeCast24Exit).run' { (default : wholeCast24Locals) with u := s1 }
   Zig.free s1

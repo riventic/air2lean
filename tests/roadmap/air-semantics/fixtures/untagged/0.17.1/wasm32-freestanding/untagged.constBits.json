@@ -1,0 +1,241 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory_opt",
+   "call_indirect_overlong",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "untagged.constBits",
+ "module": "root",
+ "src": {
+  "file": "untagged.zig",
+  "module": "untagged",
+  "decl_line": 127
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 1,
+     "val": "@bitCast(@as(u32, 1069547520))"
+    }
+   ],
+   "name": "a"
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 4,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 1,
+     "val": "@bitCast(@as(u32, 393221))"
+    }
+   ],
+   "name": "b"
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 16
+  },
+  {
+   "id": 6,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 9,
+     "tag": "cond_br",
+     "ty": 3,
+     "args": [
+      {
+       "inst": 0
+      }
+     ],
+     "then": [
+      {
+       "id": 7,
+       "tag": "br",
+       "ty": 3,
+       "target": 6,
+       "args": [
+        {
+         "ty": 1,
+         "val": "@bitCast(@as(u32, 393221))"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 8,
+       "tag": "br",
+       "ty": 3,
+       "target": 6,
+       "args": [
+        {
+         "ty": 1,
+         "val": "@bitCast(@as(u32, 1069547520))"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 11,
+   "tag": "ret_safe",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 6
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "union",
+   "name": "untagged.Bits",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "u",
+     "ty": 4
+    },
+    {
+     "name": "f",
+     "ty": 5
+    },
+    {
+     "name": "s",
+     "ty": 6
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "float",
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "untagged.Halves",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "lo",
+     "ty": 7
+    },
+    {
+     "name": "hi",
+     "ty": 7
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ]
+}

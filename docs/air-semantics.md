@@ -1234,7 +1234,7 @@ per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum
 at each pointer type of the function, and the place and each field and lane offset as facts that the kernel
 evaluates. `PackedVia` relates the determined bits too: a NaN has none, so its store leaves the bits undefined on
 both sides. A lane at its own stride is a load and a store of its cell. Such a pointer is itself a value, also in
-memory (`Stored.placePtr`). Outside: the bits of a packed union and of a vector, and a
+memory (`Stored.placePtr`). Outside: the bits of a vector, and a
 pointer to a lane known only at run time. `tests/roadmap/air-semantics/places/places.zig` has a function per rule
 and kind of value, exported at every Zig version for x86_64, s390x and wasm32.
 
@@ -1243,8 +1243,28 @@ nesting (`Air2Lean/CertPacked.lean`). `Cert.PackedLaw` is `PackedVia` with the i
 kind of field, and `PackedLaw.struct` for the struct, from the laws of its fields (`PackedFields.last` and `.cons`, one
 per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
 NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
-integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
-a vector, and one without fields.
+integer (`PackedLaw.const`) it follows from that one law. A packed union is such a field too (`PackedLaw.union`).
+Outside: a packed struct with an array or a vector, and one without fields.
+
+An `extern` or `packed` union is its bytes on both sides, `Value.bytes` and the generated `U.bytes`
+(`Air2Lean/CertUntagged.lean`): the encoding `encRaw` is a bijection with every byte string of the union's size, a
+partly or wholly undefined one included, so no theorem needs a hypothesis about such a value. From this one
+representation follow, at every size, byte order and pointer width:
+
+* parameters, results, call arguments, and fields, items and payloads of other values (`Typed.rawUnion`);
+* memory: `Stored.rawUnion` for the bytes as they are, `Stored.paddedUnion` for a packed union with padding bits, whose
+  store and load the semantics gives as those of its backing integer;
+* a field read and `union_init`: through the field's dictionary in memory for `extern` (`rawFieldVal_ext`,
+  `rawInit_ext`), through the low bits of the backing integer for `packed` (`rawFieldVal_pkd`, `rawInit_pkd`), for each
+  kind of field that has a law;
+* constants (`constAgg_rawUnion`), also in an array, a struct, an optional or another union, whose value follows from
+  its parts (`constAgg_ofItems` and its siblings);
+* for a packed union everything that a packed value has: its place in a packed struct, a bit-pointer to it, `==`,
+  a `switch` and `@bitCast` with its backing integer, a float or a packed struct (`PackedLaw.union`).
+
+The bytes of such a union can be those of a pointer, whatever its fields are. So these stay outside: the items of a
+viewed slice, because the theorem of a view says that its items hold no pointer, and a function that takes a viewed
+slice and such a union. `tests/roadmap/air-semantics/untagged/untagged.zig` has a function per rule.
 
 A `@bitCast` from or to such a packed struct is one rule, `Cert.packedBitCast_via` (`Air2Lean/CertPackedCast.lean`):
 from the laws of the two types, the interpreter's cast through its two dictionaries is the generated one, whatever
@@ -1260,7 +1280,7 @@ rule: the interpreter's dictionary is the one of `n` equal fields, and `Cert.Pac
 `@bitCast` with an array, a vector or an `extern` struct on a side reads the value's bytes in memory:
 `Cert.reprCast_via` (`Air2Lean/CertReprCast.lean`) gives the interpreter's cast as `Zig.reprCast` from the memory rules
 (`Stored`) of the two types, a sentinel included, at every byte order. Outside: a part that is an optional or an error,
-whose dictionaries in such a cast are others, a union, a type without a rule in memory, and from Zig 0.17 on an array
+whose dictionaries in such a cast are others, a tagged union, a type without a rule in memory, and from Zig 0.17 on an array
 with a sentinel.
 
 `==`, `!=` and a `switch` on such a packed struct compare its bits in the semantics (`Air2Lean/CertPackedEq.lean`).
@@ -2688,6 +2708,9 @@ is an error of the run.
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
   call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
   mutants of a generated module.
+* `tests/roadmap/air-semantics/untagged_certificates.py`: the certificates of `extern` and `packed` unions in memory,
+  as parameters, results, arguments, constants and parts of other values, of their fields, `==` and `@bitCast`, at each
+  Zig version and target of the fixture, the reasons of those that are refused, and mutants of a generated module.
 * `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
   with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
   version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.

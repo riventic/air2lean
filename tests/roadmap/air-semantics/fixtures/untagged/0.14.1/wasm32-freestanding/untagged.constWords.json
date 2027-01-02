@@ -1,0 +1,300 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "untagged.constWords",
+ "module": "root",
+ "src": {
+  "file": "untagged.zig",
+  "module": "untagged",
+  "decl_line": 138
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 1,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "ty": 0,
+     "elems": [
+      {
+       "ty": 2,
+       "utag": {
+        "ty": 3,
+        "enum": "0"
+       },
+       "uval": {
+        "ty": 4,
+        "val": "1"
+       }
+      },
+      {
+       "ty": 2,
+       "utag": {
+        "ty": 3,
+        "enum": "2"
+       },
+       "uval": {
+        "ty": 5,
+        "elems": [
+         {
+          "ty": 6,
+          "val": "1"
+         },
+         {
+          "ty": 6,
+          "val": "2"
+         },
+         {
+          "ty": 6,
+          "val": "3"
+         },
+         {
+          "ty": 6,
+          "val": "4"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "name": "r"
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 3,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "ty": 0,
+     "elems": [
+      {
+       "ty": 2,
+       "utag": {
+        "ty": 3,
+        "enum": "0"
+       },
+       "uval": {
+        "ty": 4,
+        "val": "1"
+       }
+      },
+      {
+       "ty": 2,
+       "utag": {
+        "ty": 3,
+        "enum": "2"
+       },
+       "uval": {
+        "ty": 5,
+        "elems": [
+         {
+          "ty": 6,
+          "val": "1"
+         },
+         {
+          "ty": 6,
+          "val": "2"
+         },
+         {
+          "ty": 6,
+          "val": "3"
+         },
+         {
+          "ty": 6,
+          "val": "4"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "array",
+   "len": 2,
+   "child": 2,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "union",
+   "name": "untagged.Word",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "n",
+     "ty": 4
+    },
+    {
+     "name": "f",
+     "ty": 8
+    },
+    {
+     "name": "b",
+     "ty": 5
+    },
+    {
+     "name": "s",
+     "ty": 9
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(untagged.Word).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 10,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "n",
+     "value": "0"
+    },
+    {
+     "name": "f",
+     "value": "1"
+    },
+    {
+     "name": "b",
+     "value": "2"
+    },
+    {
+     "name": "s",
+     "value": "3"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "array",
+   "len": 4,
+   "child": 6,
+   "sentinel": false,
+   "abi_size": 4,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "float",
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "untagged.Parts",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "lo",
+     "ty": 11,
+     "offset": 0
+    },
+    {
+     "name": "hi",
+     "ty": 11,
+     "offset": 2
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ]
+}

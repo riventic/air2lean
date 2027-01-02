@@ -34,7 +34,6 @@ CHECKED = [
 # (fixture, export, function, its reason).
 REFUSED = [
     ('array-values', 'air/0.17.1', 'array_values.trusting', 'a slicing whose bounds the code does not check'),
-    ('packed-casts', 'air/0.17.1/packed_casts', 'packed_casts.setUnion', 'a constant of a packed type without a rule'),
 ]
 # (export, file): functions with a number in the name, which the translator replaces.
 NUMBERED = [
