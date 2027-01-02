@@ -39,10 +39,10 @@ FIXTURES = {
     }),
     'union_places': ('UnionPlaces', {'storePair': PLACED, 'turned': PLACED}, {
         # The state of a loop is no defined value, so the next round may not use that it is one.
-        'union-loop-state-undefined': ('found', '{ s with r := i15 }', '{ s with r := Side.undef_right (1 : BitVec 32) [] }'),
-        'union-loop-other-item': ('summedRow', '(Zig.vindex i5 i8)', '(Zig.vindex i5 (0 : BitVec 64))'),
+        'union-loop-state-undefined': (('found_loop8_keep', 'found_loop8_body'), '{ s with r := i15 }', '{ s with r := Side.undef_right (1 : BitVec 32) [] }'),
+        'union-loop-other-item': (('summedRow_loop7_body',), '(Zig.vindex i5 i8)', '(Zig.vindex i5 (0 : BitVec 64))'),
         'union-array-other-item': ('putNested', '(i13.elem 8 (0 : BitVec 64))', '(i13.elem 8 (1 : BitVec 64))'),
-        'union-nested-other-field': ('putNested', '(Nested.get_result p1)', '(pure Result.none)'),
+        'union-nested-other-field': ('outerValue', '(Outer.get_side p0)', '(pure (Side.left (0 : BitVec 32)))'),
         'union-other-declared-error': ('failing', '(.error "Other" : Except Zig.ErrName (BitVec 32))', '(.error "Bad" : Except Zig.ErrName (BitVec 32))'),
     }),
 }
@@ -50,9 +50,11 @@ FIXTURES = {
 test_lean.SELF = 'tests/roadmap/air-semantics/union_certificates.py'
 
 
-def function(mutant):
-    """The function that a mutant of `FIXTURES` changes."""
-    return mutant[0] if isinstance(mutant[0], str) else mutant[0][0].rsplit('_', 1)[0]
+def proved(mutant, cert):
+    """Has the certificate `cert` all the theorems that a mutant of `FIXTURES` names?"""
+    theorems = [f'{mutant[0]}_step'] if isinstance(mutant[0], str) else mutant[0]
+    text = cert.read_text()
+    return all(re.search(rf'^theorem {t}\b', text, re.M) for t in theorems)
 
 
 def parts(air, prefix, names):
@@ -114,7 +116,7 @@ def main():
                 left = mutants if export == MUTATED else {}
                 for i, part in enumerate(parts(air, f'{fixture}.', names)):
                     gen, cert = test_lean.certify_some(args.binary, air, f'{fixture}.', part, here, f'{module}{i}')
-                    of = {m: change for m, change in left.items() if function(change) in part}
+                    of = {m: change for m, change in left.items() if proved(change, cert)}
                     left = {m: change for m, change in left.items() if m not in of}
                     checks.append((check, f'{fixture} {export}', part, of, gen, cert, here))
                 assert not left, left.keys()

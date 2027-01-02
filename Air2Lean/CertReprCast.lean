@@ -16,14 +16,15 @@ namespace Cert
 variable {f : Func} {s t : TyId} {α β : Type} {enc₁ : α → Value} {dec : Value → α} {enc₂ : β → Value}
   {e₁ : Zig.Enc α} {e₂ : Zig.Enc β}
 
-/-- Is the dictionary of `t` in a representation cast the one in memory? Not that of a pointer, an optional, an error or
-a tagged union, at any depth. -/
+/-- Is the dictionary of `t` in a representation cast the one in memory? Not that of a pointer, an optional or an error,
+at any depth. -/
 def reprSame (f : Func) : Nat → TyId → Bool
   | 0, _ => true
   | n + 1, t =>
     match f.types[t]? with
-    | some (.ptr ..) | some (.errorSet _) | some (.optional _) | some (.errorUnion ..)
-    | some (.union _ _ (some _) _) => false
+    | some (.ptr ..) | some (.errorSet _) | some (.optional _) | some (.errorUnion ..) => false
+    | some (.union _ _ (some tag) fields) =>
+      reprSame f n tag && (unionParts f fields).all fun p => reprSame f n p.1.2
     | some (.array _ c _) => reprSame f n c
     | some (.struct _ layout fields) =>
       if layout == "auto" then fields.toList.all fun ft => reprSame f n ft.2 else sliceFree f (n + 1) t
@@ -48,7 +49,10 @@ theorem reprEncOf_same {f : Func} : ∀ (n : Nat) (t : TyId), reprSame f n t = t
     · cases h
     · cases h
     · cases h
-    · cases h
+    · next tag fields hT =>
+      rw [Bool.and_eq_true] at h
+      simp only [hT, encOf]
+      rw [ih tag h.1, mapM_congr fun a ha => by rw [ih a.1.2 (List.all_eq_true.1 h.2 a ha)]]
     · next c _ hT => simp only [hT, encOf, ih c h]
     · next layout fields hT =>
       split at h

@@ -4290,7 +4290,18 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
   (tasks.toArray.map fun t => s!"    | (with_reducible refine bind_congr_returns (returns_async ({t})) fun _ h => ?_; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{set}] at h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])") ++
   (if isErr then #[s!"    | (with_reducible refine errUnionAt_congr (fun _ h => ?_) (fun _ h => ?_) <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [h, {set}])"] else #[]) ++
   (calls ++ definedSteps f air).flatMap (·.alts set opt conc same) ++
+  -- The check that the tag of a constant union has a name: the case without one goes away.
+  (let insts := allInsts f.body
+    if insts.any (·.op matches .isNamedEnum _) && insts.any (hasUnion f ·.ty) then
+      #["    | (split <;> first | with_reducible rfl | (rename_i h; exact absurd rfl h))"] else #[]) ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
+    -- A `try` on a parameter with a tagged union: the case of the error union is in the hypothesis, too, and without the
+    -- union the hypothesis goes away.
+    (if paramTry f then
+      let simp (set : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{set}]"
+      (sig f).unionNames.toArray.map fun u => s!"    | (split <;> ((try simp only [Value.ofExcept, Value.toExcept, Except.ok.injEq] at {u}); " ++
+        s!"(first | {simp set} | {simp ((set.replace s!", ↓{u}" "").replace s!"↓{u}, " "")})))"
+    else #[]) ++
     (if hasTry f || enumSwitch f then
       -- `*`: the case of an enum is a hypothesis.
       #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
@@ -4539,7 +4550,11 @@ def heldCert (f : Func) (held : Held) (infos : Array LoopCertData) (gen air : St
       s!"    {map} <$> ({run}) = {run} := by"] ++ info.openState f (!inner.isEmpty) ++
       (if held.cells.isEmpty then #[] else #[s!"  dsimp only [held_{d}] at hs"]) ++
       #[s!"  rw [{unfoldName f s!"{gen}.loop{n}"}]"] ++
-      flatStep f set opt air conc calls (same := true) (loops := heldAlts f d views held mem conc inner set opt) ++ #["",
+      -- The round of a labelled `switch` ends with a step on the exit of its cases, which is in general no exit that the
+      -- round keeps: the cases come first, and then that step is the one of a known exit.
+      flatStep f set opt air conc calls (same := true) (loops :=
+        (if info.labelled then #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [*, {set}])"] else #[]) ++
+        heldAlts f d views held mem conc inner set opt) ++ #["",
       s!"theorem {d}_loop{n}_round {binders} (s : {held.locals}){held.binder} :",
       s!"    Has (M := {monad}) {held.holds} (({app}).run s) :=",
       s!"  {of_} (N := keep_{d}) ({if runs then "fun m => " else ""}{d}_loop{n}_keep{args} s hs{if runs then " m" else ""}) held_of_{d}", "",
