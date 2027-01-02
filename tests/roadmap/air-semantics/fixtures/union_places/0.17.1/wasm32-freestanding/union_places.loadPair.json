@@ -41,7 +41,7 @@
  "src": {
   "file": "union_places.zig",
   "module": "union_places",
-  "decl_line": 75
+  "decl_line": 78
  },
  "params": [
   0

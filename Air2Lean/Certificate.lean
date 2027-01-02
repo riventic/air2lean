@@ -4195,14 +4195,19 @@ def errHyp : String := s!"(by first | assumption | simp only [*, {errRules}, and
 /-- The tactics that prove that a value is defined, from the hypotheses before it. `set`: the simp set of the step, whose
 hypotheses go before the rules that unfold an encoding (`↓`). -/
 def definedTacs (set : String := "") : String :=
-  s!"first | assumption{if set.isEmpty then "" else s!" | simp only [{set}]"} | simp only [*, air_sem]"
+  s!"first | assumption{if set.isEmpty then "" else s!" | (simp only [{set}]; done)"} | simp only [*, air_sem]"
 
 /-- The proof that a value is defined (`definedTacs`). -/
 def definedHyp (set : String := "") : String := s!"(by {definedTacs set})"
 
+/-- `definedHyp` in a proof with the hypotheses of `s`: an argument, or a part of one (`<S>.defined_<i>`). -/
+def Sig.definedHyp (s : Sig) : String :=
+  _root_.Air2Lean.Certificate.definedHyp (if s.unionNames.isEmpty then "" else ", ".intercalate (s.unionNames.map ("↓" ++ ·) ++ ["air_sem"]))
+
 /-- The steps of `f` that load a tagged union or take one out of a defined value, and those that take an error of a
 declared set out of a tagged union. `air`: the name of its AIR. -/
 def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
+  let definedHyp := (sig f).definedHyp
   let mut out := (loadedUnions f).map fun t => { run := .mem, wraps := wrapsOf f t, rule := s!"{air}_loaded{t}" }
   for t in structTys f do
     let some (.union n _ _ fields) := f.types[t]? | continue
@@ -4293,7 +4298,7 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
   -- The check that the tag of a constant union has a name: the case without one goes away.
   (let insts := allInsts f.body
     if insts.any (·.op matches .isNamedEnum _) && insts.any (hasUnion f ·.ty) then
-      #["    | (split <;> first | with_reducible rfl | (rename_i h; exact absurd rfl h))"] else #[]) ++
+      #["    | (split <;> first | with_reducible rfl | (rename_i h; exact absurd (by decide +kernel) h))"] else #[]) ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     -- A `try` on a parameter with a tagged union: the case of the error union is in the hypothesis, too, and without the
     -- union the hypothesis goes away.
@@ -4502,10 +4507,10 @@ def resultCert (law : ResultLaw) (f : Func) (gen air d : String) (mem : Bool) (t
       | none, true => s!" \{m m' : Zig.Mem} \{r : {ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {map "r"} = {to} := {holds 1} h"
       | none, false => s!" \{r : {ret.lean}} (h : ({app}).run = some (.ok r)) : {map "r"} = {to} :=\n  {holds 0} h", ""]
 
-/-- A call of `g` for a tagged union or a declared error, as a step by its theorem (`resultCert`). -/
-def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func → Bool) (g : Func) : DefinedStep :=
+/-- A call of `g` in `f` for a tagged union or a declared error, as a step by its theorem (`resultCert`). -/
+def resultCall (law : ResultLaw) (stem : Func → String) (isMem isConc : Func → Bool) (f g : Func) : DefinedStep :=
   { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret, errs := law == .errs, callee := g.name
-    rule := law.rule (stem g) ++ String.join ((law.hyps g (isMem g || isConc g)).map fun h => " " ++ if h.startsWith "e" then errHyp else definedHyp) }
+    rule := law.rule (stem g) ++ String.join ((law.hyps g (isMem g || isConc g)).map fun h => " " ++ if h.startsWith "e" then errHyp else (sig f).definedHyp) }
 
 /-- The proofs of the hypotheses `hs` from what a step knows. `set` as in `definedTacs`. -/
 def CapHyp.proofs (hs : Array CapHyp) (set : String) : List String :=
@@ -4553,7 +4558,10 @@ def heldCert (f : Func) (held : Held) (infos : Array LoopCertData) (gen air : St
       -- The round of a labelled `switch` ends with a step on the exit of its cases, which is in general no exit that the
       -- round keeps: the cases come first, and then that step is the one of a known exit.
       flatStep f set opt air conc calls (same := true) (loops :=
-        (if info.labelled then #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [*, {set}])"] else #[]) ++
+        (if info.labelled then #[
+          s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [*, {set}])",
+          -- An exit that leaves the state: its selector is now the constant of the case.
+          "    | (cases s; dsimp only at *; subst_vars; with_reducible rfl)"] else #[]) ++
         heldAlts f d views held mem conc inner set opt) ++ #["",
       s!"theorem {d}_loop{n}_round {binders} (s : {held.locals}){held.binder} :",
       s!"    Has (M := {monad}) {held.holds} (({app}).run s) :=",
@@ -8443,7 +8451,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
   let callStep (f g : Func) : Option DefinedStep :=
-    let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) g
+    let of (law : ResultLaw) := resultCall law stem isMem (concFuncs.contains ·.name) f g
     let errs := if (structs.errs f).contains (.call g.name) && errLaws.any (·.name == g.name) then some (of .errs) else none
     if hasUnion g g.ret then some { of .defined with also := errs.map (·.rule) } else errs
   -- The items that a function in memory reads for a function without one.

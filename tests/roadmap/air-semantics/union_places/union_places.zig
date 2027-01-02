@@ -24,6 +24,9 @@ fn value(s: Side) u32 {
 pub noinline fn orSide(s: ?Side, d: Side) Side {
     return s orelse d;
 }
+pub noinline fn orField(r: Row, h: Held) u32 {
+    return value(orSide(r.last, h.side));
+}
 pub noinline fn orValue(s: ?Side) u32 {
     return if (s) |x| value(x) else 7;
 }
@@ -219,5 +222,6 @@ comptime {
         &storeHeld,  &storePair, &passArray, &passMaybe,  &constants,       &putError,   &putConstant, &putParam,  &copyResult,
         &failing,    &putCall,   &putPayload, &putNested, &undefinedResult, &sharedLoad, &toggled,     &untilSide, &summedRow,
         &putEach,    &nestedLoops, &loopCalls, &sharedLoop, &turned,        &found,
+        &orField,
     }) |f| _ = f;
 }
