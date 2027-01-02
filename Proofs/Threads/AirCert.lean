@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -10,6 +10,7 @@ import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
+import Air2Lean.SemTuple
 import Proofs.Threads.Gen
 
 set_option linter.unusedSimpArgs false
@@ -24,7 +25,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `threads.parallelCounter`: inst 26: a store of a type outside the fragment: another type
+* `threads.parallelCounter`: an escaping local allocated in or after a loop
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.
@@ -21118,7 +21119,7 @@ theorem air_xchgRace_copy10 : copyAlloc air_xchgRace 10 6 = false := copyAlloc_f
 attribute [local air_sem ↓] air_xchgRace_slots air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 attribute [local air_sem] air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 
-theorem plain_0 : plain .std ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"] = true := by decide +kernel
 theorem callee_0 : panicOf? "atomic.Value(threads.Phase).init" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "atomic.Value(threads.Phase).init" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 1 rfl).1
@@ -22814,6 +22815,7 @@ def rawNames_eq : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
@@ -22826,6 +22828,7 @@ def rawNames_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_le : Table := rawNames_le
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
@@ -22834,6 +22837,7 @@ theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
 
@@ -22875,6 +22879,7 @@ instance : Environment Threads.Tgt rawProgram := .empty (by decide +kernel)
 theorem rawOpen : openCall Threads.Tgt program = openCall Threads.Tgt rawProgram :=
   openCall_of_shells rawShells rfl (.inl (by decide +kernel))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Threads.Tgt rawProgram table concTable n args) (runConc Threads.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩

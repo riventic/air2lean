@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -7435,7 +7435,7 @@ attribute [local air_sem] air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
 theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_swap_slots
 
-theorem plain_0 : plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
 theorem callee_0 : panicOf? "pointers.addDown" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "pointers.addTo" = none := (plain_at plain_0 1 rfl).1
@@ -7936,8 +7936,7 @@ theorem addTo_callee : ∀ args, (run program "pointers.addTo" args) = (callGen 
     rw [valOk_int h1]
     generalize v0.toPtr = p0
     generalize (v1.toBV 32) = p1
-    funext m
-    show (run program "pointers.addTo" _).run m = (callGen "pointers.addTo" _).run m
+    refine StateT.ext fun m => ?_
     rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
     simp only [air_sem]
   · simp only [callGen_at_0, h, Bool.false_eq_true, ite_false]
@@ -8700,6 +8699,7 @@ def rawNames_eq : Table := ["pointers.addDown", "pointers.addTo", "pointers.bump
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addDown, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_addTo, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpOpt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_copyJob, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_maxPtr, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_same, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_setOpt, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_setOptJob, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_sumTo, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_swap, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -8712,6 +8712,7 @@ def rawNames_le : Table := ["pointers.addDown", "pointers.addTo", "pointers.bump
 
 def rawCalled_le : Table := rawNames_le
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addDown, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_addTo, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpOpt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_copyJob, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_delay, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_dueOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_maxPtr, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_same, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_setOpt, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_setOptJob, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_sumTo, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_swap, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -8720,6 +8721,7 @@ theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_addDown, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_addTo, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpOpt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_copyJob, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_delay, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_dueOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_maxPtr, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_same, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_setOpt, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_setOptJob, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_sumTo, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_swap, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_1, false, _, lookup_addTo, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpOpt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_copyJob, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_delay, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_dueOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_maxPtr, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_same, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_setOpt, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_setOptJob, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_swap, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 

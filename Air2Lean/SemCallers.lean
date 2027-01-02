@@ -799,6 +799,9 @@ theorem agreesS_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
           agreesS_bind (agreesS_modify _) fun _ => ih
   unfold asmStep
   split
+  -- A stop has no meaning in a body over memory only.
+  · exact agreesS_liftR (stuck : Result Value)
+  split
   · exact agreesS_bind agreesS_get fun _ => agreesS_bind (agreesS_liftMem (ReadCongr.evalAsm ..).agrees) fun _ =>
       agreesS_bind (hwrites _) fun _ => agreesS_pure _
   · exact agreesS_liftR _

@@ -28,8 +28,8 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
 A function without any of these stays as it is. The pass decides nothing: what it does not
 write out keeps its operand, which the interpreter reports (`Sem.unsupported`). The generated code, not this pass,
 is the certificates' other side: a certificate of a function with a value carried as bytes is of the program after
-it, so the pass is trusted for that function (the certificate's report lists them), and an argument that no function
-reads stays as it is there (`closed := false`).
+it, so the pass is trusted for that function (the certificate's report lists them). A parameter that no function reads
+is carried there too, where the generated code has a value (`Zig.undefArg`, `Air2Lean/CertUnread.lean`).
 -/
 
 namespace Air2Lean.Sem
@@ -345,13 +345,12 @@ decreasing_by
   rw [h]
   decide
 
-/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `closed` those that an
-argument without a value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a
-call with one of these. -/
-def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
-    (closed : Bool) : Std.HashSet (String × Nat) :=
+/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), those that an argument without a
+value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a call with one of
+these. -/
+def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String) :
+    Std.HashSet (String × Nat) :=
   let own : Std.HashSet (String × Nat) := .ofArray (funcs.flatMap fun f => f.raw.params.map (f.name, ·))
-  if !closed then own else
   -- Each argument of a call: is it carried in any case, the parameters of its own that carry it, and those it reaches.
   let args := (funcs.zip insts).flatMap fun (f, is) =>
     let carried : Std.HashSet InstId := .ofArray f.raw.insts
@@ -437,15 +436,15 @@ def callTargets (known : Std.HashSet String) (refs : Array (String × String)) (
   | .func name .. => if known.contains name then #[name] else #[]
   | _ => (f.callTargets? refs known.contains callee).getD #[]
 
-/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). `closed`: the decision is
-closed over the calls, so that every call runs. A parameter that no function reads is carried if an argument has no
-value, and the functions that share a call through a pointer take and return the same. With `closed := false` a
-function takes and returns what its generated definition does, for a certificate. -/
+/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). A parameter that no function
+reads is carried if an argument has no value, and the functions that share a call through a pointer take the same.
+`closed`: they return the same too, so that every call runs. With `closed := false` a function returns what its
+generated definition does, for a certificate. -/
 def carryProgram (p : Program) (closed : Bool := true) : Program :=
   let insts := p.funcs.map (·.allInsts)
   let targets := callTargets (.ofArray (p.funcs.map (·.name))) (fnRefs p.funcs)
   let facts : Carry.Facts :=
-    { params := Carry.params p.funcs insts targets closed, rets := Carry.rets p.funcs insts targets closed, targets, closed }
+    { params := Carry.params p.funcs insts targets, rets := Carry.rets p.funcs insts targets closed, targets, closed }
   { p with funcs := (p.funcs.zip insts).map fun (f, is) => Carry.func facts f is }
 
 end Air2Lean.Sem

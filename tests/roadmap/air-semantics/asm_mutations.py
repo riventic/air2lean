@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Mutants of the assembly blocks of the interpreter (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`,
-`Sem.asmOps`, `Sem.asmStep`; V01) and of the certificates' rule for a local that a block writes
-(`Air2Lean/Certificate.lean`; V02);
-Q02, docs/mutation-map.md.
+`Sem.asmOps`, `Sem.asmStep`; V01); Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/asm_mutations.py [--list] [--only NAME]... [--jobs N]
 
@@ -80,25 +78,15 @@ LOCALS = {
                             'copy.class.asm.out'),
 }
 
-# What sets a register local for a certificate (`Certificate.setBy`, `Certificate.localsReason`).
-RULES = {
-    'asm-readwrite-sets': one('if o.isReadWrite then none else part r', 'part r', 'asm.readwrite asm.readwrite.undef'),
-    'asm-output-sets-nothing': one('if o.isReadWrite then none else part r', '(none : Option (List Nat))', 'asm undef.asm fields.asm'),
-    'undef-keeps-set': one('set := set.filter (!path.isPrefixOf ·)', 'set := set', 'fields.undef.one fields.undef.whole'),
-    'undef-after-set': one('| .store (.inst p) (.undef _) => parts.contains p', '| .store (.inst p) (.undef _) => parts.contains p && false',
-                           'undef.after undef.after.nested fields.undef.after'),
-}
-
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/asm_mutations.py'
 mutations.GROUPS = {'wrapper': ('Air2Lean/SemAsm.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
                     'block': ('Air2Lean/SemAsmIsa.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
                     'values': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
-                    'locals': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
-                    'rules': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/LocalReasons.lean')}
+                    'locals': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
 mutations.COMPILED = list(dict.fromkeys(source for source, _ in mutations.GROUPS.values()))
 mutations.MUTANTS = {name: (group, mutant) for group, family in (('wrapper', WRAPPER), ('block', BLOCK), ('values', VALUES),
-                                                      ('locals', LOCALS), ('rules', RULES)) for name, mutant in family.items()}
+                                                      ('locals', LOCALS)) for name, mutant in family.items()}
 
 
 if __name__ == '__main__':

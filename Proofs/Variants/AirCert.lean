@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.Sem
-import Air2Lean.SemLocals
+import Air2Lean.SemView
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -8,6 +8,9 @@ import Air2Lean.CertAnswers
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
+import Air2Lean.SemDefined
+import Air2Lean.SemArray
+import Air2Lean.SemStored
 import Proofs.Variants.Gen
 
 set_option linter.unusedSimpArgs false
@@ -18,12 +21,11 @@ namespace Variants.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `variants.advance`, `variants.area`, `variants.codeOf`, `variants.isRound`, `variants.isUrgent`, `variants.lightOf`, `variants.next`, `variants.prioValue`, `variants.radius`, `variants.severity`
+/-! Certified: `variants.advance`, `variants.area`, `variants.codeOf`, `variants.isRound`, `variants.isUrgent`, `variants.lightOf`, `variants.next`, `variants.prioValue`, `variants.radius`, `variants.severity`, `variants.totalArea`
 
 Outside the certificate fragment:
 
 * `variants.scale`: inst 2: a local that the translator and the semantics place differently
-* `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
@@ -10533,6 +10535,17 @@ theorem policy_severity : program.ticked "variants.severity" = false := congrArg
 theorem entry_severity : program.entryTicked "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_severity
 theorem frame_severity : program.framed "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_severity
 
+/-- The decoded canonical AIR of `variants.totalArea` in the original program. -/
+def air_totalArea : _root_.Air2Lean.Func := source_11
+
+theorem lookup_totalArea : program.lookup "variants.totalArea" = some air_totalArea :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 11 rfl rfl
+theorem tick_totalArea : program.tickPolicy "variants.totalArea" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 rfl
+theorem policy_totalArea : program.ticked "variants.totalArea" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_totalArea
+theorem entry_totalArea : program.entryTicked "variants.totalArea" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_totalArea
+theorem frame_totalArea : program.framed "variants.totalArea" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_totalArea
+
 /-- The enum `variants.Light`: its tag, and the value with a tag. -/
 abbrev enum_variants'Light : Type := Variants.Light
 def enum_variants'Light.bits (v : enum_variants'Light) : BitVec 8 := Variants.Light.toBits v
@@ -10636,6 +10649,38 @@ theorem enum_variants'Prio.tags :
 attribute [local air_sem] enum_variants'Prio.tags
 attribute [local air_sem] enum_variants'Prio.beq enum_variants'Prio.bne enum_variants'Prio.toBits enum_variants'Prio.ofBits_bits enum_variants'Prio.named Variants.Prio.isNamed
 
+instance : Zig.Enc ShapeTag where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 2 ← Zig.Enc.decode bs
+    match ShapeTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+instance : Zig.Enc Rect :=
+  Zig.Enc.record 8 4 (fun (v : Rect) => (v.w, v.h)) (fun t => ({ w := t.1, h := t.2 } : Rect)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
+
+/-- The arms of `Shape`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Shape.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (Rect)) (d₂ : Zig.Enc (BitVec 32)) : Zig.Enc.Arms Shape ShapeTag where
+  parts v := match v with
+    | .circle x₀ => [(0, d₀.encode x₀)]
+    | .rect x₀ => [(0, d₁.encode x₀)]
+    | .square x₀ => [(0, d₂.encode x₀)]
+    | .empty => []
+    | .undef_circle _ _ => []
+    | .undef_rect _ _ => []
+    | .undef_square _ _ => []
+  decode t bs := match t with
+    | .circle => do pure (.circle (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .rect => do pure (.rect (← @Zig.Enc.decodeAt _ d₁ bs 0))
+    | .square => do pure (.square (← @Zig.Enc.decodeAt _ d₂ bs 0))
+    | .empty => pure .empty
+
+instance : Zig.Enc Shape :=
+  Zig.Enc.tagged 12 4 8 (inferInstance : Zig.Enc ShapeTag) Shape.tag (Shape.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (Rect)) (inferInstance : Zig.Enc (BitVec 32)))
+
 theorem air_advance_name : air_advance.name = "variants.advance" := rfl
 theorem air_advance_dialect : air_advance.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_advance_body : air_advance.body =
@@ -10726,6 +10771,8 @@ theorem union_variants'Shape.of_count : ∀ u, (union_variants'Shape.enc u).hasC
   | (.undef_circle _ _), h => by cases h
   | (.undef_rect _ _), h => by cases h
   | (.undef_square _ _), h => by cases h
+theorem union_variants'Shape.enc_noPtr (u : union_variants'Shape) : (union_variants'Shape.enc u).noPtr = true := by
+  cases u <;> simp [union_variants'Shape.enc, Value.ofList, Value.noPtr, noPtr_ofOpt, struct_variants'Rect.enc]
 theorem union_variants'Shape.enc_0 (v : BitVec 32) :
     union_variants'Shape.enc (.circle v) = .aggCons (.int false 2 0#2) (.aggCons (Value.int false 32 v) .aggNil) := rfl
 theorem union_variants'Shape.dec_0 (x : Value) :
@@ -10971,11 +11018,81 @@ attribute [local air_sem ↓] air_radius_slots
 theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_severity_slots
 
-theorem plain_0 : plain .std ["variants.next"] = true := by decide +kernel
+theorem air_totalArea_name : air_totalArea.name = "variants.totalArea" := rfl
+theorem air_totalArea_dialect : air_totalArea.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_totalArea_body : air_totalArea.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨26, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 1 (0 : Int)))⟩,
+    ⟨27, 2, (.dbg (some "total") (some (.inst 1)))⟩,
+    ⟨3, 4, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 5 (0 : Int)))⟩,
+    ⟨28, 2, (.line 3)⟩,
+    ⟨5, 5, (.sliceLen (.inst 0))⟩,
+    ⟨6, 2, (.block #[⟨7, 6, (.loop #[⟨8, 5, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 1, (.bitcast false (.inst 5))⟩,
+    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨29, 2, (.dbg (some "s") (some (.inst 14)))⟩,
+    ⟨30, 2, (.line 3)⟩,
+    ⟨15, 1, (.load (.inst 1))⟩,
+    ⟨31, 2, (.line 3)⟩,
+    ⟨16, 1, (.call (.func "variants.area" false none) #[(.inst 14)])⟩,
+    ⟨32, 2, (.line 3)⟩,
+    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
+    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
+    ⟨33, 2, (.line 3)⟩,
+    ⟨34, 2, (.dbg none none)⟩,
+    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
+    ⟨23, 6, (.repeat 7)⟩])⟩])⟩,
+    ⟨35, 2, (.line 4)⟩,
+    ⟨24, 1, (.load (.inst 1))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨25, 6, (.ret (.inst 24))⟩] := rfl
+theorem air_totalArea_types : air_totalArea.types = #[(.ptr "slice" true 8), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .noreturn, .bool, (.union "variants.Shape" "auto" (some 10) #[("circle", 11), ("rect", 12), ("square", 11), ("empty", 2)]), (.other "fn (variants.Shape) u64"), (.enum "@typeInfo(variants.Shape).@\"union\".tag_type.?" 13 true #[("circle", (0 : Int)), ("rect", (1 : Int)), ("square", (2 : Int)), ("empty", (3 : Int))]), (.int false 32), (.struct "variants.Rect" "auto" #[("w", 11), ("h", 11)]), (.int false 2)] := rfl
+theorem air_totalArea_layouts : air_totalArea.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_totalArea_params : air_totalArea.params = #[0] := rfl
+theorem air_totalArea_abiCalls : air_totalArea.abiCalls = #[] := (rfl)
+theorem air_totalArea_ioModel : air_totalArea.ioModel = .std := rfl
+attribute [local air_sem] air_totalArea_name air_totalArea_dialect air_totalArea_body air_totalArea_types air_totalArea_layouts air_totalArea_params air_totalArea_abiCalls air_totalArea_ioModel
+
+theorem air_totalArea_stored8 (n : Nat) :
+    Stored air_totalArea.noBody (n + 3) 8 union_variants'Shape.enc (inferInstance : Zig.Enc union_variants'Shape) :=
+  ((Stored.union (f := air_totalArea.noBody) (n := n + 1) (t := 8) (ofSum := union_variants'Shape.ofSum) rfl rfl rfl rfl rfl (Stored.enum (f := air_totalArea.noBody) (n := n + 1) (t := 10) (g := (inferInstance : Zig.Enc enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!)) (bits := enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits) (dec := enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits) (ofInt := Variants.ShapeTag.ofInt?) (dflt := default) rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => bind_congr fun _ => by generalize Variants.ShapeTag.ofInt? _ = x; cases x <;> rfl) (fun b => named_tree Variants.ShapeTag.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.inv h)) (StoredAlts.cons (StoredArm.payload (Stored.int (f := air_totalArea.noBody) (n := n + 1) (t := 11) (s := false) (w := 32) rfl rfl)) (StoredAlts.cons (StoredArm.payload (Stored.struct (f := air_totalArea.noBody) (n := n + 1) (t := 12) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 11), ("h", 11)]) (l := { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_totalArea.noBody) (n := n + 0) (t := 11) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_totalArea.noBody) (n := n + 0) (t := 11) (s := false) (w := 32) rfl rfl))))) (StoredAlts.cons (StoredArm.payload (Stored.int (f := air_totalArea.noBody) (n := n + 1) (t := 11) (s := false) (w := 32) rfl rfl)) (StoredAlts.last (StoredArm.unit rfl)) (by decide)) (by decide)) (by decide)) union_variants'Shape.enc_ofSum union_variants'Shape.of_count (fun | (.inl _) => rfl | (.inr (.inl _)) => rfl | (.inr (.inr (.inl _))) => rfl | (.inr (.inr (.inr _))) => rfl) (fun | (.inl _) => rfl | (.inr (.inl _)) => rfl | (.inr (.inr (.inl _))) => rfl | (.inr (.inr (.inr _))) => rfl) (fun g _ => by cases g <;> rfl)) : _)
+theorem air_totalArea_load8 (p : Zig.Ptr) (al : Nat) : loadEnc air_totalArea 8 p al = (fun v => union_variants'Shape.enc v) <$> Zig.load union_variants'Shape al p :=
+  Stored.loadEnc (air_totalArea_stored8 12) (encFor_dict rfl rfl rfl) p al
+theorem air_totalArea_range8 (bs : Array Zig.Byte) (v : union_variants'Shape) (h : (((inferInstance : Zig.Enc union_variants'Shape)).decode bs).run = some (.ok v)) : union_variants'Shape.dec (union_variants'Shape.enc v) = v := by
+  obtain ⟨y, rfl⟩ := ((fun n : Nat => (Stored.unionRange (f := air_totalArea.noBody) (n := n + 1) (t := 8) (ofSum := union_variants'Shape.ofSum) rfl rfl rfl rfl rfl (Stored.enum (f := air_totalArea.noBody) (n := n + 1) (t := 10) (g := (inferInstance : Zig.Enc enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!)) (bits := enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits) (dec := enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits) (ofInt := Variants.ShapeTag.ofInt?) (dflt := default) rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => bind_congr fun _ => by generalize Variants.ShapeTag.ofInt? _ = x; cases x <;> rfl) (fun b => named_tree Variants.ShapeTag.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.inv h)) (StoredAlts.cons (StoredArm.payload (Stored.int (f := air_totalArea.noBody) (n := n + 1) (t := 11) (s := false) (w := 32) rfl rfl)) (StoredAlts.cons (StoredArm.payload (Stored.struct (f := air_totalArea.noBody) (n := n + 1) (t := 12) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 11), ("h", 11)]) (l := { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_totalArea.noBody) (n := n + 0) (t := 11) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_totalArea.noBody) (n := n + 0) (t := 11) (s := false) (w := 32) rfl rfl))))) (StoredAlts.cons (StoredArm.payload (Stored.int (f := air_totalArea.noBody) (n := n + 1) (t := 11) (s := false) (w := 32) rfl rfl)) (StoredAlts.last (StoredArm.unit rfl)) (by decide)) (by decide)) (by decide)) union_variants'Shape.enc_ofSum union_variants'Shape.of_count (fun | (.inl _) => rfl | (.inr (.inl _)) => rfl | (.inr (.inr (.inl _))) => rfl | (.inr (.inr (.inr _))) => rfl) (fun | (.inl _) => rfl | (.inr (.inl _)) => rfl | (.inr (.inr (.inl _))) => rfl | (.inr (.inr (.inr _))) => rfl) (fun g _ => by cases g <;> rfl))) 0 : ∀ (bs : Array Zig.Byte) (v : union_variants'Shape), (((inferInstance : Zig.Enc union_variants'Shape)).decode bs).run = some (.ok v) → ∃ y, union_variants'Shape.ofSum y = v) bs v h
+  exact union_variants'Shape.dec_ofSum y
+theorem air_totalArea_loaded8 {al : Nat} {p : Zig.Ptr} {m : Zig.Mem} {r : union_variants'Shape × Zig.Mem}
+    (h : ((Zig.load union_variants'Shape al p).run m).run = some (.ok r)) : union_variants'Shape.dec (union_variants'Shape.enc r.1) = r.1 :=
+  load_range (Q := fun u : union_variants'Shape => union_variants'Shape.dec (union_variants'Shape.enc u) = u) air_totalArea_range8 h
+attribute [local air_sem ↓] air_totalArea_load8
+
+theorem air_totalArea_union8 : unionTy air_totalArea 8 = true := rfl
+theorem air_totalArea_tag8_0 : unionTagVal? air_totalArea 8 0 = some (.int false 2 0#2) := (rfl)
+theorem air_totalArea_tag8_1 : unionTagVal? air_totalArea 8 1 = some (.int false 2 1#2) := (rfl)
+theorem air_totalArea_tag8_2 : unionTagVal? air_totalArea 8 2 = some (.int false 2 2#2) := (rfl)
+theorem air_totalArea_tag8_3 : unionTagVal? air_totalArea 8 3 = some (.int false 2 3#2) := (rfl)
+attribute [local air_sem ↓] air_totalArea_union8 air_totalArea_tag8_0 air_totalArea_tag8_1 air_totalArea_tag8_2 air_totalArea_tag8_3
+
+theorem air_totalArea_slots : slotsOf air_totalArea = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_totalArea_reg1 : regAlloc air_totalArea 1 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_totalArea_reg3 : regAlloc air_totalArea 3 4 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_totalArea_slots air_totalArea_reg1 air_totalArea_reg3
+attribute [local air_sem] air_totalArea_reg1 air_totalArea_reg3
+
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["variants.next", "variants.area"] = true := by decide +kernel
 theorem callee_0 : panicOf? "variants.next" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "variants.next" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
+theorem callee_3 : panicOf? "variants.area" = none := (plain_at plain_0 1 rfl).1
+theorem bound_3 : boundStdFn? "variants.area" .std = none := (plain_at plain_0 1 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -11656,6 +11773,298 @@ theorem advance_eq (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 :=
   Lean.Order.PartialOrder.rel_antisymm (advance_sound p0 p1 m) (advance_complete p0 p1 m)
 
+def typed_area (args : List Value) : Bool := argsOk air_area air_area.params.toList args
+theorem typed_area_ok (w0 : Value) (h0 : Encodes union_variants'Shape.enc union_variants'Shape.dec w0) : typed_area [w0] = true := by
+  replace h0 : (union_variants'Shape.enc (union_variants'Shape.dec w0)) = w0 := h0
+  simp only [typed_area, ↓h0, air_sem]
+
+def typed_totalArea (args : List Value) : Bool := argsOk air_totalArea air_totalArea.params.toList args
+theorem typed_totalArea_ok (p0 : Zig.Slice) : typed_totalArea [(Value.slice p0)] = true := by
+  simp only [typed_totalArea, air_sem]
+
+/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
+def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
+  | "variants.area", _ => True
+  | "variants.totalArea", args =>
+    (∀ s, args[0]? = some (Value.slice s) → ∃ a, readAt m₀ (Zig.readSlice (union_variants'Shape) 4 s) = pure a)
+  | _, _ => True
+
+/-- The generated definitions as the answers to a view's calls, from the memory `m₀` of the
+outermost call: each gets the items that `Zig.readSlice` reads there (`readAt`). -/
+def viewGen (m₀ : Zig.Mem) : Oracle
+  | "variants.area", args =>
+    if typed_area args then StateT.lift (do
+      (fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void)))
+    else StateT.lift stuck
+  | "variants.totalArea", args =>
+    if typed_totalArea args then StateT.lift (do
+      let a0 ← readAt m₀ (Zig.readSlice (union_variants'Shape) 4 ((args.getD 0 .void).toSlice))
+      (fun v => (Value.int false 64 v)) <$> Variants.totalArea a0)
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem viewGen_area (m₀ : Zig.Mem) (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
+    (viewGen m₀ "variants.area" [(union_variants'Shape.enc p0)]).run m = (fun v => ((Value.int false 64 v), m)) <$> Variants.area p0 := by
+  simp only [viewGen, typed_area_ok, ↓u0, air_sem]
+
+theorem viewGen_totalArea (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (union_variants'Shape)) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (m : Zig.Mem) :
+    (viewGen m₀ "variants.totalArea" [Value.slice p0]).run m = (fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0 := by
+  simp only [viewGen, typed_totalArea_ok, r0, air_sem]
+
+/-- The certified functions of `table` call only each other. -/
+theorem closed : (table.all fun n => (program.lookup n).all fun f =>
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_advance, source_0, callee_0, bound_0, lookup_area, BitVec.reduceBEq, source_1, callee_1, lookup_codeOf, source_2, lookup_isRound, source_3, lookup_isUrgent, air_isUrgent, source_4, lookup_lightOf, source_5, lookup_next, air_next, source_6, lookup_prioValue, air_prioValue, source_7, lookup_radius, source_8, callee_2, lookup_severity, air_severity, source_10]
+
+theorem area_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "variants.area" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "variants.area" args).run m) ((viewGen m₀ "variants.area" args).run m₀) := by
+  intro m₀ args m _
+  by_cases h : typed_area args = true
+  ·
+    replace h : argsOk air_area [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOkIn air_area (air_area.types.size + 1) 0 v0 = true := h0
+    have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 7).inv _ h0).symm
+    rw [(air_area_typed0 7).inv _ h0]
+    intro _ hm
+    generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
+    rw [viewGen_area m₀ p0 u0, ← runOn_eq_run closed (by decide)]
+    exact relLe_answer _ (.of_eq (area_run p0 u0 m)) (by intro v; first | rfl | (cases v <;> rfl)) hm
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [run_of_lookup lookup_area, execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+/-- The items of `variants.totalArea`'s slice parameters, by their `arg` instruction. -/
+def view_totalArea (a0 : Array (union_variants'Shape)) : InstId → Option (Array Value) :=
+  fun k => if k = 0 then some (a0.map (fun x => (union_variants'Shape.enc x))) else none
+
+/-- The item type of each viewed slice. -/
+def viewTy_totalArea : InstId → TyId :=
+  fun k => if k = 0 then 8 else 0
+
+
+/-- The generated exits of `variants.totalArea` as AIR exits. -/
+def enc_totalArea : Variants.totalAreaExit → Exit
+  | .ret v => .ret (Value.int false 64 v)
+  | .br9 => .br 9 .void
+  | .br6 => .br 6 .void
+  | .rep7 => .rep 7
+
+set_option maxHeartbeats 1400000 in
+theorem totalArea_loop7_body (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Variants.totalAreaLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 1, (.bitcast false (.inst 5))⟩,
+    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨29, 2, (.dbg (some "s") (some (.inst 14)))⟩,
+    ⟨30, 2, (.line 3)⟩,
+    ⟨15, 1, (.load (.inst 1))⟩,
+    ⟨31, 2, (.line 3)⟩,
+    ⟨16, 1, (.call (.func "variants.area" false none) #[(.inst 14)])⟩,
+    ⟨32, 2, (.line 3)⟩,
+    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
+    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
+    ⟨33, 2, (.line 3)⟩,
+    ⟨34, 2, (.dbg none none)⟩,
+    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
+    ⟨23, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
+      (fun r => ((enc_totalArea r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Variants.totalArea.loop7 a0 x5).run s := by
+  have ho0 : ∀ x ∈ a0, (union_variants'Shape.dec (union_variants'Shape.enc x)) = x := readAt_range air_totalArea_range8 r0
+  conv => rhs; rw [Variants.totalArea.loop7]
+  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+theorem totalArea_loop7_comm (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Variants.totalAreaLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 1, (.bitcast false (.inst 5))⟩,
+    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨29, 2, (.dbg (some "s") (some (.inst 14)))⟩,
+    ⟨30, 2, (.line 3)⟩,
+    ⟨15, 1, (.load (.inst 1))⟩,
+    ⟨31, 2, (.line 3)⟩,
+    ⟨16, 1, (.call (.func "variants.area" false none) #[(.inst 14)])⟩,
+    ⟨32, 2, (.line 3)⟩,
+    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
+    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
+    ⟨33, 2, (.line 3)⟩,
+    ⟨34, 2, (.dbg none none)⟩,
+    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
+    ⟨23, 6, (.repeat 7)⟩] env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
+      (fun r => (mapRes enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Variants.totalArea.loop7 a0 x5) Variants.totalArea.again7).run s := by
+  unfold execLoop
+  exact loop_comm_pure _ _ (Exit.again 7) Variants.totalArea.again7 enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
+    (fun s m => totalArea_loop7_body m₀ a0 p0 hs0 r0 args slots env st x5 h0 h5 h1 h3 s m)
+    (by intro e; cases e <;> rfl) s m
+
+theorem totalArea_loop7_exits (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (x5 : BitVec 64) (s : Variants.totalAreaLocals) (r : Variants.totalAreaExit × Variants.totalAreaLocals)
+    (hr : ((Zig.loop (Variants.totalArea.loop7 a0 x5) Variants.totalArea.again7).run s).run = some (.ok r)) :
+    Exit.again 7 (enc_totalArea r.1) = false ∧ exitOk [6] [] (enc_totalArea r.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 4 (.cell 3 4 []))
+  exact ok_transfer_pure (F := fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
+    (fun m => totalArea_loop7_comm m₀ a0 p0 hs0 r0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
+
+theorem totalArea_loop7 (m₀ : Zig.Mem) (a0 : Array (union_variants'Shape)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 1, (.bitcast false (.inst 5))⟩,
+    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨29, 2, (.dbg (some "s") (some (.inst 14)))⟩,
+    ⟨30, 2, (.line 3)⟩,
+    ⟨15, 1, (.load (.inst 1))⟩,
+    ⟨31, 2, (.line 3)⟩,
+    ⟨16, 1, (.call (.func "variants.area" false none) #[(.inst 14)])⟩,
+    ⟨32, 2, (.line 3)⟩,
+    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
+    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
+    ⟨33, 2, (.line 3)⟩,
+    ⟨34, 2, (.dbg none none)⟩,
+    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
+    ⟨23, 6, (.repeat 7)⟩])
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 (Value.toSlice (env.val 0))) = pure a0)
+    (hc1 : st.cells 1 = some (Value.int false 64 (Value.toBV 64 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
+    (execLoop ⟨program, air_totalArea, args, (viewGen m₀), (view_totalArea a0), slots⟩ 7 B env).run st =
+      StateT.lift (mapRes enc_totalArea (fun s : Variants.totalAreaLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) <$>
+        (Zig.loop (Variants.totalArea.loop7 a0 (Value.toBV 64 (env.val 5))) Variants.totalArea.again7).run { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.total))) 3 (some (Value.int false 64 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.local3))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
+  conv => lhs; rw [← e]
+  apply StateT.ext; intro m
+  rw [lift_map_run]
+  exact totalArea_loop7_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Variants.totalAreaLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+
+/-- `variants.totalArea` run with the items of its slices as a view equals the generated definition. -/
+theorem totalArea_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (union_variants'Shape)) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (union_variants'Shape) 4 p0) = pure a0) (m : Zig.Mem) :
+    (execFuncV program (viewGen m₀) (view_totalArea a0) air_totalArea [Value.slice p0]).run m =
+      (fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0 := by
+  conv => rhs; rw [Variants.totalArea]
+  have ho0 : ∀ x ∈ a0, (union_variants'Shape.dec (union_variants'Shape.enc x)) = x := readAt_range air_totalArea_range8 r0
+  simp (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr_ok _ _ (fun r hr => totalArea_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+    | (refine bind_congr_result ?_; rintro ⟨r, _⟩ h; (with_reducible_and_instances replace h := air_totalArea_loaded8 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr_result ?_; intro r h; (with_reducible_and_instances replace h := index_ok ho0 h); replace h := h; (try dsimp only at h); simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [↓h, air_totalArea_name, air_totalArea_dialect, air_totalArea_body, air_totalArea_types, air_totalArea_layouts, air_totalArea_params, air_totalArea_abiCalls, air_totalArea_ioModel, air_sem, enc_totalArea, policy_totalArea, entry_totalArea, frame_totalArea, source_11, callee_3, bound_3, viewGen, typed_area_ok, execFuncV, view_totalArea, len_of_size hs0, hs0, r0, totalArea_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+/-- `variants.totalArea` at a caller: when its calls answer as `viewGen`, so does the function. -/
+theorem totalArea_call (le : Bool) (call : Oracle)
+    (hcall : ∀ n ∈ (["variants.area"] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ n args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((call n args).run m) ((viewGen m₀ n args).run m₀)) :
+    ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "variants.totalArea" args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((execFunc program call air_totalArea args).run m) ((viewGen m₀ "variants.totalArea" args).run m₀) := by
+  intro m₀ args m hwf
+  by_cases h : typed_totalArea args = true
+  ·
+    replace h : argsOk air_totalArea [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "slice" true 8) v0 = true := h0
+    rw [valOk_slice h0]
+    generalize v0.toSlice = p0
+    intro hr hm
+    simp only [viewReady] at hr
+    obtain ⟨a0, r0⟩ := hr _ rfl
+    obtain ⟨m0, l0⟩ := readAt_ok r0
+    obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_totalArea) (t := 8) (a := 4)
+      (fun x => (union_variants'Shape.enc x)) l0 hwf (fun q al => by simp only [air_sem, source_11, callee_3, bound_3])
+      (fun size al h => by
+        simp only [air_sem, source_11, callee_3, bound_3, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        decide)
+    rw [viewGen_totalArea m₀ p0 a0 r0]
+    refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
+    rw [← totalArea_view m₀ p0 a0 hs0 r0 m₀]
+    refine execFunc_viewCalls le program air_totalArea _ call (viewGen m₀) (view_totalArea a0) viewTy_totalArea [⟨"variants.area", []⟩]
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_11, callee_3, bound_3, view_totalArea, viewTy_totalArea,
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
+      ⟨by simp [Value.noPtr, noPtr_ofOpt, struct_variants'Rect.enc, union_variants'Shape.enc_noPtr, noPtr_ofExcept], ?_⟩ policy_totalArea (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
+    ·
+      intro k items idx t hk ha
+      simp only [view_totalArea] at hk
+      split at hk
+      · cases hk
+        subst_vars
+        rw [show argAt air_totalArea 0 = some (0, 0) from rfl] at ha
+        cases ha
+        exact ⟨p0, 4, rfl, rfl, v0, by simp [Value.noPtr, noPtr_ofOpt, struct_variants'Rect.enc, union_variants'Shape.enc_noPtr, noPtr_ofExcept]⟩
+      all_goals cases hk
+    · intro c hc vs m hs hm
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl
+      · refine hcall "variants.area" (by decide) m₀ vs m hwf ?_ hm
+        simp only [viewReady]
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+theorem totalArea_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "variants.totalArea" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "variants.totalArea" args).run m) ((viewGen m₀ "variants.totalArea" args).run m₀) := by
+  intro m₀ args m hwf hr hm
+  rw [run_of_lookup lookup_totalArea]
+  refine totalArea_call false (run program) ?_ m₀ args m hwf hr hm
+  intro n hn
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+  rcases hn with rfl
+  · exact area_answer
+
+/-- `variants.totalArea`, called with the items its caller read (`Zig.readSlice`, from `m`): the program
+has the generated definition's values and errors, and its memory is `m` up to read entries of
+the running thread (`UpToReads`). -/
+theorem totalArea_run (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (union_variants'Shape)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (union_variants'Shape) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "variants.totalArea" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0) := by
+  have h := totalArea_answer m [Value.slice p0] m hwf
+    (by simp only [viewReady]; exact (fun s h => by cases h; exact ⟨a0, readAt_of_run r0⟩)) (UpToReads.refl m)
+  rw [viewGen_totalArea m p0 a0 (readAt_of_run r0)] at h
+  exact relR_mono (relLe_false.1 h) fun _ _ h => ⟨h.1, h.2.2⟩
+
+/-- The functions certified through a view of their slices, by fully qualified name. -/
+def views : Table := [
+  "variants.totalArea"]
+
 /-! ## The exported functions
 
 `<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
@@ -11670,6 +12079,7 @@ theorem advance_eq (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
 * `variants.prioValue` raw: an equality
 * `variants.radius` raw: an equality
 * `variants.severity` raw: an equality
+* `variants.totalArea` raw: an equality
 -/
 
 /-- `variants.advance` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
@@ -11947,6 +12357,9 @@ def rawSteps_8 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .ni
 /-- The steps from `raw_10` to `source_10`. -/
 def rawSteps_10 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 7 (.node .nil 2 1 (.node .nil 3 4 .nil))) 4 5 (.node (.node .nil 5 3 .nil) 6 2 (.node .nil 7 8 (.node .nil 8 6 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 6 (.node .nil 3 5 .nil))) 4 3 (.node (.node .nil 5 4 .nil) 6 8 (.node .nil 7 1 (.node .nil 8 7 .nil)))) 9)]
 
+/-- The steps from `raw_11` to `source_11`. -/
+def rawSteps_11 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 26 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 27 .nil) 5 3 (.node .nil 6 4 (.node .nil 7 28 .nil)))) 8 5 (.node (.node (.node .nil 9 6 .nil) 10 7 (.node .nil 11 8 (.node .nil 12 9 .nil))) 13 10 (.node (.node .nil 14 11 .nil) 15 12 (.node .nil 16 14 (.node .nil 17 29 .nil))))) 18 30 (.node (.node (.node (.node .nil 19 15 .nil) 20 31 (.node .nil 21 16 .nil)) 22 32 (.node (.node .nil 23 17 .nil) 24 18 (.node .nil 25 33 (.node .nil 26 34 .nil)))) 27 19 (.node (.node (.node .nil 28 20 .nil) 29 13 (.node .nil 30 21 (.node .nil 31 22 .nil))) 32 23 (.node (.node .nil 33 35 .nil) 34 24 (.node .nil 35 36 (.node .nil 36 25 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 6 .nil) 5 8 (.node .nil 6 9 (.node .nil 7 10 .nil)))) 8 11 (.node (.node (.node .nil 9 12 .nil) 10 13 (.node .nil 11 14 (.node .nil 12 15 .nil))) 13 29 (.node (.node .nil 14 16 .nil) 15 19 (.node .nil 16 21 (.node .nil 17 23 .nil))))) 18 24 (.node (.node (.node (.node .nil 19 27 .nil) 20 28 (.node .nil 21 30 .nil)) 22 31 (.node (.node .nil 23 32 .nil) 24 34 (.node .nil 25 36 (.node .nil 26 1 .nil)))) 27 4 (.node (.node (.node .nil 28 7 .nil) 29 17 (.node .nil 30 18 (.node .nil 31 20 .nil))) 32 22 (.node (.node .nil 33 25 .nil) 34 26 (.node .nil 35 33 (.node .nil 36 35 .nil)))))) 37)]
+
 attribute [local cbv_eval] callee_1 callee_2
 
 set_option maxHeartbeats 1160000 in
@@ -11974,9 +12387,9 @@ theorem raw_steps_0 :
     Walk.everyBody (callsTo false []) raw_5.body.toList = true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-set_option maxHeartbeats 704000 in
-set_option cbv.maxSteps 860000 in
-set_option maxRecDepth 7800 in
+set_option maxHeartbeats 1000000 in
+set_option cbv.maxSteps 1600000 in
+set_option maxRecDepth 11500 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_1 :
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).corruptSwitch"]) source_6.body.toList = true ∧
@@ -11990,8 +12403,11 @@ theorem raw_steps_1 :
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37"]) raw_8.body.toList = true ∧
     Walk.everyBody (callsTo false []) source_10.body.toList = true ∧
     Step.chain .eq rawSteps_10 raw_10 = Step.chain .eq [] source_10 ∧
-    Walk.everyBody (callsTo false []) raw_10.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+    Walk.everyBody (callsTo false []) raw_10.body.toList = true ∧
+    Walk.everyBody (callsTo false ["variants.area"]) source_11.body.toList = true ∧
+    Step.chain .eq rawSteps_11 raw_11 = Step.chain .eq [] source_11 ∧
+    Walk.everyBody (callsTo false ["variants.area"]) raw_11.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
   Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
@@ -12022,6 +12438,9 @@ theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
 
 theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
   refs_of_shells rawShells
@@ -12136,19 +12555,25 @@ theorem rawLookup_10 : rawProgram.lookup "variants.severity" = some raw_10 :=
   _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
 theorem rawTick_10 : rawProgram.tickPolicy "variants.severity" = ⟨false, false, false⟩ :=
   _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
+theorem rawLookup_11 : rawProgram.lookup "variants.totalArea" = some raw_11 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 11 rfl rfl
+theorem rawTick_11 : rawProgram.tickPolicy "variants.totalArea" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 11 rfl
 
-def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]
+def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity", "variants.totalArea"]
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_advance, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_area, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_codeOf, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_isRound, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_isUrgent, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_lightOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_next, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_prioValue, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_radius, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_severity, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_advance.symm, ⟨rawTick_1.trans tick_area.symm, ⟨rawTick_2.trans tick_codeOf.symm, ⟨rawTick_3.trans tick_isRound.symm, ⟨rawTick_4.trans tick_isUrgent.symm, ⟨rawTick_5.trans tick_lightOf.symm, ⟨rawTick_6.trans tick_next.symm, ⟨rawTick_7.trans tick_prioValue.symm, ⟨rawTick_8.trans tick_radius.symm, ⟨rawTick_10.trans tick_severity.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_advance, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_area, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_codeOf, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_isRound, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_isUrgent, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_lightOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_next, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_prioValue, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_radius, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_severity, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_totalArea, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_advance.symm, ⟨rawTick_1.trans tick_area.symm, ⟨rawTick_2.trans tick_codeOf.symm, ⟨rawTick_3.trans tick_isRound.symm, ⟨rawTick_4.trans tick_isUrgent.symm, ⟨rawTick_5.trans tick_lightOf.symm, ⟨rawTick_6.trans tick_next.symm, ⟨rawTick_7.trans tick_prioValue.symm, ⟨rawTick_8.trans tick_radius.symm, ⟨rawTick_10.trans tick_severity.symm, ⟨rawTick_11.trans tick_totalArea.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_totalArea, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
@@ -12260,6 +12685,20 @@ theorem severity_raw (p0 : enum_variants'Code) (m : Zig.Mem) :
     rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact severity_run p0 m
   rw [raw_run_eq (n := "variants.severity") (by decide) [(Value.int false 8 (enum_variants'Code.bits p0))]]
+  exact h
+
+/-- `variants.totalArea`, as exported. -/
+theorem totalArea_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (union_variants'Shape)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (union_variants'Shape) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "variants.totalArea" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "variants.totalArea" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Variants.totalArea a0) := by
+    exact totalArea_run p0 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "variants.totalArea") (by decide) [Value.slice p0]]
   exact h
 
 end Variants.AirCert

@@ -185,11 +185,13 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let tail := s!"end {ns}.AirCert\n"
   let some body := text.dropSuffix? tail | throw "the certificate has another end"
   let body := body.toString
-  -- `Sem.carryProgram` leaves every other function as it is, and so does this section its exported form.
+  -- The two passes leave every other function as it is, and so does this section its exported form.
   let carried (i : Nat) : Bool := (canonical.funcs[i]?.map (·.types.size)) != (program.funcs[i]?.map (·.types.size))
+  let words := Certificate.wordReaders canonical
+  let reads (i : Nat) : Bool := (canonical.funcs[i]?).any (words.contains ·.name)
   let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
   let bytes := (Certificate.carriedInput raw #[]).1
-  let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i then bytes.funcs[i]?.getD f else f }
+  let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i || reads i then bytes.funcs[i]?.getD f else f }
   let registry := !program.models.isEmpty
   -- What `rawAlike` states. The functions of the two programs are compared by name below.
   for f in program.funcs, g in raw.funcs do
@@ -209,7 +211,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let declOf (n : String) : String :=
     String.ofList ((plainName (leanDecl n)).toList.map fun c => if c.isAlphanum then c else '_')
   let concFuncs := program.concFuncs
-  let memFuncs := program.memFuncs ++ concFuncs
+  let memFuncs := Certificate.genMemFuncs program ++ concFuncs
   let theorems : Std.HashSet String := .ofList <| (body.splitOn "\ntheorem ").tail.map fun s =>
     String.ofList (s.toList.takeWhile fun c => !c.isWhitespace)
   let has (n : String) := theorems.contains n
@@ -234,6 +236,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
     status := status.push (e.steps.bind fun (steps, back) => do
       if carried i then throw "values with undefined parts, which `Sem.carryProgram` writes into the AIR without a theorem"
+      if reads i then throw "an `undefined` pointer in an operand, whose word `Sem.undefPtrProgram` reads by an instruction without a theorem"
       unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
       if concFuncs.contains f.name then
         unless sameOpens do throw "other calls of the environment before the rewrites"
@@ -282,7 +285,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let quoted ← quote g f s!"source_{i}"
     let depth := Certificate.nesting quoted
     let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
-    let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)" else ""
+    let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)"
+      else if reads i then ", with a word read for each `undefined` pointer (`Sem.undefPtrProgram`)" else ""
     lines := lines ++ #[s!"{deep}/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite{after}. -/",
       s!"noncomputable def raw_{i} : Func :=\n  {quoted}", ""]
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
@@ -366,7 +370,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let ms := modelsOf fs
     lines := lines ++ #[s!"def rawNames_{n} : Table := {names fs}", "",
       s!"def rawCalled_{n} : Table := rawNames_{n}{if ms.isEmpty then "" else s!" ++ {list str ms.toArray}"}", "",
-      s!"{PolicyCert.depth raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
+      s!"{PolicyCert.listBudget raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
       s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
       s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
       s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of {ticks fs})",
@@ -375,7 +379,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
   if plain.any fun f => has? f then
     let ms := modelsOf plain
-    lines := lines ++ #[s!"{PolicyCert.depth raw.funcs.size}theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
+    lines := lines ++ #[s!"{PolicyCert.listBudget raw.funcs.size}theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
       s!"  closed_of_calls {calls "source" plain}", ""]
   for f in mems do
     let .ok r := relOf f | continue
@@ -414,7 +418,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       lines := lines ++ #[s!"def {table} : Table := {names ps}", "", s!"def {concTable} : Table := {names cs}", ""]
     let stmt (p t c : String) := s!"runConc {T} {p} {t} {c} n args"
     lines := lines ++ #[
-      s!"{PolicyCert.depth raw.funcs.size}theorem raw_conc_{n} (n : String) (args : List Value) :",
+      s!"{PolicyCert.listBudget raw.funcs.size}theorem raw_conc_{n} (n : String) (args : List Value) :",
       s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
       #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
         s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
@@ -448,7 +452,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"  RlM.trans (r := .{relName final}) ({hr})",
       s!"    ({if exact then "RlM.of_eq" else "RlM.of_le (by decide)"} ({thm}))", ""]
   -- The import of the theorems, after the certificate's own first one.
-  let import_ := "\nimport Air2Lean.SemLocals"
+  let import_ := "\nimport Air2Lean.SemRun"
   let some (head, rest) := (match body.splitOn import_ with
     | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
     | _ => none) | throw "the certificate has other imports"
@@ -462,7 +466,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     (parts : EmitParts) (canonFired : Array (String × Array String × Array String)) : String :=
   let canonical := Certificate.withBlocks program parts.globalIds
   let (program, shapes) := Certificate.carriedInput canonical parts.shapes
-  let frag := (Certificate.fragment program { ns, structNames := parts.structNames } parts.spawn parts.device shapes canonFired).1
+  let frag := (Certificate.fragment program (.of ns parts.structNames shapes) parts.spawn parts.device shapes canonFired).1
   if frag.isEmpty then text else
   match exported >>= (withSection text canonical program frag · ns parts) with
   | .ok text => text

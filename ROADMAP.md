@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(382 rows: 92 open, 290 closed); the open rows are [below](#open-engine-rows).
+(389 rows: 97 open, 292 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -219,7 +219,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [long-walk-cost](docs/engine-ledger.md#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | 1 |
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
-| [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
+| [cert-loop-after-loop](docs/engine-ledger.md#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
@@ -239,6 +239,11 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
 | [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 | [certificate-literal-lane-cast](docs/engine-ledger.md#row-certificate-literal-lane-cast) | A cast from a vector to an array does not take a vector built from literal lanes | - |
+| [cert-made-run-time](docs/engine-ledger.md#row-cert-made-run-time) | No certificate for a value with undefined parts that is made from run-time operands | - |
+| [cert-shift-before-check](docs/engine-ledger.md#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | - |
+| [cert-unchecked-slicing](docs/engine-ledger.md#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | - |
+| [cert-packed-constant](docs/engine-ledger.md#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | - |
+| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
@@ -291,6 +296,7 @@ recorded in the file named.
 | 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 | 2026-12-27 | A refused thread start may change the caller's `errno`: `WP.spawnFailureFrame`, `WP.spawnFailureRetains_fowned` and `WP.failedSpawnCleanup` say so, ten thread-start rules ask for `Conc.Proto.ErrnoStable`, OSK-02 gains the text. THR-10: if a detached thread still runs at `main`'s end, every thread that is left may take turns. New work resumes. | #1588 |
 | 2026-12-27 | V02 step 4: the canonicalizer stops the folds whose relation does not hold (`s[i].f`, then the whole-array item), and the translation follows the AIR. Taken by the coordinator under the standing approval of recommended options (2026-12-25); the maintainer may still object. | #1611, engine ledger |
+| 2027-01-01 | Three changes of the reference semantics, not implemented yet. SEM-07: a block per Zig type and value for an unnamed constant, none shared at size zero, and read-only globals may overlap where their bytes agree (option 3). SEM-06: a local stays a value in three more cases (a read-only copy that is only cast to another const pointer type; a packed struct that is only used field by field, where the proof holds; a slice copy of which only the length is read). `Sem.execFunc` checks that only the thread that holds a mutex unlocks it. | [note](docs/architecture-audit/2027-01-01-constant-addresses.md) |
 
 ### Open for the maintainer
 

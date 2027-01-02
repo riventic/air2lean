@@ -183,6 +183,7 @@ Findings, memory and encoding:
 [std model handles](architecture-audit/2026-11-26-std-model-handles.md),
 [error-storage cycles](architecture-audit/error-storage-cycles.md),
 [a constant slice's `len` on wasm32](architecture-audit/2026-12-25-constant-slice-offsets.md),
+[the address of a constant](architecture-audit/2027-01-01-constant-addresses.md),
 [byte order of a stored `[]allowzero` length](architecture-audit/nullable-slice-byte-order.md).
 
 Findings, concurrency and atomics:

@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -3317,7 +3317,7 @@ theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 5 = true := regAlloc_flat 
 attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigits_reg3
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
-theorem plain_0 : plain .std ["errors.parseDigit"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["errors.parseDigit"] = true := by decide +kernel
 theorem callee_0 : panicOf? "errors.parseDigit" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (plain_at plain_0 0 rfl).2
 

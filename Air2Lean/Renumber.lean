@@ -742,6 +742,11 @@ theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
   case agg t elems => cases elems; rfl
   all_goals rfl
 
+theorem soleTag_ren (ρ : InstId → InstId) (f : Func) (t : TyId) (v : Val) :
+    soleTag f t (renVal ρ v) = soleTag f t v := by
+  unfold soleTag
+  rw [constVal_ren]
+
 theorem ptrInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (p : Val) :
     ptrInit f b (renVal ρ p) = ptrInit f b p := by
   cases p
@@ -1024,7 +1029,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
-    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
+    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2, soleTag_ren]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
@@ -1058,7 +1063,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, ptrVal, optPtrVal,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castOperand, ptrOperand, ptrVal, optPtrVal,
       fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
       laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
@@ -1106,6 +1111,15 @@ theorem asmAllowEntry?_renFlat (ρ : InstId → InstId) (arch : String) (op : Op
   case asm source vol clobbers outputs inputs =>
     simp [renFlat, Op.asmAllowEntry?, asmConstraints, Array.map_map, Function.comp_def, renAsm]
   all_goals rfl
+
+/-- Nor does the test of a spin hint. -/
+theorem spinHint_ren (ρ : InstId → InstId) (f : Func) (id₁ id₂ : InstId) (ty : TyId) (op : Op) :
+    spinHint f ⟨id₁, ty, renFlat ρ op⟩ = spinHint f ⟨id₂, ty, op⟩ := by
+  have hs : (renFlat ρ op).isSpinHint = op.isSpinHint := by
+    cases op
+    case asm source vol clobbers outputs inputs => cases vol <;> simp [renFlat, Op.isSpinHint, Array.isEmpty]
+    all_goals rfl
+  simp only [spinHint, hs, asmAllowEntry?_renFlat]
 
 /-- An assembly block reads the environment only through its operands. -/
 theorem evalAsm_congr (ρ : InstId → InstId) (run : AsmRun) (f : Func) (E₁ E₂ : Env) (cells : InstId → Option Value)
@@ -1197,7 +1211,7 @@ theorem evalStep_congr {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M T
     (evalStep w f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep w f E₂ ⟨id₂, ty, op⟩ := by
   have ha : atomicOp (renFlat ρ op) = atomicOp op := by cases op <;> rfl
   have hb : asmOp (renFlat ρ op) = asmOp op := by cases op <;> rfl
-  simp only [evalStep, ha, hb, onEnv_congr (envStep?_congr ρ w f E₁ E₂ id₁ id₂ ty op h) rfl, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, asmStep, asmCells_congr ρ f E₁ E₂ op h,
+  simp only [evalStep, ha, hb, onEnv_congr (envStep?_congr ρ w f E₁ E₂ id₁ id₂ ty op h) rfl, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, asmStep, spinHint_ren ρ f id₁ id₂ ty op, asmCells_congr ρ f E₁ E₂ op h,
     fun cells => evalAsm_congr ρ w.asm f E₁ E₂ cells id₁ id₂ ty op h, evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
 
 /-! ## Values without cell names -/
@@ -1589,14 +1603,11 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
       evalMem f env ⟨id, ty, .bitcast safe (.inst a)⟩ = StateT.lift (pure v) := by
   have ho : operand f env (.inst a) = pure v := by simp only [operand, ha]
   have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have hpo : ptrOperand f env (.inst a) = stuck := by
-    simp only [ptrOperand, hty, ho, pure_bind]
-    rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hco : castOperand f env (.inst a) = stuck := by
     simp only [castOperand, hty, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hop : optPtrOperand f env (.inst a) = stuck := by
-    simp only [optPtrOperand, hty, hpo, ho, pure_bind]
+    simp only [optPtrOperand, hty, hco, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩
     all_goals
       split
@@ -2149,6 +2160,20 @@ def InvEnv (f : Func) (env : Env) : Prop := ∀ j t v, env j = some (t, v) → S
 def BodyOk (f : Func) (l : List Inst) : Prop :=
   ∀ P, cntBody P f.body.toList = 0 → cntBody P l = 0
 
+/-- What an instruction gives the slot `j` from the environment `env`: `SlotOk`, where the address in a register
+local comes from a slot of `env` with an address in the same local. -/
+def SlotFrom (f : Func) (env : Env) (j : InstId) (v : Value) : Prop :=
+  Slot f j v ∨ (RegAt f j ∧ ∃ k pt path, v = .cell k pt path ∧ ∃ a t pt' path', env a = some (t, .cell k pt' path'))
+
+theorem SlotFrom.slotOk {f : Func} {env : Env} (hinv : InvEnv f env) {j : InstId} {v : Value}
+    (h : SlotFrom f env j v) : SlotOk f j v := by
+  rcases h with h | ⟨hr, k, pt, path, e, a, t, pt', path', ha⟩
+  · exact .inl h
+  · rcases hinv a t _ ha with (h | ⟨_, h⟩) | ⟨_, _, _, _, h, hk⟩
+    · simp [Value.noCell] at h
+    · simp [IsRef] at h
+    · cases h; exact .inr ⟨hr, k, pt, path, e, hk⟩
+
 /-- `BodyOk` of one instruction with its nested bodies. -/
 def InstOk (f : Func) (i : Inst) : Prop := ∀ P, cntBody P f.body.toList = 0 → cntInst P i = 0
 
@@ -2587,9 +2612,9 @@ theorem cast_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
 that is used as a register, or that of a part of a read-only copy in a slot that only `load`s read. -/
 theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty : TyId}
     {op : Op} {x : Val} (hb : partBase? op = some x) (h : InstOk f ⟨id, ty, op⟩) :
-    ∀ m, OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := by
+    ∀ m, OkR (SlotFrom f env id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := by
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
-      OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := fun hx m r hr => by
+      OkR (SlotFrom f env id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := fun hx m r hr => by
     have hv : ∀ v ∈ topVals op, OkR (Value.noCell · = true) (operand f env v) := by
       cases op <;> cases hb <;> simpa [topVals] using hx
     exact .inl (.inl (evalMem_cf f env _ (evalPure_cf f env _ hv) (evalLanes_cf f env _ hv)
@@ -2600,7 +2625,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
     | none => exact hplain (by simp only [operand, ha]; exact rok_stuck)
     | some p =>
       obtain ⟨u, w⟩ := p
-      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl, hk⟩
+      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl, _⟩
       · exact hplain (by simp only [operand, ha]; exact rok_pure hw)
       · refine fun m r hr' => .inl (.inr ⟨h.partRef hb hr, ?_⟩)
         cases op <;> cases hb
@@ -2610,7 +2635,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
       · obtain ⟨hr, idx, rfl⟩ := h.partReg hb hr
         rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
         · exact mok_lift rok_stuck
-        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl, hk⟩))
+        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl, _, _, _, _, ha⟩))
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
 /-- What `evalMem` gives an instruction's slot. -/
@@ -2814,6 +2839,9 @@ theorem ok_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
     Ok (Value.noCell · = true) (asmStep run f env i : StateT Frame M Value) := by
   unfold asmStep
   split
+  · letI : SpawnTargets Tgt := BodyMonad.targets M
+    exact ok_liftC (ok_bind fun _ => ok_pure rfl)
+  split
   · exact ok_bind fun fr => ok_bind' (Q := fun r : Value × List Value => r.1.noCell = true)
       (ok_liftMem (mok_evalAsm run f env fr.cells i)) fun r hr => ok_bind fun _ => ok_pure hr
   · exact ok_stuck
@@ -2915,9 +2943,9 @@ theorem evalStep_slot {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f e
     · exact ok_liftMem (evalMem_slot hinv h hl hs hf)
 
 /-- `evalStep_slot` for every operation that has no arm of `execInst`, pointers to a part included. -/
-theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+theorem evalStep_slotFrom {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
-    Ok (SlotOk f i.id) (evalStep w f env i : StateT Frame M Value) := by
+    Ok (SlotFrom f env i.id) (evalStep w f env i : StateT Frame M Value) := by
   by_cases hf : ∃ x, partBase? i.op = some x
   · obtain ⟨x, hf⟩ := hf
     obtain ⟨id, ty, op⟩ := i
@@ -2925,6 +2953,11 @@ theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f
       (ok_liftMem (M := M) (part_slot hinv hf h))
     cases op <;> cases hf <;> exact hm
   · exact ok_mono (evalStep_slot hinv h hl hs fun x e => hf ⟨x, e⟩) fun _ hv => .inl hv
+
+theorem evalStep_slotOk {w : ProgramEnv} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
+    Ok (SlotOk f i.id) (evalStep w f env i : StateT Frame M Value) :=
+  ok_mono (evalStep_slotFrom hinv h hl hs) fun _ hv => hv.slotOk hinv
 
 end OkMem
 
@@ -3649,6 +3682,10 @@ theorem offFrame_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) :
   have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
   exact ⟨BodyMonad.conc y, fun s => by simp only [run_liftC, hrun, LawfulBody.conc_map]⟩
 
+/-- Nor does a spin hint. -/
+theorem offFrame_spin : OffFrame (M := M) (liftC (do Zig.yieldC; pure Value.void)) :=
+  offFrame_liftC (.bind (.lift _) fun _ => .pure _)
+
 theorem sim_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Sim ρ id x x := by
   obtain ⟨y, h⟩ := h
   intro s
@@ -3842,7 +3879,9 @@ theorem sim_asmStep (hρ : Inj ρ) {run : AsmRun} {f : Func} {env : Env} (hinv :
         fun o _ => asmOutput_ren hρ f env fr ty o,
       mapM_map_congr (renAsm ρ) (asmInput f (renEnv ρ env)) (asmInput f env) _ fun o ho =>
         asmInput_congr o fun v hv => agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv]
-  simp only [asmStep, hcells, filterMap_ren, asmApart_ren hρ]
+  simp only [asmStep, spinHint_ren ρ f (ρ id) id, hcells, filterMap_ren, asmApart_ren hρ]
+  split
+  · exact sim_offFrame offFrame_spin
   split
   · intro s
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hev]

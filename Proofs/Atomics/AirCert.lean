@@ -1,12 +1,13 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
 import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
+import Air2Lean.SemTuple
 import Proofs.Atomics.Gen
 
 set_option linter.unusedSimpArgs false
@@ -22250,7 +22251,7 @@ attribute [local air_sem] air_twoPlusTwoW_reg0 air_twoPlusTwoW_copy0 air_twoPlus
 theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
 attribute [local air_sem ↓] air_ww_slots
 
-theorem plain_0 : plain .std ["atomic.Value(u32).init"] = true := by decide +kernel
+theorem plain_0 : _root_.Air2Lean.Sem.plain .std ["atomic.Value(u32).init"] = true := by decide +kernel
 theorem callee_0 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 0 rfl).1
 theorem bound_0 : boundStdFn? "atomic.Value(u32).init" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "Thread.spawn__anon_ae7cf9c7699f" = none := rfl
@@ -24147,6 +24148,7 @@ def rawNames_eq : Table := ["atomic.Value(u32).init"]
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24155,6 +24157,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
@@ -24178,6 +24181,7 @@ def rawTable_le : Table := ["atomic.Value(u32).init"]
 
 def rawConc_le : Table := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpWriter", "atomics.mpWriterRelaxed", "atomics.push", "atomics.sb", "atomics.sbRelaxed", "atomics.twoPlusTwoW", "atomics.ww"]
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Atomics.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24186,6 +24190,7 @@ theorem raw_conc_le (n : String) (args : List Value) :
     hc (samePolicy_of ⟨rawTick_1.trans tick_mpRelAcq.symm, ⟨rawTick_2.trans tick_mpRelaxed.symm, ⟨rawTick_3.trans tick_mpWriter.symm, ⟨rawTick_4.trans tick_mpWriterRelaxed.symm, ⟨rawTick_5.trans tick_push.symm, ⟨rawTick_6.trans tick_sb.symm, ⟨rawTick_7.trans tick_sbRelaxed.symm, ⟨rawTick_9.trans tick_twoPlusTwoW.symm, ⟨rawTick_10.trans tick_ww.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Atomics.Tgt rawProgram table concTable n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
