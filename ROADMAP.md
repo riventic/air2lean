@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(390 rows: 98 open, 292 closed); the open rows are [below](#open-engine-rows).
+(395 rows: 102 open, 293 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -218,7 +218,11 @@ request, a reproducer and the deletion plan of its workarounds.
 | [threaded-status-word](docs/engine-ledger.md#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | - |
 | [long-walk-cost](docs/engine-ledger.md#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | 1 |
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
-| [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
+| [cert-union-open-call](docs/engine-ledger.md#row-cert-union-open-call) | No certificate for a tagged union that an open interface gives | - |
+| [cert-union-recursion-loop](docs/engine-ledger.md#row-cert-union-recursion-loop) | No certificate for a function that calls itself for a tagged union and has a loop, or a slice parameter | - |
+| [cert-union-carried](docs/engine-ledger.md#row-cert-union-carried) | No rule for a tagged union with a part that is carried as bytes | - |
+| [cert-cast-optional-bytes](docs/engine-ledger.md#row-cert-cast-optional-bytes) | No rule for a cast through the bytes of an optional or an error in an aggregate | - |
+| [cert-union-noreturn-field](docs/engine-ledger.md#row-cert-union-noreturn-field) | No certificate for a tagged union with a `noreturn` field | - |
 | [cert-pointer-targets-by-type](docs/engine-ledger.md#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | - |
 | [cert-loop-after-loop](docs/engine-ledger.md#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
@@ -244,7 +248,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-shift-before-check](docs/engine-ledger.md#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | - |
 | [cert-unchecked-slicing](docs/engine-ledger.md#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | - |
 | [cert-packed-constant](docs/engine-ledger.md#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | - |
-| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | - |
+| [cert-declared-error-sources](docs/engine-ledger.md#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop or a larger set | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

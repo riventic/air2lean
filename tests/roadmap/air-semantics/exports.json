@@ -191,6 +191,27 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     },
     {
+      "out": "fixtures/union_places/{version}/x86_64-linux",
+      "source": "union_places/union_places.zig",
+      "filter": "union_places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/union_places/{version}/s390x-linux",
+      "source": "union_places/union_places.zig",
+      "filter": "union_places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/union_places/{version}/wasm32-freestanding",
+      "source": "union_places/union_places.zig",
+      "filter": "union_places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
       "out": "fixtures/tuples/{version}/x86_64-linux",
       "source": "tuples/tuples.zig",
       "filter": "tuples.",

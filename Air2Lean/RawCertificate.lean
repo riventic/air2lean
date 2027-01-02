@@ -141,7 +141,7 @@ private def final (structs : Certificate.StructCtx) (f : Func) (d gen source : S
   if view then
     let direct := (Certificate.callsIn f).isEmpty || !(has s!"{d}_run" || has s!"{d}_sound")
     let vs ← Certificate.viewSig structs f (!direct)
-    let names := " ".intercalate (s.ps.toList.map fun (i, _) => s!"p{i}")
+    let names := " ".intercalate (s.ps.toList.map fun (i, _) => s!"p{i}") ++ unions
     let reads := " ".intercalate (vs.views.toList.map fun v => s!"a{v.idx} m{v.idx} r{v.idx}")
     let rhs := s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}"
     let name := if direct then s!"{d}_step (run program)" else if has s!"{d}_run" then s!"{d}_run" else s!"{d}_sound"

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 390 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 395 rows, 102 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -95,7 +95,11 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
 | [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
-| [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-union-open-call](#row-cert-union-open-call) | No certificate for a tagged union that an open interface gives | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
+| [cert-union-recursion-loop](#row-cert-union-recursion-loop) | No certificate for a function that calls itself for a tagged union and has a loop, or a slice parameter | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
+| [cert-union-carried](#row-cert-union-carried) | No rule for a tagged union with a part that is carried as bytes | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
+| [cert-cast-optional-bytes](#row-cert-cast-optional-bytes) | No rule for a cast through the bytes of an optional or an error in an aggregate | V02, claude/v02-tagged-rest (2027-01-02) | - | None: nothing works around it. |
+| [cert-union-noreturn-field](#row-cert-union-noreturn-field) | No certificate for a tagged union with a `noreturn` field | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
 | [cert-pointer-targets-by-type](#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | V02, claude/v02-batch3 (2027-01-02) | - | None: nothing works around it. The refusal in `fragment` is removed when the row closes. |
 | [cert-loop-after-loop](#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | V02, claude/v02-locals-cost (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
@@ -121,7 +125,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-shift-before-check](#row-cert-shift-before-check) | No certificate for a shift that runs before Sema's check of its count (`>>`) | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.instReason`). |
 | [cert-unchecked-slicing](#row-cert-unchecked-slicing) | No certificate for a slicing that Sema does not check | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.boundsReason`). |
 | [cert-packed-constant](#row-cert-packed-constant) | No certificate for a constant of a packed union, or of a packed struct with one | V02, claude/v02-operands-2 (PR #1733, 2027-01-01) | - | No workaround: the functions are refused (`Certificate.operandWord`). |
-| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
+| [cert-declared-error-sources](#row-cert-declared-error-sources) | No certificate for a store of a declared error that comes from a loop or a larger set | V02 lane declared-errors (PR #1732, 2027-01-01) | - | No workaround: the functions are refused with the source of the error as the reason. |
 
 ## Closed rows
 
@@ -408,6 +412,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
 | [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
+| [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives |
 | [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory |
 | [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop |
@@ -4143,11 +4148,66 @@ Request: `perPath` opens the newest `Paths` of the state, and the walk of each c
 <a id="row-cert-union-from-call"></a>
 ### #cert-union-from-call No certificate for a tagged union that a call or a payload gives
 
-Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Historical note: DONE. PR #1639: `<g>_defined` of a called function and `optPayload_ok`, `<U>.got_<k>` of a payload (Air2Lean/SemDefined.lean). PR #1740: the same for a loop (`<f>_loop<n>_has`, Air2Lean/SemHeld.lean), for functions that call themselves for a union (fixpoint induction of their compiler group), for functions of slices, for casts, and for a union in an optional, an error union, a struct, a tuple, an array or another union (`Undo`, Air2Lean/SemUndo.lean). What stays has rows of its own: `cert-union-open-call`, `cert-union-recursion-loop`, `cert-union-carried`, `cert-union-noreturn-field`.
+
+Request: No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, "a tagged union from a call"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-open-call"></a>
+### #cert-union-open-call No certificate for a tagged union that an open interface gives
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-01).
 
 Progress: Not started.
 
-Request: No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, "a tagged union from a call"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.
+Request: `Certificate.instReason` refuses it ("a tagged union from a call"): `Io.operate` at `--io-model translated` (tests/roadmap/io-open, registry.json), whose `vtable.operate` gives an `Io.Operation.Result`. The step of a concurrent function is an equation, `execFunc program genC air_f args = enc <$> f args`, and `genC` answers an open call with the run of `Ext.call<k>` itself. The equation is false for a union. Counterexample: the environment with `Ext.call<k> _ = pure (.undef_file_read_streaming v [])`. The generated function returns this value. Its encoding is the tag alone, no value of the AIR type (`valOkIn`), so the interpreter's call is stuck (`openCall_typed`), and a later read of the payload is stuck there and `.unspecified` in the generated code. Only `f_sound`, which is `⊑`, holds. Wanted: for such a function the step as `⊑` from the tested call, over the binds of the generated code (`MonoBind`), and from it `f_sound`; no premise about `Ext`. The other refusals of this kind, a store of the declared errors that such a call gives (`Io.File.readStreaming`, `Io.File.writeStreaming`), need the same.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-recursion-loop"></a>
+### #cert-union-recursion-loop No certificate for a function that calls itself for a tagged union and has a loop, or a slice parameter
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-01).
+
+Progress: Not started.
+
+Request: `Certificate.definedReason?`: that the results of a recursive function are defined is the fixpoint induction of its compiler group (`cliqueResultCert`), which has a motive for each function of the group and none for the definitions of its loops. And the completeness of a recursive group with a slice parameter (`CompleteEnv.least`) has no hypotheses about its values, so `fragment` refuses a tagged union among its parameters or in a loop. Wanted: the motive `Has held_<f>` for the loops of the group, and the hypotheses `u<i>` and `ho<i>` in `CompleteEnv`. No corpus function has either shape.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-carried"></a>
+### #cert-union-carried No rule for a tagged union with a part that is carried as bytes
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-01).
+
+Progress: Not started.
+
+Request: `values.choice` and `values.choiceOf` of tests/roadmap/undef-values: `union(enum) { st: State, n: u8 }`, whose `State` has an undefined array, is carried as bytes (`Sem.carryProgram`). The interpreter and the generated code copy it by the same definition, `Zig.Bytes.Copy.tagged`, each with its own dictionary of the tag and its own choice of the active field (`Sem.copyOf`, `FCtx.copyTerm`), and no rule relates the two: `uncopyable?` refuses the load. A read of its payload (`Zig.Bytes.variant`) has no rule either (`partReason?`). Wanted in Air2Lean/SemCarried.lean: `copyOf_tagged`, from `Stored` of the tag and the equality of the two choices at each tag of the enum, beside `copyOf_errUnion`, and `carriedPart_variant` beside `carriedPart_option`.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-cast-optional-bytes"></a>
+### #cert-cast-optional-bytes No rule for a cast through the bytes of an optional or an error in an aggregate
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-02).
+
+Progress: Not started.
+
+Request: `Certificate.reprCastOk` refuses a `@bitCast` up to Zig 0.16 whose array, struct or tuple holds an optional, an error or an error union, also in the payload of a tagged union (`unionOptToInt`, `unionErrToInt`, `intToAnyUnions` in tests/roadmap/packed-casts). Such a part has another dictionary in the cast than in memory (`Sem.reprEncOf`: `reprOptEnc`, `reprErrEnc`, `reprErrUnionEnc`), and `Cert.reprCast_via` takes both types' laws from `Stored`, which is over `encOf`. Wanted: the rules of `Stored` stated for the dictionary as a parameter, with instances for `encOf` and `reprEncOf`, and then `reprSame` goes away.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-noreturn-field"></a>
+### #cert-union-noreturn-field No certificate for a tagged union with a `noreturn` field
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-01).
+
+Progress: Not started.
+
+Request: tests/roadmap/noreturn-variants (`U`, `V`, `One`, and `std.Io.Terminal.Mode` off Windows): the generated type has no constructor for such a field, while `Sem.unionAlts?` lists it with the type `noreturn`, so `TypedAlts`, `StoredAlts` and the law of `Undo` have no instance. Wanted: one rule for each of the three that skips an alternative without values (`valOkIn f n c v = false` for every `v`), from the tags of the others being different.
 
 Deletion plan: None: nothing works around it.
 
@@ -4542,12 +4602,12 @@ Request: Values of packed unions as their bits: a `Scalar` and a `PackedLaw` (Ai
 Deletion plan: No workaround: the functions are refused (`Certificate.operandWord`).
 
 <a id="row-cert-declared-error-sources"></a>
-### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop, a larger set or a tagged union
+### #cert-declared-error-sources No certificate for a store of a declared error that comes from a loop or a larger set
 
 Status: **open**. Requester: V02 lane declared-errors (PR #1732, 2027-01-01).
 
-Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors).
+Progress: Errors from a constant, a parameter, a load and a call of a function without a loop have a rule (`Certificate.errFacts`, docs/air-semantics.md, Stores of declared errors). PR #1740: a parameter that a loop reads (`inLoop`: `Certificate.capHyps`), and errors in a tagged union (`unionConstant`, `unionUndefined`: `TypedOn.union`, `<U>.errs`).
 
-Request: (1) The lemmas of a loop need the test of each captured value as a hypothesis, and a theorem that every result of the loop passes it: fixtures `inLoop`, `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A tagged union needs a test of its errors (`Sem.TypedOn`, `Sem.errsIn`): `unionConstant`, `unionUndefined`. (4) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
+Request: (1) A theorem that every result of a loop passes the test of its errors, as `Has` gives it for tagged unions (Air2Lean/SemHeld.lean): fixtures `calledLoop` of errstores/ and `awaitLooped` of futureerrors/. (2) In the prong of a `switch`, the comparison that chose it says that the error is of the smaller set: `narrowed`. (3) A task with a declared error among its parameters needs the test of the captured value at the spawn: `awaitSame`.
 
 Deletion plan: No workaround: the functions are refused with the source of the error as the reason.

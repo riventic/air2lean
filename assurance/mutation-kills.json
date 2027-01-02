@@ -9352,47 +9352,82 @@
       },
       "entry_sha256": "661566a4fc80f9c3e9774eeb0d191dc862cb7db0dd91ec395ee68d4261b1486a"
     },
+    "tests/roadmap/air-semantics/union_certificates.py#union-array-other-item": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
+    },
     "tests/roadmap/air-semantics/union_certificates.py#union-item-other-place": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "4c81cc8ddbe1e6eba343af03df587fa96e28ac24c41f41f945befe8bfaf7bb89"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-loop-other-item": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-loop-state-undefined": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-nested-other-field": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
+    },
+    "tests/roadmap/air-semantics/union_certificates.py#union-other-declared-error": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/union_certificates.py"
+      },
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/union_certificates.py#union-payload-other-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "67f815e185e95d72ee017d93799410358cc5f0149be52b3dbea6b83ce34f18d7"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/union_certificates.py#union-result-concurrent": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "bb6bbcc5ee5ed96e35b2fff7d2300200db8327747e4f96293060a6b4166320df"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/union_certificates.py#union-result-other-field": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "314eac570e11ccd9fd6b26749c66e5c427e63e033363fe3e40c808e8332c968b"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/union_certificates.py#union-result-undefined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "0d6d6e9dec30c5aabe506f15d7e82de8f3885d2da28de9750b0c4d384536c38c"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/union_certificates.py#union-results-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/union_certificates.py"
       },
-      "entry_sha256": "9037e1513f20c0d6262b556630186ac54ecb912b81133d18671209137b142257"
+      "block_sha256": "47c80974f65f297400479b8496de7f866c993376e8dd560f94cb67cd6c121f61"
     },
     "tests/roadmap/air-semantics/weak_cas_mutations.py#atomic-cas-weak-as-strong": {
       "killed_by": {

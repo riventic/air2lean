@@ -227,7 +227,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for integer, float and `bool` lanes, with a vector made of its lanes and a lane by an index of the run (`Air2Lean/SemVecLane.lean`); not a reduction of floats, constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Tuples | everywhere a struct is, on their own and in other types; `struct_field_val`, `aggregate_init`, tuple constants, the pair of an overflow builtin; `load`/`store` of a tuple | the right-nested product; `Zig.Enc.tupleCons`/`tupleLast` | no declaration per type: the library's typing and storage laws at the fields' ([§Tuples](#tuples)) | **done** for fields of the value kinds above, not with a tagged union in it; in memory not with a vector in it |
-| Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
+| Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; in every value that holds one, from a call, a payload or a slice, and in the state of a loop; not from a call of an open interface, not a register local built field by field |
 | Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above), and for the calling thread's instance of a `threadlocal` one (`runtime_nav_ptr`); not a function with a slice parameter that names a global (its view is over every memory) |
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
 | Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program answers its blocks with those definitions ([§Certificates of assembly blocks](#certificates-of-assembly-blocks)); outside: a vector operand, a memory region, a spin hint, a block of a device contract |
@@ -579,9 +579,9 @@ right-nested product:
 
 **An undefined payload.** `U` also has a constructor `undef_f` for a field whose payload a retag left
 undefined (MM-13). It is no value of the AIR type: the interpreter has no undefined values. Its encoding is
-the tag alone, and `U.dec (U.enc p) = p` holds of every other `p`. A theorem about a function with a union
-parameter, or a struct parameter with a union in it, has this as the hypothesis `u<i>`, as a declared error
-set has `e<i>`. The arguments that `f_fix` and `f_sound` decode have it already. Without the hypothesis the
+the tag alone, and `U.dec (U.enc p) = p` holds of every other `p`. A theorem about a function with a
+parameter that holds a union (itself, or in a struct, tuple, array, optional or error union) has this as the
+hypothesis `u<i>`, as a declared error set has `e<i>`. The arguments that `f_fix` and `f_sound` decode have it already. Without the hypothesis the
 theorem is false: the generated accessor of `undef_f` throws `.unspecified` where the interpreter is
 stuck.
 
@@ -589,15 +589,30 @@ stuck.
 dictionary (`unionEnc`), field by field (`StoredAlts.last`, `StoredAlts.cons`): the tag's bytes, the payload at its
 offset, and nothing for a `void` payload. The generated type owes one equation per constructor, each by `rfl`.
 The dictionaries agree on the values of the type only: the generated store of `undef_f` writes the tag, and no
-AIR value has these bytes. What a load gives has a defined payload (`load_range`, `Stored.unionRange`), which the
-step after the load uses in place of a hypothesis `u<i>`.
+AIR value has these bytes. What a load gives has a defined payload, which the step after the load uses in place of a
+hypothesis `u<i>`. One law says so for every type that a load can give (`Undo`, `Air2Lean/SemUndo.lean`, by
+`Stored.readUndo`): the interpreter's dictionary gives a value whose unions have both parts and whose errors are of
+their sets (`errsIn`), and decoding undoes the encoding of every such value. It has a rule for each kind of type, so a
+struct of arrays of optional unions needs nothing of its own. A union with a declared error in a payload has the test
+`<U>.errs`, which a store needs as that of a struct (`TypedOn.union`).
+
+**In a loop.** The lemmas of a loop are over every state that its rounds can start from. They have the hypotheses
+`u<k>` and `e<k>` about the values that the loop takes from outside, and `held_<f>` about its state: that the unions in
+the registers and selectors are defined. So a round has to end in such a state, with an exit whose value is defined
+(`heldExit_<f>`). `<f>_loop<n>_keep` is that equation, in the form of `<g>_defined` and by the same proof lines, and
+`<f>_loop<n>_has` states it of the results of the loop. The rules for these loops are in `Air2Lean/SemHeld.lean`
+(`loop_comm_held`, `loop_comm_pure_held`): from a defined state, the loop is the one that first replaces every other
+state, to which the rules of `Air2Lean/SemDispatch.lean` apply. Where a loop is rewritten, its state is the decoding of
+what the frame holds, and is defined for that reason (`cell_defined`, `env_defined`).
 
 **From a call.** A called function whose result holds a union has the theorem `<g>_defined`: mapping `U.dec ∘ U.enc`
 over its results changes nothing. That is an equation between two runs, as a step is, and the same proof lines give it:
 the function's own unions come from its parameters (`u<i>`), its loads, its calls or a constructor. `<g>_ok` states it of
 one result (`map_ok`, `map_run_ok`), for a concurrent function of every result under every schedule (`Returns`,
-`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `load_range` after a load, with a case for
-each optional and error union around the union.
+`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `Stored.readUndo` after a load, with a case for
+each optional and error union around the union. A loop of `g` has `<g>_loop<n>_has`. Functions that call themselves for
+a union have `<g>_ok` by the fixpoint induction of their compiler group (`<g>_has`): every result is defined if those of
+the calls are, and that holds of the least upper bound of a chain (`has_adm_mem`).
 
 **From another value.** The payload of a defined value is defined: that of an optional or error union by `optPayload_ok`
 and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`. An item that a function reads through a
@@ -618,11 +633,10 @@ the name of an instance, `<member>__anon_<n>`. The interpreter (`Sem.panicOf?`) 
 
 Excluded, each with its reason:
 
-* a union from a called function that has a loop or a slice parameter, that calls itself for a union, or that has no
-  certificate, and one from an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
-* a parameter that is an optional or an error union of a union;
-* a load of a value that holds a union without being one (an optional, a struct or a union of unions), also as an item
-  of a slice, and a union in the state of a loop ([§Labelled switches](#labelled-switches));
+* a union from a called function that has no certificate, or that has a loop and calls itself for a union, and one from
+  an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
+* a recursive function with a slice parameter, its own or a callee's, and a union among its parameters or in a loop: the
+  completeness of such a group (`CompleteEnv.least`) has no hypotheses about its values;
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).
@@ -2693,8 +2707,9 @@ is an error of the run.
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both
   spawn policies. Mutants of the certificate, of the generated spawns and of the generated dispatcher fail.
 * `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
-  call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
-  mutants of a generated module.
+  call, a payload or a slice (`union_results/`), and of arrays, tuples, structs, optionals, error unions and unions that
+  hold one, in parameters, loads, stores and loops (`union_places/`), at each Zig version and target of the fixtures, the
+  reasons of those that are refused, and mutants of a generated module of each.
 * `tests/roadmap/air-semantics/shift_certificates.py`: the certificates of shifts whose width is not a power of two,
   with and without Sema's check of the count, and of the tag that an old AIR sets in a union without one, at each Zig
   version and target of the fixture, the refusal of a shift before its check, and mutants of a generated module.
@@ -2774,7 +2789,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
    a union (`pointers.bumpOpt`, `variants.scale`).
-2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
+2. **Remaining value kinds**: a tagged union from a call of an open interface ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops and a loop after a loop in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are

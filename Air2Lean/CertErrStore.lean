@@ -15,8 +15,8 @@ so this file follows a value to its parts (`errFacts`), and names for each what 
   for the tagged unions, `Air2Lean/SemDefined.lean`), and so has the function of a task;
 * an error that moves to a larger set is one of it (`.within`).
 
-What has none of these is refused with its source as the reason: a tagged union with an error in it, a value that a loop
-takes from outside or gives, and the result of a call without such a theorem.
+What has none of these is refused with its source as the reason: a value that a loop takes
+from outside, unless it is a parameter, or that it gives, and the result of a call without such a theorem.
 -/
 
 namespace Air2Lean.Certificate
@@ -31,15 +31,6 @@ partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
     | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
     | some (.tuple fields) => fields.any (hasDeclaredErr f)
-    | _ => false
-
-/-- Has the type `t` a test of its errors (`Sem.TypedOn`)? A tagged union with a declared error in it has none. -/
-partial def hasErrTest (f : Func) (t : TyId) : Bool :=
-  !hasDeclaredErr f t || match f.types[t]? with
-    | some (.errorSet _) => true
-    | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) | some (.future c) => hasErrTest f c
-    | some (.struct _ _ fields) => fields.all fun (_, c) => hasErrTest f c
-    | some (.tuple fields) => fields.all (hasErrTest f)
     | _ => false
 
 /-- The instructions of `body` up to its loops: nested bodies are part of it, the body of a loop is not. -/
@@ -86,8 +77,8 @@ structure ErrSource where
 def ErrSource.why (src : ErrSource) (n : String) : String :=
   ((src.noLaw.find? (·.1 == n)).map (·.2)).getD "which nothing describes"
 
-/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes,
-`brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
+/-- The instructions of a function as `errFacts` reads them: `region` is what one step of its certificate computes, and the
+parameters, `brs` the values of the `br`s to each block, `localOf` the local that a pointer is into, of those that have the value
 itself (register locals and read-only copies), and `stored` the values that the function writes to each and to its parts. -/
 structure ErrRegion where
   region : Std.HashMap InstId Inst
@@ -112,7 +103,7 @@ partial def sameErrs (g : Func) (u : TyId) (f : Func) (t : TyId) : Bool :=
   | some (.errorSet l), some (.errorSet m) => l == m
   | some (.errorUnion s c), some (.errorUnion s' c') => sameErrs g s f s' && sameErrs g c f c'
   | some (.optional c), some (.optional c') | some (.array _ c _), some (.array _ c' _) => sameErrs g c f c'
-  | some (.struct n ..), some (.struct n' ..) => n == n'
+  | some (.struct n ..), some (.struct n' ..) | some (.union n ..), some (.union n' ..) => n == n'
   | some (.tuple us), some (.tuple ts) => us.size == ts.size && (us.zip ts).all fun (u, t) => sameErrs g u f t
   | _, _ => !hasDeclaredErr g u && !hasDeclaredErr f t
 
@@ -121,7 +112,6 @@ nothing does. `seen`: the locals whose stored values are being followed. -/
 partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v : Val) (seen : List InstId := []) :
     Except String (Array ErrFact) := do
   if !hasDeclaredErr f t then return #[]
-  if !hasErrTest f t then throw "in a tagged union, which has no test of its errors"
   let known (t : TyId) (v : Val) := errFacts src f r t v seen
   let each (parts : Array (TyId × Val)) := parts.foldlM (init := #[]) fun out (t, v) => return out ++ (← known t v)
   let other : Except String (Array ErrFact) := throw "in a value of another type"
@@ -139,6 +129,11 @@ partial def errFacts (src : ErrSource) (f : Func) (r : ErrRegion) (t : TyId) (v 
       | _ => other
     match i.op with
     | .arg _ => own #[]
+    | .unionInit k a => match f.types[t]? with
+      | some (.union _ _ _ fields) => match fields[k]? with
+        | some (_, c) => known c a
+        | none => other
+      | _ => other
     | .wrapOptional a => match f.types[t]? with
       | some (.optional c) => known c a
       | _ => other
@@ -232,13 +227,14 @@ def errRegions (f : Func) (locals : Array InstId) : Array (Array Inst × ErrRegi
         if localOf q != some a || v matches .undef _ then none else
           (match v with | .inst x => (all[x]?).map Inst.ty | _ => v.constTy?).map (·, v)
       | _ => none
-  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) {}, brs, localOf, stored })
+  -- The lemmas of a loop have the hypotheses about the parameters that it takes from outside (`Certificate.capHyps`).
+  let params := (regions.flatMap id).foldl (fun m i => if i.op matches .arg _ then m.insert i.id i else m) {}
+  regions.map fun insts => (insts, { region := insts.foldl (fun m i => m.insert i.id i) params, brs, localOf, stored })
 
 /-- The functions of `funcs` whose results with a declared error have the theorem `<fn>_errs`, a callee before its
 callers, and why the others have none. `locals`: a function's locals, as `errRegions` has them. -/
 def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource := Id.run do
   let facts (src : ErrSource) (f : Func) (regions : Array (Array Inst × ErrRegion)) : Except String (Array ErrFact) := do
-    unless hasErrTest f f.ret do throw "which gives a tagged union with an error in it"
     let #[(insts, r)] := regions | throw "which has a loop"
     insts.foldlM (init := #[]) fun out i => match i.op with
       | .ret v => return out ++ (← (errFacts src f r f.ret v).mapError (s!"which gives an error {·}"))
@@ -273,7 +269,7 @@ def errStores (f : Func) (locals : Array InstId) (needed : Val → Val → Bool)
     | .store p v => match (match v with | .inst x => types[x]? | _ => v.constTy?) with
       | some t =>
         if !hasDeclaredErr f t || !needed p v || (match p with | .inst p => (r.localOf p).isSome | _ => false) then none
-        else some (i.id, if v matches .undef _ then (if hasErrTest f t then pure #[] else errFacts src f r t v) else errFacts src f r t v)
+        else some (i.id, if v matches .undef _ then pure #[] else errFacts src f r t v)
       | none => none
     | _ => none
 

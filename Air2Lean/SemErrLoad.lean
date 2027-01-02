@@ -1,6 +1,6 @@
-import Air2Lean.SemErrStore
 import Air2Lean.SemParts
 import Air2Lean.SemStored
+import Air2Lean.SemUndo
 
 /-!
 # Loads of errors of a declared set
@@ -8,7 +8,7 @@ import Air2Lean.SemStored
 The dictionary of a declared error set reads only the codes of its errors (`Zig.errorEncW`, `Zig.errorUnionEncW`), so
 every error in a value that a load gives is one of its set. `encOf_errsIn` says so of the interpreter's dictionaries,
 for every kind of type, and `Stored.readErrs` of what the generated code loads through the dictionary of the same
-type: the value passes the type's test (`TypedOn`).
+type: the value passes the type's test (`TypedOn`), and is the decoding of its encoding (`Stored.readUndo`).
 -/
 
 namespace Air2Lean.Sem
@@ -234,6 +234,81 @@ private theorem structEncOf_errsIn {ι : Type} (g : ι → TyId) (ih : ∀ t e, 
     · cases he
   · cases he
 
+/-- An item of a list that `g` maps has its image in the result. -/
+private theorem mem_mapM {ι β : Type} {g : ι → Option β} : ∀ {l : List ι} {ys : List β}, l.mapM g = some ys →
+    (∀ x ∈ l, ∀ y, g x = some y → y ∈ ys) ∧ ∀ y ∈ ys, ∃ x ∈ l, g x = some y
+  | [], ys, h => by cases h; exact ⟨by simp, by simp⟩
+  | x :: l, ys, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨zs, hz, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h
+    obtain ⟨h₁, h₂⟩ := mem_mapM hz
+    refine ⟨fun a ha b hb => ?_, fun b hb => ?_⟩
+    · rcases List.mem_cons.1 ha with rfl | ha
+      · rw [hy] at hb; cases hb; exact List.mem_cons_self ..
+      · exact List.mem_cons_of_mem _ (h₁ a ha b hb)
+    · rcases List.mem_cons.1 hb with rfl | hb
+      · exact ⟨x, List.mem_cons_self .., hy⟩
+      · obtain ⟨a, ha, hg⟩ := h₂ b hb
+        exact ⟨a, List.mem_cons_of_mem _ ha, hg⟩
+
+/-- What a union's dictionary reads is the pair of the tag of a part and of what the part's dictionary reads. -/
+private theorem unionEnc_decode {size align to po : Nat} {te : Zig.Enc Value} {parts : List (Value × Zig.Enc Value)}
+    {bs : Array Zig.Byte} {v : Value} (hv : ((unionEnc size align to po te parts).decode bs).run = some (.ok v)) :
+    ∃ g e x, (g, e) ∈ parts ∧ v = .ofList [g, x] ∧ ∃ bs', (e.decode bs').run = some (.ok x) := by
+  obtain ⟨g, -, hv⟩ := Result.bind_ok (x := @Zig.Enc.decodeAt Value te bs to) hv
+  split at hv
+  · next a e hf =>
+    obtain ⟨x, hx, hv⟩ := Result.bind_ok hv
+    cases hv
+    have hg := List.find?_some hf
+    simp only [beq_iff_eq] at hg
+    subst hg
+    exact ⟨_, e, x, List.mem_of_find?_eq_some hf, rfl, _, hx⟩
+  · cases hv
+
+private theorem unionEncOf_errsIn {name layout : String} {tag : TyId} {fields : Array (String × TyId)} {e : Zig.Enc Value}
+    {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
+    (ht : f.types[t]? = some (.union name layout (some tag) fields)) (ih : ∀ t e, encOf f n t = some e → Reads f n t e)
+    (he : unionEncOf te offs l ((unionParts f fields).mapM fun ((_, ft), k) =>
+      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) = some e) : Reads f (n + 1) t e := by
+  intro bs v hv
+  have key : ∃ g e' x, (∃ parts, (unionParts f fields).mapM (fun ((_, ft), k) =>
+      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) = some parts ∧ (g, e') ∈ parts) ∧
+      v = .ofList [g, x] ∧ ∃ bs', (e'.decode bs').run = some (.ok x) := by
+    unfold unionEncOf at he
+    split at he
+    · next parts hp =>
+      cases he
+      obtain ⟨g, e', x, hm, hv, hx⟩ := unionEnc_decode hv
+      exact ⟨g, e', x, ⟨_, hp, hm⟩, hv, hx⟩
+    · next g e' hp =>
+      split at he
+      · cases he
+        obtain ⟨g, e', x, hm, hv, hx⟩ := unionEnc_decode hv
+        exact ⟨g, e', x, ⟨_, hp, hm⟩, hv, hx⟩
+      · cases he
+    · cases he
+  obtain ⟨g, e', x, ⟨parts, hp, hm⟩, rfl, bs', hx⟩ := key
+  obtain ⟨⟨⟨m, c⟩, k⟩, hk, hg⟩ := (mem_mapM hp).2 _ hm
+  obtain ⟨tv, htv, hg⟩ := Option.bind_eq_some_iff.1 hg
+  obtain ⟨e'', he, hg⟩ := Option.map_eq_some_iff.1 hg
+  cases hg
+  simp only [errsIn, ht]
+  cases ha : unionAlts? f t with
+  | none => rfl
+  | some alts =>
+    have hty : tyOf f t = .union name layout (some tag) fields := by simp [tyOf, ht]
+    simp only [unionAlts?, hty] at ha
+    have hk : fields[k]? = some (m, c) :=
+      Array.mk_mem_zipIdx_iff_getElem?.1 (Array.mem_toList_iff.1 (List.mem_filter.1 hk).1)
+    have hlt : k < fields.size := (Array.getElem?_eq_some_iff.1 hk).1
+    have hmem : (g, c) ∈ alts := (mem_mapM ha).1 k (List.mem_range.2 hlt) _ (by simp [htv, hk])
+    have hc : (Value.ofList [g, x]).hasCount 2 = true := rfl
+    simp only [Option.all_some, altsAny, hc, Bool.true_and, List.any_eq_true]
+    exact ⟨_, hmem, by rw [Bool.and_eq_true]; exact ⟨beq_self_eq_true g, ih _ _ he _ _ hx⟩⟩
+
 /-- **Every error in a value that a dictionary of the interpreter reads is one of its declared set.** -/
 theorem encOf_errsIn (f : Func) : ∀ n t e, encOf f n t = some e → Reads f n t e := by
   intro n
@@ -263,6 +338,10 @@ theorem encOf_errsIn (f : Func) : ∀ n t e, encOf f n t = some e → Reads f n 
       intro bs v hv
       simp only [errsIn, ht]
       exact structEncOf_errsIn (fun ft : TyId => ft) ih he bs v hv
+    case h_15 =>
+      split at he
+      · exact unionEncOf_errsIn ht ih he
+      · cases he
     case h_17 =>
       unfold errSetEncOf at he
       split at he
@@ -299,15 +378,25 @@ theorem errsIn_noBody (f : Func) : ∀ n t v, errsIn f.noBody n t v = errsIn f n
     rw [ih]
     rfl
 
-/-- What the generated code reads through its dictionary `e` of the type passes the type's test. `h`: the value is the
-decoding of its encoding. -/
-theorem Stored.readErrs {α : Type} {enc : α → Value} {dec : Value → α} {ok : α → Bool} {e : Zig.Enc α}
-    (h : Stored f.noBody n t enc e) (ht : TypedOn f n t enc dec ok) (hd : ∀ v, dec (enc v) = v) (bs : Array Zig.Byte) (v : α)
-    (hv : (e.decode bs).run = some (.ok v)) : ok v = true := by
-  obtain ⟨d, hd', he⟩ := h
+/-- What the generated code reads through its dictionary `e` of the type, as the interpreter has it. -/
+private theorem Stored.read_errsIn {α : Type} {enc : α → Value} {e : Zig.Enc α} (h : Stored f.noBody n t enc e)
+    {bs : Array Zig.Byte} {v : α} (hv : (e.decode bs).run = some (.ok v)) : errsIn f n t (enc v) = true := by
+  obtain ⟨d, hd, he⟩ := h
   have hr : (d.decode bs).run = some (.ok (enc v)) := by
     rw [he.decode, ExceptT.run_map, hv]
     rfl
-  exact hd v ▸ ht.test ((errsIn_noBody f _ _ _).symm.trans (encOf_errsIn f.noBody _ _ _ hd' bs _ hr))
+  exact (errsIn_noBody f _ _ _).symm.trans (encOf_errsIn f.noBody _ _ _ hd bs _ hr)
+
+/-- What the generated code reads through its dictionary `e` of the type is the decoding of its encoding: a tagged union
+in it has a payload. -/
+theorem Stored.readUndo {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α} (h : Stored f.noBody n t enc e)
+    (hd : Undo f n t enc dec) (bs : Array Zig.Byte) (v : α) (hv : (e.decode bs).run = some (.ok v)) : dec (enc v) = v :=
+  hd v (h.read_errsIn hv)
+
+/-- It passes the type's test. -/
+theorem Stored.readErrs {α : Type} {enc : α → Value} {dec : Value → α} {ok : α → Bool} {e : Zig.Enc α}
+    (h : Stored f.noBody n t enc e) (ht : TypedOn f n t enc dec ok) (hd : Undo f n t enc dec) (bs : Array Zig.Byte) (v : α)
+    (hv : (e.decode bs).run = some (.ok v)) : ok v = true :=
+  h.readUndo hd bs v hv ▸ ht.test (h.read_errsIn hv)
 
 end Air2Lean.Sem

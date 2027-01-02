@@ -768,7 +768,7 @@ def failed_theorems(cert, result):
 
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
-STRUCT_EXCLUDED = {'where': 'error of a declared set'}
+STRUCT_EXCLUDED = {}
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
@@ -843,15 +843,12 @@ def check_struct_values(binary, tmp):
 
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
-UNION_EXCLUDED = {
-    'orSide': 'in an optional',
-    'toggled': 'a loop in a function with a parameter', 'turned': 'place differently',
-}
+UNION_EXCLUDED = {'turned': 'place differently'}
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
     ['coarse', 'lefts', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'innerId', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'lowBits',
-     'needRight', 'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
+     'needRight', 'needTwice', 'onlyRight', 'orSide', 'pick', 'same', 'swapArgs', 'toggled', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'flagSet', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orHigh', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
@@ -1279,11 +1276,8 @@ def check_constants(binary, tmp):
 # The functions of errstores/ without a certificate, and why: the end of the reason, where the error comes from.
 ERR_STORE_EXCLUDED = {'errstores': {
     name: f'inst \\d+: a store of a type outside the fragment: an error of a declared set {source}$' for name, source in {
-        'inLoop': 'that a loop takes from outside, or gives',
         'narrowed': 'of a larger set',
         'calledLoop': 'from the call of `errstores.search`, which has a loop',
-        'unionConstant': 'in a tagged union, which has no test of its errors',
-        'unionUndefined': 'in a tagged union, which has no test of its errors',
     }.items()}}
 # Mutants as in `CAST_MUTANTS`: another error, another place, a store that is left out, a called function with an error
 # outside its set, another argument of a call, and a copy from another place.

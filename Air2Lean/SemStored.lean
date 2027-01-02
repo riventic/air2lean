@@ -307,7 +307,6 @@ structure StoredAlts {τ : Type} (f : Func) (n po : Nat) (alts : List (Value × 
     ∀ s o b, Zig.Enc.fields s [(o, b), (po, a.2.encode v)] = Zig.Enc.fields s ((o, b) :: parts x)
   decode : ∀ {σ : Type} (k : τ → σ) (enc : σ → Value), (∀ x, enc (k x) = encs x) → ∀ g bs,
     unionDec po ds bs g = enc <$> decs k g bs
-  range : ∀ {σ : Type} (k : τ → σ) g bs v, (decs k g bs).run = some (.ok v) → ∃ x, k x = v
 
 theorem StoredArm.pure_decode {α σ : Type} {po : Nat} {c : TyId} {enc : α → Value}
     {p : α → List (Nat × Array Zig.Byte)} {dec : Array Zig.Byte → Zig.Result α} {d : Zig.Enc Value}
@@ -318,23 +317,12 @@ theorem StoredArm.pure_decode {α σ : Type} {po : Nat} {c : TyId} {enc : α →
   rw [h.decode]
   simp [hk]
 
-theorem bind_pure_range {α σ : Type} {x : Zig.Result α} {k : α → σ} {v : σ}
-    (h : (do pure (k (← x)) : Zig.Result σ).run = some (.ok v)) : ∃ a, k a = v := by
-  have h : (x >>= fun a => pure (k a)).run = some (.ok v) := h
-  cases hx : x.run with
-  | none => rw [ExceptT.run_bind, hx] at h; cases h
-  | some r =>
-    cases r with
-    | error _ => rw [ExceptT.run_bind, hx] at h; cases h
-    | ok a => rw [ExceptT.run_bind, hx] at h; cases h; exact ⟨a, rfl⟩
-
 theorem StoredAlts.last {α : Type} {po : Nat} {c : TyId} {g : Value} {enc : α → Value}
     {p : α → List (Nat × Array Zig.Byte)} {dec : Array Zig.Byte → Zig.Result α}
     (h : ∃ d, StoredArm f n po c enc p dec d) :
     ∃ ds, StoredAlts f n po [(g, c)] (encLast g enc) (partsLast p) (armLast g dec) ds := by
   obtain ⟨d, h⟩ := h
-  refine ⟨[(g, d)], by simp [h.dict], fun x => ⟨_, List.mem_singleton_self _, _, rfl⟩, fun x hx => ?_, fun k enc hk v bs => ?_,
-    fun k v bs w hw => ?_⟩
+  refine ⟨[(g, d)], by simp [h.dict], fun x => ⟨_, List.mem_singleton_self _, _, rfl⟩, fun x hx => ?_, fun k enc hk v bs => ?_⟩
   · refine ⟨g, enc x, (g, d), rfl, by simp, h.parts x ?_⟩
     simp only [altsOk] at hx
     split at hx
@@ -345,10 +333,6 @@ theorem StoredAlts.last {α : Type} {po : Nat} {c : TyId} {g : Value} {enc : α 
       simp only [unionDec, List.find?_cons, beq_self_eq_true, armLast]
       exact h.pure_decode hk bs
     · simp [unionDec, armLast, hg]
-  · simp only [armLast] at hw
-    split at hw
-    · exact bind_pure_range hw
-    · cases hw
 
 theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : α → Value}
     {p : α → List (Nat × Array Zig.Byte)} {dec : Array Zig.Byte → Zig.Result α} {alts : List (Value × TyId)}
@@ -359,8 +343,7 @@ theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : 
     ∃ ds, StoredAlts f n po ((g, c) :: alts) (encCons g enc encs) (partsCons p ps) (armCons g dec decs) ds := by
   obtain ⟨d, h⟩ := h
   obtain ⟨ds, hs⟩ := hs
-  refine ⟨(g, d) :: ds, by simp [h.dict, hs.dicts], fun x => ?_, fun x hx => ?_, fun k encσ hk v bs => ?_,
-    fun k v bs w hw => ?_⟩
+  refine ⟨(g, d) :: ds, by simp [h.dict, hs.dicts], fun x => ?_, fun x hx => ?_, fun k encσ hk v bs => ?_⟩
   · cases x with
     | inl a => exact ⟨_, List.mem_cons_self .., _, rfl⟩
     | inr b =>
@@ -388,12 +371,6 @@ theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : 
       exact h.pure_decode (k := fun a => k (.inl a)) (fun a => hk (.inl a)) bs
     · simp only [unionDec, List.find?_cons, beq_eq_false_iff_ne.2 hv, armCons, ite_eq_right hv]
       exact hs.decode (fun b => k (.inr b)) encσ (fun b => hk (.inr b)) v bs
-  · simp only [armCons] at hw
-    split at hw
-    · obtain ⟨a, ha⟩ := bind_pure_range (k := fun a => k (.inl a)) hw
-      exact ⟨_, ha⟩
-    · obtain ⟨b, hb⟩ := hs.range _ v bs w hw
-      exact ⟨_, hb⟩
 
 /-- Items without an image under `g` are no items of a list that `g` maps. -/
 theorem Option.mapM_filter {α β : Type} {g : α → Option β} {p : α → Bool}
@@ -555,29 +532,5 @@ theorem load_range {α : Type} {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v,
         cases v with
         | error _ => cases hr
         | ok v => cases hr; exact hd _ _ _ hv
-
-/-- A tagged union that a load gives has a defined payload: it is the encoding of a value of the sum of the
-payloads. The hypotheses are `Stored.union`'s. -/
-theorem Stored.unionRange {σ τ T : Type} {name layout : String} {tag : TyId} {fields : Array (String × TyId)}
-    {alts : List (Value × TyId)} {to po size align : Nat} {enc : σ → Value} {encs : τ → Value}
-    {parts : τ → List (Nat × Array Zig.Byte)}
-    {decs : ∀ {σ : Type}, (τ → σ) → Value → Array Zig.Byte → Zig.Result σ} {ofSum : τ → σ}
-    {tagInj : T → Value} {te : Zig.Enc T} {tagOf : σ → T} {arms : Zig.Enc.Arms σ T}
-    (_ : f.types[t]? = some (.union name layout (some tag) fields)) (_ : unionAlts? f t = some alts)
-    (_ : unionTy f t = true) (_ : unionOffsets? f t = some (to, po)) (_ : layoutOf f t = some (size, align))
-    (_ : Stored f (n + 1) tag tagInj te) (hs : ∃ ds, StoredAlts f (n + 1) po alts encs parts decs ds)
-    (_ : ∀ x, enc (ofSum x) = encs x) (_ : ∀ v, (enc v).hasCount 2 = true → ∃ x, ofSum x = v)
-    (_ : ∀ x, tagInj (tagOf (ofSum x)) = (encs x).first) (_ : ∀ x, arms.parts (ofSum x) = parts x)
-    (hdec : ∀ g bs, arms.decode g bs = decs ofSum (tagInj g) bs) (bs : Array Zig.Byte) (v : σ)
-    (hv : ((Zig.Enc.tagged size align to te tagOf arms).decode bs).run = some (.ok v)) : ∃ x, ofSum x = v := by
-  obtain ⟨ds, hs⟩ := hs
-  rw [Zig.Enc.tagged_decode, ExceptT.run_bind] at hv
-  cases ht : (@Zig.Enc.decodeAt _ te bs to).run with
-  | none => rw [ht] at hv; cases hv
-  | some g =>
-    rw [ht] at hv
-    cases g with
-    | error _ => cases hv
-    | ok g => exact hs.range ofSum (tagInj g) bs v (by rw [← hdec]; exact hv)
 
 end Air2Lean.Sem
