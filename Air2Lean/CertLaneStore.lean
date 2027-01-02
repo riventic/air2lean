@@ -62,7 +62,8 @@ size keeps. -/
 theorem storePlace_laneCell {f : Func} (env : Env) {c : TyId} {size al : Nat} (h : al ∣ size) (k : BitVec 64)
     (q : Zig.Ptr) (v : Val) (exact : Bool) :
     storePlace f env (.cell c (k.toNat * size)) al q v exact = storeAs f env (q.elem size k) al v exact := by
-  simp only [storePlace, Zig.Ptr.elem, Nat.mul_comm size]
+  have e : ((k.toNat * size : Nat) : Int) = (size : Int) * (k.toNat : Int) := by rw [Int.natCast_mul]; exact Int.mul_comm ..
+  simp only [storePlace, Zig.Ptr.elem, e]
   rw [Nat.gcd_eq_left (Nat.dvd_trans h (Nat.dvd_mul_left size k.toNat))]
 
 end Air2Lean.Sem.Cert
