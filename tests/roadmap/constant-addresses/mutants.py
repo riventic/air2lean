@@ -31,7 +31,7 @@ MUTANTS = {
     "key-word-alias-ignored": ("Air2Lean/Program.lean", [(OWN, "if false &&")], "words 1"),
     "key-value-ignored": ("Air2Lean/Program.lean", [(KEY, "some (f.zigTyKey g.ty, .void)")], "other 1"),
     "key-empty-shared": ("Air2Lean/Program.lean", [("  guard (size != 0)\n", "")], "emptyAligned 1"),
-    "key-never-shared": ("Air2Lean/Program.lean", [("  guard (size != 0)\n", "  guard (size == 0)\n")], "twice 0"),
+    "key-never-shared": ("Air2Lean/Program.lean", [("  guard (size != 0)\n", "  guard (size == 0)\n")], "across 0"),
     "overlap-refused": ("ZigLean/Mem/Basic.lean", [(CONST, "false &&")], "equal_shared"),
     "overlap-differing-bytes": (
         "ZigLean/Mem/Basic.lean", [("&&& (x.knownBits.2 ^^^ y.knownBits.2) == 0", "&&& (x.knownBits.2 ^^^ y.knownBits.2) == 0 || true")],
@@ -51,7 +51,7 @@ def main():
         shadow(LIB, module, target)
         source = work / f"{name}.lean"
         source.write_text(edit((ROOT / module).read_text(encoding="utf-8"), changes, name), encoding="utf-8")
-        code, out = run(["-o", (target / module).with_suffix(".olean"), source], target)
+        code, out = run(["-R", work, "-o", (target / module).with_suffix(".olean"), source], target)
         if code != 0:
             raise SystemExit(f"{name}: the mutated module does not build (an invalid mutant)\n{out[-4000:]}")
         if module.startswith("Air2Lean"):

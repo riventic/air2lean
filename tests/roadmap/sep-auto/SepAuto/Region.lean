@@ -196,9 +196,9 @@ theorem aliasCheck_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd
   unfold aliasCheck
   fsym
 
-/-- The same between two owned byte ranges (`MemFacts.bytes_apart`), the first no read-only global's (a
+/-- The same between two owned byte ranges (`MemFacts.bytes_apart`), one of them no read-only global's (as a
 copy's destination; two constants may have one address, SEM-07, and then the check panics). -/
-theorem aliasCheck_bytes_bytes (hK : K ≠ .constGlobal) (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+theorem aliasCheck_bytes_bytes (hk : K ≠ .constGlobal ∨ K' ≠ .constGlobal) (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
     (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
     FTotalTriple (up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) (aliasCheck p q n)
       (fun _ => up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) := by
