@@ -94,6 +94,11 @@ theorem memcpy_countC {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (siz
     ConcM.liftMem (Zig.memcpy size da sa d s k k) >>= rest = ConcM.liftMem (Zig.memcpy size da sa d s k l) >>= rest := by
   rw [BitVec.eq_of_toNat_eq h]
 
+/-- `memcpy_countC` where the copy is the last step: its result is mapped. -/
+theorem memcpy_countC_map {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr) (f : Unit → β) :
+    (f <$> ConcM.liftMem (Zig.memcpy size da sa d s k k) : ConcM Tgt β) = f <$> ConcM.liftMem (Zig.memcpy size da sa d s k l) := by
+  rw [BitVec.eq_of_toNat_eq h]
+
 /-- What the mapped results of a run satisfy, its results satisfy through the map. -/
 theorem returns_of_map [SpawnTargets Tgt] {α β : Type} {P : β → Prop} {f : α → β} {x : ConcM Tgt α}
     (h : Returns P (f <$> x)) : Returns (fun a => P (f a)) x := by
