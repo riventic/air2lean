@@ -4188,7 +4188,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V02, claude/v02-x-locals (2027-01-01).
 
-Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest of the body, before it knew the value of `x`, and again with it, so the time doubled with the blocks on the way. Air2Lean/SemRun.lean runs a body from the left: the continuation is normalized once, with the value. The 22 functions `signed` check in TIMES, at 4724 MiB or less; the refusal is removed. Tests: RunSteps.lean, run_mutations.py.
+Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest of the body, before it knew the value of `x`, and again with it, so the time doubled with the blocks on the way. Air2Lean/SemRun.lean runs a body from the left: the continuation is normalized once, with the value. The 22 functions `signed` of each version check in 565 to 1083 s; the refusal is removed. Tests: RunSteps.lean, run_mutations.py.
 
 Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
 
