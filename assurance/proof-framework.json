@@ -55,6 +55,12 @@
       "status": "target"
     },
     {
+      "name": "Calls",
+      "module": "ZigLean.Sep.Iface.Replay",
+      "status": "target",
+      "approved": "coordinator 2027-01-02, #1744: a relation between two memories over a callback contract, without a program: the predicate in the library's loop invariant; the proofs stay FTriple walked by fsym, no new way to prove a program"
+    },
+    {
       "name": "CancelSlot",
       "module": "ZigLean.Sep.Sync.IoSlots",
       "status": "target",
