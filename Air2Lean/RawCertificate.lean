@@ -452,7 +452,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"  RlM.trans (r := .{relName final}) ({hr})",
       s!"    ({if exact then "RlM.of_eq" else "RlM.of_le (by decide)"} ({thm}))", ""]
   -- The import of the theorems, after the certificate's own first one.
-  let import_ := "\nimport Air2Lean.SemLocals"
+  let import_ := "\nimport Air2Lean.SemRun"
   let some (head, rest) := (match body.splitOn import_ with
     | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
     | _ => none) | throw "the certificate has other imports"

@@ -351,9 +351,14 @@ Both classes and the blocks are walks of the whole body. A certificate states th
 (`Air2Lean/SemLocals.lean`: `walk_flat`, a walk of a body is a fold over that list). `simp` would walk the
 body again at every `alloc` and at the entry.
 
-A `load`, a `store` and a field pointer select their arm by the value of their pointer. A certificate opens the
-selection by one law for each value that decides it (`Air2Lean/SemLocals.lean`, §Steps through a pointer).
-`simp` would otherwise normalize all arms before the value is known, and the rest of the body with them.
+A certificate runs a body from the left (`Air2Lean/SemRun.lean`). In `x >>= k`, `simp` would normalize `k`, the rest of
+the body, before it knows the value of `x`, and again with the value: twice the time for each block on the way. So a
+bind on a frame is `after x k` (`afterMem`, `afterRes` for a step of the memory and a result), whose congruence rule
+takes `simp` into `x` only, and `execTo` is an instruction, the rest of its body and what follows that body, in these
+terms. A panic and an unreachable point are a `throw`, which drops what follows. A `match` on a value at the head of a
+run is reduced when the value is known (`reduceRun`), so no other arm is normalized. After `simp`, each loop of the
+step needs its own lemma. `refine` with the lemma of another loop would unfold both to compare them, so a function
+with several loops tries the lemmas `with_reducible` first (`of_loop`).
 
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
@@ -394,16 +399,14 @@ an open local, `undefined` is stored only to an open one, and no local is open w
 left. It is set by one store or assembly output of the whole, or of all of its fields, and where branches join, by each
 of them. A local whose `alloc` does not run before the first loop starts from its default ([§Labelled
 switches](#labelled-switches)), so that every state of the frame at a loop is that of a generated state.
-Refused for its cost: the fifth local in nested bodies of one function (`signed` of `c-ptr-arith`; ledger
-[`cert-nested-locals-cost`](engine-ledger.md#row-cert-nested-locals-cost)), and a local that is not allocated before the first loop, in a function with a loop that stores more than
-twice from its first store through a pointer on (an inner loop's stores do not count). `simp` takes time exponential in these steps
-([ledger](engine-ledger.md#row-cert-late-register)).
 A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
 the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
 a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
 field. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
-must also be allocated before every loop.
+must also be allocated before every loop. A loop's lemma does not say that the field with a block's address is as before,
+and the next loop starts from that field: a loop after a loop excludes a function with an escaping local (ledger
+[`cert-loop-after-loop`](engine-ledger.md#row-cert-loop-after-loop)).
 
 **Allocation point.** Native code reserves a frame in one step, before the first use of a local, so the
 function's entry is where its blocks begin ([PR1416](https://github.com/riventic/air2lean/pull/1416),
@@ -2098,7 +2101,7 @@ certificate with the first reason found:
 | Reason | Functions |
 |---|---|
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these; an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a return type outside the fragment; an overflow builtin on vectors; a local that the translator and the semantics place differently | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2508,8 +2511,6 @@ certificates, from the fixtures whose certificates the pull request changes: 214
 ledger `certificate-literal-lane-cast`), 1 is undecided (`vector-layouts/air-strided-lanes/0.15.2`, stopped after 1800 s
 on a loaded host) and 41 were not run. This is no complete run, and it says nothing about certificates outside it.
 
-Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
-
 The proofs of a module with a recursive declaration group need Lean's metadata of that module, which the translator gets
 by compiling it (`scripts/certificate-query.py`, 40 to 90 s each). Until 2027-01-01 the check left these functions out:
 the census counted them as certified, and no certificate of them was elaborated. Now the check makes these certificates
@@ -2550,6 +2551,8 @@ is an error of the run.
 * `tests/roadmap/air-semantics/LocalReasons.lean` (`lake env lean --run`): which instructions set a register local
   for a certificate (`Certificate.openReason`): a store, an output of an assembly block, `undefined` before but not after them;
   in a nested body, in branches that join, and in, before and after a loop. Its mutants: `local_mutations.py`.
+* `tests/roadmap/air-semantics/RunSteps.lean` (`lake env lean --run`): the steps that `simp` takes for a body grow with its
+  blocks by a fixed amount (`Air2Lean/SemRun.lean`), and a wrong result has no proof. Its mutants: `run_mutations.py`.
 * `tests/roadmap/air-semantics/PackedLocalCounterexample.lean`: a `packed` local whose fields are stored one by one is no
   cell with a place per field where its host has padding (big endian from 0.17): both fields stay undefined in memory.
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
@@ -2765,7 +2768,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    a union (`pointers.bumpOpt`, `variants.scale`).
 2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit big-endian target.
 3. **Wider locals and loops**: registers and escaping locals
-   allocated inside or after a loop, nested loops in a function with escaping locals.
+   allocated inside or after a loop, nested loops and a loop after a loop in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
    functions with values with undefined parts, functions whose step policy the rewrites change, and the theorems over
    all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).

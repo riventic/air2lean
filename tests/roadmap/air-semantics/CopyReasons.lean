@@ -28,7 +28,7 @@ def reason (body : List Inst) (escaping : Array InstId := #[]) : Option String :
                     body := copy ++ body.toArray ++ #[⟨99, 9, .ret (.inst 0)⟩] }
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping, byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], loops := #[], dispatches := #[] }
-  match Certificate.localsReason f shape false with
+  match Certificate.localsReason f shape with
   | .ok () => none
   | .error e => some e
 

@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -18,11 +18,11 @@ namespace Slices.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `slices.at`, `slices.bump`, `slices.bumpAt`, `slices.clear`, `slices.colorName`, `slices.copy`, `slices.copyWithin`, `slices.factorial`, `slices.failName`, `slices.fill`, `slices.indexOfScalar`, `slices.lenOr`, `slices.localArr`, `slices.prevItem`, `slices.second`, `slices.sentinelArr`, `slices.subZ`, `slices.sumMid`, `slices.sumSlice`, `slices.sumZ`, `slices.total`
+/-! Certified: `slices.at`, `slices.bump`, `slices.bumpAt`, `slices.clear`, `slices.colorName`, `slices.copy`, `slices.copyWithin`, `slices.factorial`, `slices.failName`, `slices.fill`, `slices.indexOfScalar`, `slices.lenOr`, `slices.localArr`, `slices.prevItem`, `slices.reverse`, `slices.second`, `slices.sentinelArr`, `slices.subZ`, `slices.sumMid`, `slices.sumSlice`, `slices.sumZ`, `slices.total`
 
 Outside the certificate fragment:
 
-* `slices.reverse`: inst 10: a register local set late in a function with a loop
+(none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
@@ -19175,6 +19175,17 @@ theorem policy_prevItem : program.ticked "slices.prevItem" = true := congrArg _r
 theorem entry_prevItem : program.entryTicked "slices.prevItem" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_prevItem
 theorem frame_prevItem : program.framed "slices.prevItem" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_prevItem
 
+/-- The decoded canonical AIR of `slices.reverse` in the original program. -/
+def air_reverse : _root_.Air2Lean.Func := source_14
+
+theorem lookup_reverse : program.lookup "slices.reverse" = some air_reverse :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 14 rfl rfl
+theorem tick_reverse : program.tickPolicy "slices.reverse" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 rfl
+theorem policy_reverse : program.ticked "slices.reverse" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_reverse
+theorem entry_reverse : program.entryTicked "slices.reverse" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_reverse
+theorem frame_reverse : program.framed "slices.reverse" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_reverse
+
 /-- The decoded canonical AIR of `slices.second` in the original program. -/
 def air_second : _root_.Air2Lean.Func := source_15
 
@@ -19534,6 +19545,100 @@ attribute [local air_sem] air_localArr_reg1 air_localArr_copy1
 theorem air_prevItem_slots : slotsOf air_prevItem = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_prevItem_slots
 
+theorem air_reverse_name : air_reverse.name = "slices.reverse" := rfl
+theorem air_reverse_dialect : air_reverse.dialect = { version := Air2Lean.ZigVersion.v0_17_1, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "adx", "aes", "allow_light_256_bit", "avx", "avx2", "avx512bf16", "avx512bitalg", "avx512bw", "avx512cd", "avx512dq", "avx512f", "avx512ifma", "avx512vbmi", "avx512vbmi2", "avx512vl", "avx512vnni", "avx512vpopcntdq", "bmi", "bmi2", "branchfusion", "clflushopt", "clwb", "clzero", "cmov", "crc32", "cx16", "cx8", "f16c", "fast_15bytenop", "fast_bextr", "fast_dpwssd", "fast_imm16", "fast_lzcnt", "fast_movbe", "fast_scalar_fsqrt", "fast_scalar_shift_masks", "fast_variable_perlane_shuffle", "fast_vector_fsqrt", "fma", "fsgsbase", "fsrm", "fxsr", "gfni", "idivq_to_divl", "invpcid", "lzcnt", "macrofusion", "mmx", "movbe", "mwaitx", "nopl", "pclmul", "pku", "popcnt", "prfchw", "rdpid", "rdpru", "rdrnd", "rdseed", "sahf", "sbb_dep_breaking", "sha", "shstk", "smap", "smep", "sse", "sse2", "sse3", "sse4_1", "sse4_2", "sse4a", "ssse3", "vaes", "vpclmulqdq", "vzeroupper", "wbnoinvd", "x87", "xsave", "xsavec", "xsaveopt", "xsaves"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_reverse_body : air_reverse.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨73, 1, (.line 2)⟩,
+    ⟨1, 1, (.block #[⟨74, 1, (.line 2)⟩,
+    ⟨2, 5, (.sliceLen (.inst 0))⟩,
+    ⟨3, 6, (.bitcast false (.inst 2))⟩,
+    ⟨4, 7, (.cmp .eq (.inst 3) (.int 6 (0 : Int)))⟩,
+    ⟨5, 8, (.condBr (.inst 4) #[⟨75, 1, (.line 2)⟩,
+    ⟨6, 8, (.ret .void)⟩] #[⟨7, 8, (.br 1 .void)⟩])⟩])⟩,
+    ⟨76, 1, (.line 3)⟩,
+    ⟨8, 9, .alloc⟩,
+    ⟨9, 1, (.store (.inst 8) (.int 5 (0 : Int)))⟩,
+    ⟨77, 1, (.dbg (some "i") (some (.inst 8)))⟩,
+    ⟨78, 1, (.line 4)⟩,
+    ⟨10, 9, .alloc⟩,
+    ⟨79, 1, (.line 4)⟩,
+    ⟨11, 5, (.sliceLen (.inst 0))⟩,
+    ⟨80, 1, (.line 4)⟩,
+    ⟨12, 5, (.arith .sub .checked (.inst 11) (.int 5 (1 : Int)))⟩,
+    ⟨13, 1, (.store (.inst 10) (.inst 12))⟩,
+    ⟨81, 1, (.dbg (some "j") (some (.inst 10)))⟩,
+    ⟨14, 1, (.block #[⟨15, 8, (.loop #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.dbg (some "t") (some (.inst 32)))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨88, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨90, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨91, 1, (.line 12)⟩,
+    ⟨92, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨93, 1, (.line 5)⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨95, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨97, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩])⟩])⟩,
+    ⟨72, 8, (.ret .void)⟩] := rfl
+theorem air_reverse_types : air_reverse.types = #[(.ptr "slice" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" true 5), (.int false 64), (.int false 64), .bool, .noreturn, (.ptr "one" false 5), (.other "fn (usize, usize) noreturn"), (.ptr "one" false 12), (.int false 32)] := rfl
+theorem air_reverse_layouts : air_reverse.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_reverse_params : air_reverse.params = #[0] := rfl
+theorem air_reverse_abiCalls : air_reverse.abiCalls = #[] := (rfl)
+theorem air_reverse_ioModel : air_reverse.ioModel = .std := rfl
+attribute [local air_sem] air_reverse_name air_reverse_dialect air_reverse_body air_reverse_types air_reverse_layouts air_reverse_params air_reverse_abiCalls air_reverse_ioModel
+
+
+theorem air_reverse_slots : slotsOf air_reverse = [] := slotsOf_flat 8 (by decide +kernel)
+theorem air_reverse_reg8 : regAlloc air_reverse 8 9 = true := regAlloc_flat 8 (by decide +kernel)
+theorem air_reverse_reg10 : regAlloc air_reverse 10 9 = true := regAlloc_flat 8 (by decide +kernel)
+attribute [local air_sem ↓] air_reverse_slots air_reverse_reg8 air_reverse_reg10
+attribute [local air_sem] air_reverse_reg8 air_reverse_reg10
+
 theorem air_second_slots : slotsOf air_second = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_second_slots
 
@@ -19767,6 +19872,7 @@ def table : Table := [
   "slices.lenOr",
   "slices.localArr",
   "slices.prevItem",
+  "slices.reverse",
   "slices.second",
   "slices.sentinelArr",
   "slices.subZ",
@@ -19801,6 +19907,8 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
     (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64)),
   ("slices.prevItem", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr)),
+  ("slices.reverse", fun args =>
+    (fun _ => Value.void) <$> Slices.reverse ((args.getD 0 .void).toSlice)),
   ("slices.second", fun args =>
     (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr)),
   ("slices.sentinelArr", fun args =>
@@ -19811,7 +19919,7 @@ def genArms : List (String × (List Value → Zig.MemM Value)) := [
     (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr))]
 
 theorem gen_names : (genArms.map (·.1)).Nodup :=
-  names_of (names := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumZ"]) rfl (by decide +kernel)
+  names_of (names := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.reverse", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumZ"]) rfl (by decide +kernel)
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
@@ -19858,18 +19966,21 @@ def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
 @[local air_sem] theorem gen_at_13 (args : List Value) : gen "slices.prevItem" args =
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 13 rfl args
-@[local air_sem] theorem gen_at_14 (args : List Value) : gen "slices.second" args =
-    (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr) :=
+@[local air_sem] theorem gen_at_14 (args : List Value) : gen "slices.reverse" args =
+    (fun _ => Value.void) <$> Slices.reverse ((args.getD 0 .void).toSlice) :=
   answer_at gen_names 14 rfl args
-@[local air_sem] theorem gen_at_15 (args : List Value) : gen "slices.sentinelArr" args =
-    (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64) :=
+@[local air_sem] theorem gen_at_15 (args : List Value) : gen "slices.second" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr) :=
   answer_at gen_names 15 rfl args
-@[local air_sem] theorem gen_at_16 (args : List Value) : gen "slices.subZ" args =
-    (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) :=
+@[local air_sem] theorem gen_at_16 (args : List Value) : gen "slices.sentinelArr" args =
+    (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64) :=
   answer_at gen_names 16 rfl args
-@[local air_sem] theorem gen_at_17 (args : List Value) : gen "slices.sumZ" args =
-    (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr) :=
+@[local air_sem] theorem gen_at_17 (args : List Value) : gen "slices.subZ" args =
+    (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) :=
   answer_at gen_names 17 rfl args
+@[local air_sem] theorem gen_at_18 (args : List Value) : gen "slices.sumZ" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 18 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `slices.at`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -20298,6 +20409,259 @@ theorem prevItem_fix (args : List Value)
   rw [prevItem_step gen v0.toPtr]
   simp only [air_sem]
 
+
+/-- The generated exits of `slices.reverse` as AIR exits. -/
+def enc_reverse : Slices.reverseExit → Exit
+  | .ret => .ret .void
+  | .br1 => .br 1 .void
+  | .br27 => .br 27 .void
+  | .br36 => .br 36 .void
+  | .br45 => .br 45 .void
+  | .br55 => .br 55 .void
+  | .br23 => .br 23 .void
+  | .br16 => .br 16 .void
+  | .br14 => .br 14 .void
+  | .rep15 => .rep 15
+
+set_option maxHeartbeats 4800000 in
+set_option maxRecDepth 1664 in
+theorem reverse_loop15_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Slice)
+    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 [])) (s : Slices.reverseLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.dbg (some "t") (some (.inst 32)))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨88, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨90, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨91, 1, (.line 12)⟩,
+    ⟨92, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨93, 1, (.line 5)⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨95, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨97, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))).run m =
+      ((fun r => (enc_reverse r.1, (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 r.2.i))) 10 (some (Value.int false 64 r.2.j))))) <$> (Slices.reverse.loop15 x0).run s).run m := by
+  conv => rhs; rw [Slices.reverse.loop15]
+  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, h0, h8, h10, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+theorem reverse_loop15_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Slice)
+    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 [])) (s : Slices.reverseLocals) :
+    (execLoop ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ 15 #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.dbg (some "t") (some (.inst 32)))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨88, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨90, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨91, 1, (.line 12)⟩,
+    ⟨92, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨93, 1, (.line 5)⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨95, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨97, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩] env).run (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))) =
+      mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$> (Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s := by
+  unfold execLoop
+  exact loop_comm _ _ (Exit.again 15) Slices.reverse.again15 enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
+    (fun s => StateT.ext fun m => reverse_loop15_body call args slots env st x0 h0 h8 h10 s m)
+    (by intro e; cases e <;> rfl) s
+
+theorem reverse_loop15_exits (x0 : Zig.Slice) (s : Slices.reverseLocals) (m : Zig.Mem) (r : (Slices.reverseExit × Slices.reverseLocals) × Zig.Mem)
+    (hr : (((Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s).run m).run = some (.ok r)) :
+    Exit.again 15 (enc_reverse r.1.1) = false ∧ exitOk [14] [] (enc_reverse r.1.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice x0)) 8 9 (.cell 8 9 [])) 10 9 (.cell 10 9 []))
+  exact ok_transfer (F := fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell ({} : Frame) 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
+    (reverse_loop15_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (execLoop_ok _ 15 _ env [14] [] (by simp [wfBody, wfInst, wfCases])) m r hr
+
+theorem reverse_loop15 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.dbg (some "t") (some (.inst 32)))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨88, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨90, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨91, 1, (.line 12)⟩,
+    ⟨92, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨93, 1, (.line 5)⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨95, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨97, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩])
+    (h0 : env 0 = some (0, (Value.slice (Value.toSlice (env.val 0))))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 []))
+    (hc8 : st.cells 8 = some (Value.int false 64 (Value.toBV 64 (st.cell 8)))) (hc10 : st.cells 10 = some (Value.int false 64 (Value.toBV 64 (st.cell 10)))) :
+    (execLoop ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ 15 B env).run st =
+      mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$>
+        (Zig.loop (Slices.reverse.loop15 (Value.toSlice (env.val 0))) Slices.reverse.again15).run { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) } := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.i))) 10 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.j))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc8, Frame.setCell_eq _ _ _ hc10]
+  conv => lhs; rw [← e]
+  exact reverse_loop15_comm call args slots env st (Value.toSlice (env.val 0)) h0 h8 h10 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }
+
+set_option maxHeartbeats 6200000 in
+set_option maxRecDepth 2080 in
+/-- `slices.reverse`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem reverse_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) :
+    (execFunc program call air_reverse [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
+  conv => rhs; rw [Slices.reverse]
+  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, reverse_loop15, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr_ok _ _ (fun r hr => reverse_loop15_exits _ _ _ r hr) ?_
+       rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, reverse_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+theorem reverse_fix (args : List Value)
+    (h : argsOk air_reverse air_reverse.params.toList args = true) :
+    execFunc program gen air_reverse args = gen "slices.reverse" args := by
+  replace h : argsOk air_reverse [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "slice" false 12) v0 = true := h0
+  rw [valOk_slice h0]
+  refine StateT.ext fun m => ?_
+  rw [reverse_step gen v0.toSlice]
+  simp only [air_sem]
+
 set_option maxHeartbeats 400000 in
 /-- `slices.second`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem second_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -20522,7 +20886,7 @@ theorem sumZ_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_clear] at hp; cases hp; exact clear_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_copy] at hp; cases hp; exact copy_fix args ha), (by intro f args hp ha; rw [lookup_copyWithin] at hp; cases hp; exact copyWithin_fix args ha), (by intro f args hp ha; rw [lookup_factorial] at hp; cases hp; exact factorial_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_fill] at hp; cases hp; exact fill_fix args ha), (by intro f args hp ha; rw [lookup_indexOfScalar] at hp; cases hp; exact indexOfScalar_fix args ha), (by intro f args hp ha; rw [lookup_lenOr] at hp; cases hp; exact lenOr_fix args ha), (by intro f args hp ha; rw [lookup_localArr] at hp; cases hp; exact localArr_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sentinelArr] at hp; cases hp; exact sentinelArr_fix args ha), (by intro f args hp ha; rw [lookup_subZ] at hp; cases hp; exact subZ_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_clear] at hp; cases hp; exact clear_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_copy] at hp; cases hp; exact copy_fix args ha), (by intro f args hp ha; rw [lookup_copyWithin] at hp; cases hp; exact copyWithin_fix args ha), (by intro f args hp ha; rw [lookup_factorial] at hp; cases hp; exact factorial_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_fill] at hp; cases hp; exact fill_fix args ha), (by intro f args hp ha; rw [lookup_indexOfScalar] at hp; cases hp; exact indexOfScalar_fix args ha), (by intro f args hp ha; rw [lookup_lenOr] at hp; cases hp; exact lenOr_fix args ha), (by intro f args hp ha; rw [lookup_localArr] at hp; cases hp; exact localArr_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sentinelArr] at hp; cases hp; exact sentinelArr_fix args ha), (by intro f args hp ha; rw [lookup_subZ] at hp; cases hp; exact subZ_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -20697,6 +21061,18 @@ theorem prevItem_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.prevItem p0).run m)
       ((runOn program table "slices.prevItem" [(Value.ptr p0)]).run m) :=
   rel_of_eq (prevItem_run p0 m).symm
+
+/-- `slices.reverse` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem reverse_run (p0 : Zig.Slice) (m : Zig.Mem) :
+    (runOn program table "slices.reverse" [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
+  rw [runOn_of_lookup (by decide) lookup_reverse]
+  exact reverse_step _ p0 m
+
+theorem reverse_complete (p0 : Zig.Slice) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m)
+      ((runOn program table "slices.reverse" [(Value.slice p0)]).run m) :=
+  rel_of_eq (reverse_run p0 m).symm
 
 /-- `slices.second` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem second_run (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -21203,6 +21579,7 @@ def callers : Table := [
 * `slices.lenOr` raw: `⊑`
 * `slices.localArr` raw: `≼`, up to illegal behaviour before
 * `slices.prevItem` raw: `≼`, up to illegal behaviour before
+* `slices.reverse` raw: `≼`, up to illegal behaviour before
 * `slices.second` raw: `≼`, up to illegal behaviour before
 * `slices.sentinelArr` raw: `≼`, up to illegal behaviour before
 * `slices.subZ` raw: `⊑`
@@ -21846,6 +22223,9 @@ def rawSteps_12 : List Step := [(.drop [] [(21, .pair false), (24, .pair false)]
 /-- The steps from `raw_13` to `source_13`. -/
 def rawSteps_13 : List Step := [(.copies [6, 7, 8, 10]), (.drop [] [(11, .pair false)] (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 0 (.node .nil 3 2 (.node .nil 4 2 .nil))) 5 0 (.node (.node .nil 9 2 (.node .nil 11 6 .nil)) 12 1 (.node .nil 13 2 (.node .nil 14 7 .nil))))), (.rename (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 1 (.node .nil 3 6 .nil))) 4 7 (.node (.node .nil 5 2 (.node .nil 9 8 .nil)) 12 3 (.node .nil 13 9 (.node .nil 14 4 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 5 (.node .nil 3 12 .nil))) 4 14 (.node (.node .nil 5 1 (.node .nil 6 3 .nil)) 7 4 (.node .nil 8 9 (.node .nil 9 13 .nil)))) 10)]
 
+/-- The steps from `raw_14` to `source_14`. -/
+def rawSteps_14 : List Step := [(.copies [1, 2, 3, 8, 23, 41, 55, 66, 80]), (.drop [] [(49, .pair true), (74, .pair true)] (.node (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 4 1 .nil)) 5 1 (.node .nil 6 1 (.node .nil 7 5 .nil))) 9 6 (.node (.node .nil 10 7 (.node .nil 11 1 .nil)) 12 8 (.node .nil 13 8 (.node .nil 14 8 .nil)))) 15 1 (.node (.node (.node .nil 16 9 (.node .nil 17 1 .nil)) 18 1 (.node .nil 19 1 (.node .nil 20 9 .nil))) 21 1 (.node (.node .nil 22 5 (.node .nil 24 1 .nil)) 25 5 (.node (.node .nil 26 1 .nil) 27 1 (.node .nil 28 1 .nil))))) 29 8 (.node (.node (.node (.node .nil 30 1 (.node .nil 31 1 .nil)) 32 5 (.node .nil 33 5 (.node .nil 34 6 .nil))) 35 6 (.node (.node .nil 36 7 (.node .nil 37 1 .nil)) 38 1 (.node .nil 39 5 (.node .nil 40 1 .nil)))) 42 5 (.node (.node (.node .nil 43 7 (.node .nil 44 8 .nil)) 45 8 (.node .nil 46 1 (.node .nil 47 8 .nil))) 48 8 (.node (.node .nil 49 11 (.node .nil 50 12 .nil)) 51 1 (.node (.node .nil 52 1 .nil) 53 5 (.node .nil 54 1 .nil)))))) 56 5 (.node (.node (.node (.node (.node .nil 57 7 (.node .nil 58 8 .nil)) 59 8 (.node .nil 60 1 (.node .nil 61 8 .nil))) 62 8 (.node (.node .nil 63 11 (.node .nil 64 5 .nil)) 65 1 (.node .nil 67 5 (.node .nil 68 7 .nil)))) 69 8 (.node (.node (.node .nil 70 8 (.node .nil 71 1 .nil)) 72 8 (.node .nil 73 8 (.node .nil 74 11 .nil))) 75 12 (.node (.node .nil 76 1 (.node .nil 77 1 .nil)) 78 5 (.node (.node .nil 79 1 .nil) 81 5 (.node .nil 82 7 .nil))))) 83 8 (.node (.node (.node (.node .nil 84 8 (.node .nil 85 1 .nil)) 86 8 (.node .nil 87 8 (.node .nil 88 11 .nil))) 89 1 (.node (.node .nil 90 1 (.node .nil 91 1 .nil)) 92 8 (.node (.node .nil 93 1 .nil) 95 1 (.node .nil 96 5 .nil)))) 97 1 (.node (.node (.node .nil 98 5 (.node .nil 99 1 .nil)) 100 1 (.node .nil 101 5 (.node .nil 102 1 .nil))) 103 5 (.node (.node .nil 104 1 (.node .nil 106 8 .nil)) 107 8 (.node (.node .nil 108 8 .nil) 109 8 (.node .nil 110 8 .nil)))))))), (.rename (.node (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 4 73 .nil)) 5 1 (.node .nil 6 74 (.node .nil 7 2 .nil))) 9 3 (.node (.node .nil 10 4 (.node .nil 11 75 .nil)) 12 6 (.node .nil 13 7 (.node .nil 14 5 .nil)))) 15 76 (.node (.node (.node .nil 16 8 (.node .nil 17 9 .nil)) 18 77 (.node .nil 19 78 (.node .nil 20 10 .nil))) 21 79 (.node (.node .nil 22 11 (.node .nil 24 80 .nil)) 25 12 (.node .nil 26 13 (.node .nil 27 81 .nil))))) 28 14 (.node (.node (.node (.node .nil 29 15 (.node .nil 30 16 .nil)) 31 82 (.node .nil 32 17 (.node .nil 33 18 .nil))) 34 19 (.node (.node .nil 35 20 (.node .nil 36 21 .nil)) 37 23 (.node .nil 38 83 (.node .nil 39 24 .nil)))) 40 84 (.node (.node (.node .nil 42 25 (.node .nil 43 26 .nil)) 44 30 (.node .nil 45 31 (.node .nil 46 27 .nil))) 47 28 (.node (.node .nil 48 29 (.node .nil 50 32 .nil)) 51 85 (.node (.node .nil 52 86 .nil) 53 33 (.node .nil 54 87 .nil)))))) 56 34 (.node (.node (.node (.node (.node .nil 57 35 (.node .nil 58 39 .nil)) 59 40 (.node .nil 60 36 (.node .nil 61 37 .nil))) 62 38 (.node (.node .nil 63 41 (.node .nil 64 42 .nil)) 65 88 (.node .nil 67 43 (.node .nil 68 44 .nil)))) 69 48 (.node (.node (.node .nil 70 49 (.node .nil 71 45 .nil)) 72 46 (.node .nil 73 47 (.node .nil 75 50 .nil))) 76 51 (.node (.node .nil 77 89 (.node .nil 78 52 .nil)) 79 90 (.node (.node .nil 81 53 .nil) 82 54 (.node .nil 83 58 .nil))))) 84 59 (.node (.node (.node (.node .nil 85 55 (.node .nil 86 56 .nil)) 87 57 (.node .nil 88 60 (.node .nil 89 61 .nil))) 90 91 (.node (.node .nil 91 92 (.node .nil 92 62 .nil)) 93 93 (.node .nil 95 94 (.node .nil 96 63 .nil)))) 97 95 (.node (.node (.node .nil 98 64 (.node .nil 99 65 .nil)) 100 96 (.node .nil 101 66 (.node .nil 102 97 .nil))) 103 67 (.node (.node .nil 104 68 (.node .nil 106 69 .nil)) 107 70 (.node (.node .nil 108 22 .nil) 109 71 (.node .nil 110 72 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 5 .nil)) 2 7 (.node .nil 3 9 (.node .nil 4 10 .nil))) 5 14 (.node (.node .nil 6 12 (.node .nil 7 13 .nil)) 8 16 (.node .nil 9 17 (.node .nil 10 20 .nil)))) 11 22 (.node (.node (.node .nil 12 25 (.node .nil 13 26 .nil)) 14 28 (.node .nil 15 29 (.node .nil 16 30 .nil))) 17 32 (.node (.node .nil 18 33 (.node .nil 19 34 .nil)) 20 35 (.node .nil 21 36 (.node .nil 22 108 .nil))))) 23 37 (.node (.node (.node (.node .nil 24 39 (.node .nil 25 42 .nil)) 26 43 (.node .nil 27 46 (.node .nil 28 47 .nil))) 29 48 (.node (.node .nil 30 44 (.node .nil 31 45 .nil)) 32 50 (.node .nil 33 53 (.node .nil 34 56 .nil)))) 35 57 (.node (.node (.node .nil 36 60 (.node .nil 37 61 .nil)) 38 62 (.node .nil 39 58 (.node .nil 40 59 .nil))) 41 63 (.node (.node .nil 42 64 (.node .nil 43 67 .nil)) 44 68 (.node (.node .nil 45 71 .nil) 46 72 (.node .nil 47 73 .nil)))))) 48 69 (.node (.node (.node (.node (.node .nil 49 70 (.node .nil 50 75 .nil)) 51 76 (.node .nil 52 78 (.node .nil 53 81 .nil))) 54 82 (.node (.node .nil 55 85 (.node .nil 56 86 .nil)) 57 87 (.node .nil 58 83 (.node .nil 59 84 .nil)))) 60 88 (.node (.node (.node .nil 61 89 (.node .nil 62 92 .nil)) 63 96 (.node .nil 64 98 (.node .nil 65 99 .nil))) 66 101 (.node (.node .nil 67 103 (.node .nil 68 104 .nil)) 69 106 (.node (.node .nil 70 107 .nil) 71 109 (.node .nil 72 110 .nil))))) 73 4 (.node (.node (.node (.node .nil 74 6 (.node .nil 75 11 .nil)) 76 15 (.node .nil 77 18 (.node .nil 78 19 .nil))) 79 21 (.node (.node .nil 80 24 (.node .nil 81 27 .nil)) 82 31 (.node .nil 83 38 (.node .nil 84 40 .nil)))) 85 51 (.node (.node (.node .nil 86 52 (.node .nil 87 54 .nil)) 88 65 (.node .nil 89 77 (.node .nil 90 79 .nil))) 91 90 (.node (.node .nil 92 91 (.node .nil 93 93 .nil)) 94 95 (.node (.node .nil 95 97 .nil) 96 100 (.node .nil 97 102 .nil))))))) 98)]
+
 /-- The steps from `raw_15` to `source_15`. -/
 def rawSteps_15 : List Step := [(.copies [3, 4, 5, 7]), (.drop [] [(8, .pair false)] (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 0 .nil)) 6 2 (.node (.node .nil 8 6 .nil) 9 1 (.node .nil 10 2 (.node .nil 11 7 .nil))))), (.rename (.node (.node (.node .nil 0 0 .nil) 1 4 (.node .nil 2 1 .nil)) 6 5 (.node (.node .nil 9 2 .nil) 10 6 (.node .nil 11 3 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 9 .nil)) 3 11 (.node (.node .nil 4 1 .nil) 5 6 (.node .nil 6 10 .nil))) 7)]
 
@@ -21913,9 +22293,9 @@ theorem raw_steps_1 :
     Walk.everyBody (callsTo false []) raw_9.body.toList = true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-set_option maxHeartbeats 1172000 in
-set_option cbv.maxSteps 2030000 in
-set_option maxRecDepth 13650 in
+set_option maxHeartbeats 1096000 in
+set_option cbv.maxSteps 1840000 in
+set_option maxRecDepth 12700 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_2 :
     Walk.everyBody (callsTo false []) source_10.body.toList = true ∧
@@ -21929,30 +22309,40 @@ theorem raw_steps_2 :
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_12.body.toList = true ∧
     Walk.everyBody (callsTo false []) source_13.body.toList = true ∧
     Step.chain .ub rawSteps_13 raw_13 = Step.chain .eq [] source_13 ∧
-    Walk.everyBody (callsTo false []) raw_13.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_15.body.toList = true ∧
-    Step.chain .ub rawSteps_15 raw_15 = Step.chain .eq [] source_15 ∧
-    Walk.everyBody (callsTo false []) raw_15.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+    Walk.everyBody (callsTo false []) raw_13.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-set_option maxHeartbeats 1060000 in
-set_option cbv.maxSteps 1750000 in
-set_option maxRecDepth 12250 in
+set_option maxHeartbeats 1228000 in
+set_option cbv.maxSteps 2170000 in
+set_option maxRecDepth 14350 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_3 :
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_14.body.toList = true ∧
+    Step.chain .ub rawSteps_14 raw_14 = Step.chain .eq [] source_14 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_14.body.toList = true := by
+  refine ⟨?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 1136000 in
+set_option cbv.maxSteps 1940000 in
+set_option maxRecDepth 13200 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_4 :
+    Walk.everyBody (callsTo false []) source_15.body.toList = true ∧
+    Step.chain .ub rawSteps_15 raw_15 = Step.chain .eq [] source_15 ∧
+    Walk.everyBody (callsTo false []) raw_15.body.toList = true ∧
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_16.body.toList = true ∧
     Step.chain .ub rawSteps_16 raw_16 = Step.chain .eq [] source_16 ∧
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_16.body.toList = true ∧
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d"]) source_17.body.toList = true ∧
     Step.chain .le rawSteps_17 raw_17 = Step.chain .eq [] source_17 ∧
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d"]) raw_17.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 set_option maxHeartbeats 924000 in
 set_option cbv.maxSteps 1410000 in
 set_option maxRecDepth 10550 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_4 :
+theorem raw_steps_5 :
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "slices.sumSlice"]) source_18.body.toList = true ∧
     Step.chain .le rawSteps_18 raw_18 = Step.chain .eq [] source_18 ∧
     Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "slices.sumSlice"]) raw_18.body.toList = true ∧
@@ -21965,7 +22355,7 @@ set_option maxHeartbeats 812000 in
 set_option cbv.maxSteps 1130000 in
 set_option maxRecDepth 9150 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_5 :
+theorem raw_steps_6 :
     Walk.everyBody (callsTo false []) source_20.body.toList = true ∧
     Step.chain .ub rawSteps_20 raw_20 = Step.chain .eq [] source_20 ∧
     Walk.everyBody (callsTo false []) raw_20.body.toList = true ∧
@@ -22016,26 +22406,29 @@ theorem raw_bound_12 : Bound .ub raw_12 source_12 :=
 theorem raw_bound_13 : Bound .ub raw_13 source_13 :=
   Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_15 : Bound .ub raw_15 source_15 :=
-  Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_16 : Bound .ub raw_16 source_16 :=
+theorem raw_bound_14 : Bound .ub raw_14 source_14 :=
   Step.bound_of_chain _ _ raw_steps_3.2.1 rfl
 
-theorem raw_bound_17 : Bound .le raw_17 source_17 :=
-  Step.bound_of_chain _ _ raw_steps_3.2.2.2.2.1 rfl
-
-theorem raw_bound_18 : Bound .le raw_18 source_18 :=
+theorem raw_bound_15 : Bound .ub raw_15 source_15 :=
   Step.bound_of_chain _ _ raw_steps_4.2.1 rfl
 
-theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
+theorem raw_bound_16 : Bound .ub raw_16 source_16 :=
   Step.bound_of_chain _ _ raw_steps_4.2.2.2.2.1 rfl
 
-theorem raw_bound_20 : Bound .ub raw_20 source_20 :=
+theorem raw_bound_17 : Bound .le raw_17 source_17 :=
+  Step.bound_of_chain _ _ raw_steps_4.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_18 : Bound .le raw_18 source_18 :=
   Step.bound_of_chain _ _ raw_steps_5.2.1 rfl
 
-theorem raw_bound_21 : Bound .eq raw_21 source_21 :=
+theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
   Step.bound_of_chain _ _ raw_steps_5.2.2.2.2.1 rfl
+
+theorem raw_bound_20 : Bound .ub raw_20 source_20 :=
+  Step.bound_of_chain _ _ raw_steps_6.2.1 rfl
+
+theorem raw_bound_21 : Bound .eq raw_21 source_21 :=
+  Step.bound_of_chain _ _ raw_steps_6.2.2.2.2.1 rfl
 
 theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
   refs_of_shells rawShells
@@ -22268,6 +22661,10 @@ theorem rawLookup_13 : rawProgram.lookup "slices.prevItem" = some raw_13 :=
   _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 13 rfl rfl
 theorem rawTick_13 : rawProgram.tickPolicy "slices.prevItem" = ⟨true, false, false⟩ :=
   _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 13 rfl
+theorem rawLookup_14 : rawProgram.lookup "slices.reverse" = some raw_14 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 14 rfl rfl
+theorem rawTick_14 : rawProgram.tickPolicy "slices.reverse" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 14 rfl
 theorem rawLookup_15 : rawProgram.lookup "slices.second" = some raw_15 :=
   _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 15 rfl rfl
 theorem rawTick_15 : rawProgram.tickPolicy "slices.second" = ⟨true, false, false⟩ :=
@@ -22306,8 +22703,8 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
   run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_6.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_6.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 def rawNames_le : Table := ["slices.bump", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.lenOr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.total"]
@@ -22319,26 +22716,26 @@ theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
   run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_6.trans tick_copyWithin.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_11.trans tick_lenOr.symm, ⟨rawTick_17.trans tick_subZ.symm, ⟨rawTick_18.trans tick_sumMid.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_4.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_6.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_4.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_6.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
-def rawNames_ub : Table := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.sumZ", "slices.total"]
+def rawNames_ub : Table := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.reverse", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.sumZ", "slices.total"]
 
 def rawCalled_ub : Table := rawNames_ub
 
 set_option maxHeartbeats 600000 in
 theorem raw_run_ub {n : String} (hn : n ∈ rawNames_ub) (args : List Value) :
     RlM .ub (run rawProgram n args) (run program n args) :=
-  have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rawLookup_0, lookup_at, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpAt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_indexOfScalar, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_localArr, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_prevItem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_second, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_sentinelArr, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_sumZ, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .ub) (called := rawCalled_ub) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_at.symm, ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_2.trans tick_bumpAt.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_6.trans tick_copyWithin.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_10.trans tick_indexOfScalar.symm, ⟨rawTick_11.trans tick_lenOr.symm, ⟨rawTick_12.trans tick_localArr.symm, ⟨rawTick_13.trans tick_prevItem.symm, ⟨rawTick_15.trans tick_second.symm, ⟨rawTick_16.trans tick_sentinelArr.symm, ⟨rawTick_17.trans tick_subZ.symm, ⟨rawTick_18.trans tick_sumMid.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_20.trans tick_sumZ.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rawLookup_12, raw_steps_2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rawLookup_13, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rawLookup_15, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rawLookup_16, raw_steps_3.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rawLookup_20, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rawLookup_0, lookup_at, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpAt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_indexOfScalar, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_localArr, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_prevItem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rawLookup_14, lookup_reverse, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_second, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_sentinelArr, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_sumZ, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .ub) (called := rawCalled_ub) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_at.symm, ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_2.trans tick_bumpAt.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_6.trans tick_copyWithin.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_10.trans tick_indexOfScalar.symm, ⟨rawTick_11.trans tick_lenOr.symm, ⟨rawTick_12.trans tick_localArr.symm, ⟨rawTick_13.trans tick_prevItem.symm, ⟨rawTick_14.trans tick_reverse.symm, ⟨rawTick_15.trans tick_second.symm, ⟨rawTick_16.trans tick_sentinelArr.symm, ⟨rawTick_17.trans tick_subZ.symm, ⟨rawTick_18.trans tick_sumMid.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_20.trans tick_sumZ.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rawLookup_12, raw_steps_2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rawLookup_13, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_14, false, _, rawLookup_14, raw_steps_3.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rawLookup_15, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rawLookup_16, raw_steps_4.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_4.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rawLookup_20, raw_steps_6.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_6.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_reverse, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_4.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_6.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_6.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 set_option maxHeartbeats 600000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, lookup_reverse, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_4.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_6.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `slices.at`, as exported. -/
 theorem at_raw (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
@@ -22493,6 +22890,17 @@ theorem prevItem_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
     rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact prevItem_run p0 m
   exact (RlM.ub_at (raw_run_ub (n := "slices.prevItem") (by decide) [(Value.ptr p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.reverse`, as exported. -/
+theorem reverse_raw (p0 : Zig.Slice) (m : Zig.Mem) :
+    ((run rawProgram "slices.reverse" [(Value.slice p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.reverse" [(Value.slice p0)]).run m)
+      ((fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m) := by
+  have h : (run program "slices.reverse" [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact reverse_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.reverse") (by decide) [(Value.slice p0)]) m).imp id fun hr => h ▸ hr
 
 /-- `slices.second`, as exported. -/
 theorem second_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
