@@ -123,6 +123,14 @@ theorem future_of_valOk {v : Value} (h : valOk (.future c) v = true) : ∃ x : Z
     | exact ⟨⟨_, some _⟩, rfl⟩
     | (simp_all; done)
 
+theorem future_inv (h : f.types[t]? = some (.future c)) (hc : ∀ v, valOkIn f n c v = true → v = enc (dec v)) (v : Value)
+    (hv : valOkIn f (n + 1) t v = true) : v = Value.ofFuture enc (Value.toFuture dec v) := by
+  simp only [valOkIn, h, Bool.and_eq_true] at hv
+  obtain ⟨⟨⟨task, r⟩, rfl⟩, hr⟩ := And.imp_left future_of_valOk hv
+  cases r with
+  | none => rfl
+  | some r => exact congrArg (fun r => futureVal { task := task, result := some r }) (hc r hr)
+
 theorem Typed.future (h : f.types[t]? = some (.future c)) (hc : Typed f n c enc dec) :
     Typed f (n + 1) t (Value.ofFuture enc) (Value.toFuture dec) where
   ok_of {v} hv := by
@@ -137,12 +145,7 @@ theorem Typed.future (h : f.types[t]? = some (.future c)) (hc : Typed f n c enc 
         true_and] at hx
       have hr := hc.ok_of (v := enc r) (by rw [hx])
       simp [valOkIn, h, valOk, Value.ofFuture, Value.ofOpt, noCell_of_valOkIn _ _ _ _ hr, hr]
-  inv v hv := by
-    simp only [valOkIn, h, Bool.and_eq_true] at hv
-    obtain ⟨⟨⟨task, r⟩, rfl⟩, hr⟩ := And.imp_left future_of_valOk hv
-    cases r with
-    | none => rfl
-    | some r => exact congrArg (fun r => futureVal { task := task, result := some r }) (hc.inv r hr)
+  inv := future_inv h hc.inv
 
 theorem TypedOn.future (h : f.types[t]? = some (.future c)) (hc : TypedOn f n c enc dec ok) :
     TypedOn f (n + 1) t (Value.ofFuture enc) (Value.toFuture dec) (okFuture ok) where
@@ -158,6 +161,12 @@ theorem TypedOn.future (h : f.types[t]? = some (.future c)) (hc : TypedOn f n c 
         true_and] at hx
       have hr := hc.ok_of (v := enc r) (by rw [hx]) (by rw [hx]; exact hk)
       simp [valOkIn, h, valOk, Value.ofFuture, Value.ofOpt, noCell_of_valOkIn _ _ _ _ hr, hr]
+  inv := future_inv h hc.inv
+  test {v} hv := by
+    unfold Value.toFuture
+    split
+    · next r _ => cases r <;> simp_all [errsIn, okFuture, okOpt, Value.toOpt]; exact hc.test hv
+    · rfl
 
 /-! ## A future in memory -/
 
@@ -300,7 +309,7 @@ theorem SameTree.eq_tree {σ β : Type} {x : CM Tgt σ β} {y : CM Tgt Unit β} 
   congr 1
   simp only [StateT.run_lift, map_bind, map_pure, bind_pure]
 
-theorem asyncC_same {σ₁ σ₂ : Type} [Zig.Enc α] (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
+theorem asyncC_same {σ₁ σ₂ : Type} {_ : Zig.Enc α} (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
     SameTree (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₁ _) (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₂ _) := by
   have once : SameTree (Zig.asyncEagerC eager : CM Tgt σ₁ _) (Zig.asyncEagerC eager : CM Tgt σ₂ _) :=
     .bind (.lift _) fun _ => .pure _
@@ -321,14 +330,51 @@ def cancelTree (α : Type) [Zig.Enc α] (p : Zig.Ptr) : ConcM Tgt α := Prod.fst
 section Rows
 variable {σ : Type}
 
-theorem asyncC_tree [Zig.Enc α] (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
+theorem asyncC_tree {_ : Zig.Enc α} (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
     (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ _) = StateT.lift (asyncTree mk eager) :=
   (asyncC_same policy mk eager).eq_tree
 
-theorem awaitC_tree [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+/-! The results of a task (`<fn>_errs_ok` of a certificate) and of `Io.checkCancel`: the test `ok` holds of each. `Io.async` stores the result of a
+task that the caller runs itself, and the store needs its test (`Stored.storeEncOn`). -/
+
+section Results
+variable {β : Type} [SpawnTargets Tgt]
+
+theorem returns_checkCancel : Returns (fun r => okExcept (fun e => List.contains ["Canceled"] e) (fun _ => true) r = true)
+    (RowCall.checkCancel (Tgt := Tgt)).tree := by
+  have h : Ok (M := ConcM Tgt) (σ := Unit)
+      (fun r => okExcept (fun e => List.contains ["Canceled"] e) (fun _ => true) r = true) (Zig.checkCancelC ⟨⟩) := by
+    unfold Zig.checkCancelC
+    refine ok_bind fun _ => ?_
+    refine fun s => LoopMonad.returns_bind (LoopMonad.returns_mem fun m r hr => ?_) fun r hr => LoopMonad.returns_pure hr
+    unfold Zig.Future.takeCancel at hr
+    simp only [StateT.run_bind, StateT.run_get, pure_bind] at hr
+    split at hr
+    · cases hr; exact (by decide : List.contains ["Canceled"] "Canceled" = true)
+    · cases hr; rfl
+  rw [RowCall.tree, map_eq_pure_bind]
+  exact LoopMonad.returns_bind (h ()) fun _ hr => LoopMonad.returns_pure hr
+
+theorem returns_async {ok : α → Bool} {e : Zig.Enc α} {mk : Zig.Ptr → Tgt} {x : ConcM Tgt α}
+    (h : Returns (fun r => ok r = true) x) : Returns (fun r => okFuture ok r = true) (@asyncTree Tgt α e mk x) := by
+  have once : Ok (M := ConcM Tgt) (σ := Unit) (fun r => okFuture ok r = true) (Zig.asyncEagerC x) :=
+    ok_bind' (Q := fun r => ok r = true) (fun _ => LoopMonad.returns_bind h fun _ hr => LoopMonad.returns_pure hr)
+      fun _ hr => ok_pure hr
+  have all : Ok (M := ConcM Tgt) (σ := Unit) (fun r => okFuture ok r = true) (Zig.asyncWithPolicyC .available mk x) := by
+    unfold Zig.asyncWithPolicyC Zig.asyncOutcomeC Zig.asyncC
+    refine ok_bind fun (choice : Nat) => ok_ite once (ok_bind fun slot => ok_bind fun r => ?_)
+    cases r with
+    | ok tid => exact ok_bind fun _ => ok_pure rfl
+    | error _ => exact ok_bind fun _ => once
+  rw [asyncTree, map_eq_pure_bind]
+  exact LoopMonad.returns_bind (all ()) fun _ hr => LoopMonad.returns_pure hr
+
+end Results
+
+theorem awaitC_tree {_ : Zig.Enc α} (io : Zig.Io) (p : Zig.Ptr) :
     (Zig.awaitC io p : CM Tgt σ α) = StateT.lift (awaitTree α p) := (awaitC_same io p).eq_tree
 
-theorem cancelC_tree [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+theorem cancelC_tree {_ : Zig.Enc α} (io : Zig.Io) (p : Zig.Ptr) :
     (Zig.cancelC io p : CM Tgt σ α) = StateT.lift (cancelTree α p) := (cancelC_same io p).eq_tree
 
 variable {d : Zig.Enc Value} {e : Zig.Enc α}

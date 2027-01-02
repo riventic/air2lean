@@ -799,6 +799,9 @@ theorem agreesS_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
           agreesS_bind (agreesS_modify _) fun _ => ih
   unfold asmStep
   split
+  -- A stop has no meaning in a body over memory only.
+  · exact agreesS_liftR (stuck : Result Value)
+  split
   · exact agreesS_bind agreesS_get fun _ => agreesS_bind (agreesS_liftMem (ReadCongr.evalAsm ..).agrees) fun _ =>
       agreesS_bind (hwrites _) fun _ => agreesS_pure _
   · exact agreesS_liftR _
@@ -1018,8 +1021,8 @@ theorem Agrees.of_below {x x' y : MemM α} (hx : Lean.Order.PartialOrder.rel x' 
   | refl => exact h.weaken
 
 /-- **A callee of a slice.** The generated caller reads the slice `s` and goes on with its items `a`;
-the interpreter's callee has read nothing yet. -/
-theorem RelN.readSlice {β : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice} {x : Result (β × Mem)}
+the interpreter's callee has read nothing yet. The dictionary is the one of the caller's read. -/
+theorem RelN.readSlice {β : Type} {_ : Enc α} [DecodesUb α] {al : Nat} {s : Slice} {x : Result (β × Mem)}
     {k : Array α → MemM β} {m m' : Mem} (hn : Near m m')
     (h : ∀ a m', Near m m' → readAt m (Zig.readSlice α al s) = pure a →
       RelN ReadErr l r x ((k a).run m')) :

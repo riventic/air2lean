@@ -97,6 +97,20 @@ theorem checkCopyLen_wide (h : w ≤ 64) (a b : BitVec w) :
     Zig.checkCopyLen a b = Zig.checkCopyLen (a.setWidth 64) (b.setWidth 64) := by
   simp only [Zig.checkCopyLen, ← BitVec.toNat_inj, toNat_wide h]
 
+/-! ## Slices whose items the caller read -/
+
+theorem readSliceOf_wide (h : w ≤ 64) {_ : Zig.Enc α} (al : Nat) (s : Zig.SliceOf w) :
+    Zig.readSliceOf α al s = Zig.readSlice α al ⟨s.ptr, s.len.setWidth 64⟩ := by
+  simp only [Zig.readSliceOf, Zig.readSlice, toNat_wide h]
+
+theorem indexOf_wide (h : w ≤ 64) (a : Array α) (k : BitVec w) : Zig.indexOf a k = Zig.index a (k.setWidth 64) := by
+  simp only [Zig.indexOf, Zig.index, toNat_wide h]
+
+/-- The length of the items is the length of the slice that they are read from. -/
+theorem lenOf_wide {a : Array α} {len : BitVec w} (h : w ≤ 64) (ha : a.size = (len.setWidth 64).toNat) :
+    Zig.lenOf w a = len := by
+  rw [Zig.lenOf, ha, toNat_wide h, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
 end
 
 /-- The width of a literal: `simp` computes the remainder. -/
@@ -149,5 +163,62 @@ variable {α : Type}
   setWidth_ofNat 64 32 n
 
 end
+
+/-- A `usize` of a 32-bit target is no 64-bit integer: the first test of the interpreter's `slice_len`. -/
+@[air_sem] theorem usize32_ne : ((false, 32) == (false, 64)) = false := rfl
+@[air_sem] theorem some_usize32_ne : (some (false, 32) == some (false, 64)) = false := rfl
+
+/-! ## Slices of a 32-bit target
+
+A `Zig.Slice32` of the generated code is `wideSlice` of it in the interpreter, whose length is always a `u32`
+(`sliceFits`). -/
+
+/-- The slice of a 32-bit target that a value holds, the inverse of `Value.slice (wideSlice s)`. -/
+def Value.toSlice32 (v : Value) : Zig.Slice32 := ⟨v.toSlice.ptr, v.toSlice.len.setWidth 32⟩
+
+@[air_sem] theorem wideSlice_ptr (s : Zig.Slice32) : (wideSlice s).ptr = s.ptr := rfl
+@[air_sem] theorem wideSlice_len (s : Zig.Slice32) : (wideSlice s).len = s.len.setWidth 64 := rfl
+@[air_sem] theorem wideSlice_mk (p : Zig.Ptr) (n : BitVec 32) : wideSlice ⟨p, n⟩ = ⟨p, n.setWidth 64⟩ := rfl
+@[air_sem] theorem toSlice32_slice (s : Zig.Slice) : (Value.slice s).toSlice32 = ⟨s.ptr, s.len.setWidth 32⟩ := rfl
+/-- Decoding undoes the encoding. Before `toSlice32_slice`, which would leave a pair of the two parts. -/
+@[air_sem high] theorem toSlice32_wide (s : Zig.Slice32) : (Value.slice (wideSlice s)).toSlice32 = s := by
+  rw [toSlice32_slice, wideSlice_len, narrow_32]; rfl
+
+/-- The length of a slice of a 32-bit target is a `u32`: what `sliceFits` asks. -/
+@[air_sem] theorem wide_fits (k : BitVec 32) : ((k.setWidth 64).toNat < 4294967296) = True :=
+  eq_true (toNat_wide (by decide) k ▸ k.isLt)
+/-- The same of the slice. `↓`: as a premise (`typed_<d>_ok`) the test needs a proof about `wideSlice s` itself, and
+after `wideSlice_len`, a step without a proof, `simp` would have one about the widened length. -/
+@[air_sem ↓] theorem wideSlice_fits (s : Zig.Slice32) : ((wideSlice s).len.toNat < 4294967296) = True :=
+  wide_fits s.len
+theorem toNat_wide32 (k : BitVec 32) : (k.setWidth 64).toNat = k.toNat := toNat_wide (by decide) k
+
+@[air_sem] theorem optIsSome_ofOptSlice32 (o : Option Zig.Slice32) :
+    (Value.ofOpt (fun s => .slice (wideSlice s)) o).optIsSome true = Zig.optPtrIsSome (o.map (·.ptr)) := by
+  cases o <;> rfl
+
+@[air_sem] theorem readSliceOf_32 {α : Type} {_ : Zig.Enc α} (al : Nat) (s : Zig.Slice32) :
+    Zig.readSliceOf α al s = Zig.readSlice α al (wideSlice s) := readSliceOf_wide (by decide) al s
+@[air_sem] theorem indexOf_32 {α : Type} (a : Array α) (k : BitVec 32) :
+    Zig.indexOf a k = Zig.index a (k.setWidth 64) := indexOf_wide (by decide) a k
+/-- The length of a pure function's array argument (`len_of_size`). -/
+theorem lenOf_of_size {α : Type} {a : Array α} {s : Zig.Slice32} (h : a.size = (wideSlice s).len.toNat) :
+    Zig.lenOf 32 a = s.len := lenOf_wide (by decide) h
+
+/-- A slice argument of a 32-bit target: its length is a `u32`. -/
+theorem valOk_slice32 {f : Func} {n : Nat} {t u : TyId} {c : Bool} {v : Value} (h : valOkIn f (n + 1) t v = true)
+    (ht : f.types[t]? = some (.ptr "slice" c u)) (hw : f.dialect.ptrBytes = 4) :
+    v = .slice (wideSlice v.toSlice32) := by
+  simp only [valOkIn, ht, Bool.and_eq_true] at h
+  have hv := valOk_slice h.2
+  rw [hv] at h ⊢
+  have hl : v.toSlice.len.toNat < 2 ^ 32 := by simpa [sliceFits, hw] using h.1
+  rw [toSlice32_slice, wideSlice_mk]
+  refine congrArg Value.slice ?_
+  cases hs : v.toSlice with
+  | mk p l =>
+    rw [hs] at hl
+    refine congrArg (Zig.Slice.mk p) (BitVec.eq_of_toNat_eq ?_)
+    rw [toNat_wide32, BitVec.toNat_setWidth, Nat.mod_eq_of_lt hl]
 
 end Air2Lean.Sem

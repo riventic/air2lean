@@ -336,6 +336,29 @@ theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α
   simp only [List.size_toArray, List.length_map] at hi
   simp [List.getD, hi]
 
+/-! A predicate of a vector's value, as one of its lanes (as `noCell_ofOpt`). -/
+
+@[air_sem] theorem lanesAll_true {α : Type} {n : Nat} (v : Vec α n) : (v.lanes.toList.all fun _ => true) = true := by simp
+
+/-- The number of parts of a vector's value, as `count_ofArr`. -/
+@[air_sem] theorem count_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
+    (Value.ofVec enc v).items?.map (·.length) = some n := by
+  simp only [Value.ofVec, Value.items?_ofList, Option.map_some, List.length_map, Vector.length_toList]
+
+@[air_sem] theorem noCell_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
+    (Value.ofVec enc v).noCell = v.lanes.toList.all fun a => (enc a).noCell := by
+  unfold Value.ofVec
+  induction v.lanes.toList with
+  | nil => rfl
+  | cons a as ih => simp only [List.map_cons, Value.ofList, Value.noCell, List.all_cons, ih]
+
+theorem noPtr_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
+    (Value.ofVec enc v).noPtr = v.lanes.toList.all fun a => (enc a).noPtr := by
+  unfold Value.ofVec
+  induction v.lanes.toList with
+  | nil => rfl
+  | cons a as ih => simp only [List.map_cons, Value.ofList, Value.noPtr, List.all_cons, ih]
+
 /-- A vector has no arm of its own in `storeAs`. -/
 @[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
     (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)

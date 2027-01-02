@@ -51,7 +51,7 @@ theorem Typed.items_ok (hc : Typed f m c enc dec) {v : Value} (h : Value.ofArr e
   simpa using congrArg enc hd.symm
 
 /-- Conversely, `n` items of the type are the encoding of their decoding. -/
-theorem Typed.items_inv (hc : Typed f m c enc dec) {v : Value}
+theorem items_inv (hc : ∀ x, valOkIn f m c x = true → x = enc (dec x)) {v : Value}
     (h : (v.hasCount n && (v.items?.getD []).all fun x => valOkIn f m c x) = true) :
     v = Value.ofArr enc (v.toArr n dec) := by
   obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
@@ -69,7 +69,7 @@ theorem Typed.items_inv (hc : Typed f m c enc dec) {v : Value}
     apply List.ext_getElem
     · simp
     · intro i h₁ h₂
-      have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
+      have := hc ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
       simp [List.getD, ← this]
 
 /-- An array type: the aggregate of its items, the sentinel counted. -/
@@ -77,7 +77,7 @@ theorem Typed.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len c
     (hn : (len + if s then 1 else 0) = n) (hc : Typed f m c enc dec) :
     Typed f (m + 1) t (Value.ofArr enc : Vector α n → Value) (Value.toArr n dec) where
   ok_of hv := by simp only [valOkIn, h, hn]; exact hc.items_ok hv
-  inv v hv := by simp only [valOkIn, h, hn] at hv; exact hc.items_inv hv
+  inv v hv := by simp only [valOkIn, h, hn] at hv; exact items_inv hc.inv hv
 
 theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofArr enc v).toArr n dec = v := by
   simp only [Value.toArr, items?_ofArr, Option.getD_some]
@@ -302,6 +302,23 @@ theorem sub_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.sub false a 
     rw [show 2 ^ w - b.toNat + a.toNat = 2 ^ w + (a.toNat - b.toNat) by omega, Nat.add_mod_left,
       Nat.mod_eq_of_lt (by omega)]
     omega
+
+theorem mul_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.mul false a b safe).run = some (.ok r)) :
+    r.toNat = a.toNat * b.toNat := by
+  simp only [Zig.mul, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · next ho =>
+    cases h
+    simp only [BitVec.umulOverflow, ge_iff_le, decide_eq_true_eq, Nat.not_le] at ho
+    rw [BitVec.toNat_mul, Nat.mod_eq_of_lt ho]
+
+theorem div_ok {w : Nat} {a b r : BitVec w} (h : (Zig.divTrunc false a b).run = some (.ok r)) :
+    r.toNat = a.toNat / b.toNat := by
+  simp only [Zig.divTrunc, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · cases h; rfl
 
 /-- Sema's bounds check as an inequality of numbers. -/
 theorem le_toNat {w : Nat} {a b : BitVec w} : Zig.le false a b = true ↔ a.toNat ≤ b.toNat := by

@@ -88,6 +88,14 @@ def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : 
 theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
     Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
 
+theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
+    (h : valOkIn f (f.types.size + 1) t v = true) (hs : argsOk f ts vs = true) : argsOk f (t :: ts) (v :: vs) = true := by
+  rw [argsOk, h, hs]
+  rfl
+
+/-- The generated `!=` of two structures or optionals. -/
+theorem Cert.not_beq {E : Type} [BEq E] (a b : E) : (!(a == b)) = (a != b) := rfl
+
 /-- The values `vs` are of the types `ts`, one for one. -/
 def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
   vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
@@ -229,6 +237,24 @@ theorem TypedFields.cons {α β : Type} {ts : List TyId} {enc : α → Value} {d
       rw [fieldsOk_cons, Bool.and_eq_true] at hv
       exact congr (congrArg List.cons (h.inv v hv.1)) (hs.inv vs hv.2)
 
+/-- The value of a struct (not `packed`) is the aggregate of its decoded fields, when each list of field values is
+(`hs`). -/
+theorem struct_inv {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
+    {items : τ → List Value} {decs : Value → τ} {toFields : σ → τ} {ofFields : τ → σ}
+    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout == "packed") = false)
+    (hto : ∀ x, toFields (ofFields x) = x)
+    (hs : ∀ vs, fieldsOk f n (fields.toList.map (·.2)) vs = true → vs = items (decs (.ofList vs))) (v : Value)
+    (hv : valOkIn f (n + 1) t v = true) : v = .ofList (items (toFields (ofFields (decs v)))) := by
+  simp only [valOkIn, h, hl, Value.hasCount, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
+    Option.map_eq_some_iff] at hv
+  obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
+  rw [hi, Option.getD_some] at ha
+  obtain rfl := ofList_of_items? hi
+  simp only [hto]
+  refine congrArg _ (hs vs ?_)
+  simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
+  exact ⟨by simpa using hn, ha⟩
+
 /-- A struct (not `packed`): the aggregate of its fields. -/
 theorem Typed.struct {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
     {items : τ → List Value} {decs : Value → τ} {toFields : σ → τ} {ofFields : τ → σ}
@@ -245,16 +271,7 @@ theorem Typed.struct {σ τ : Type} {name layout : String} {fields : Array (Stri
     simp only [valOkIn, h, hl, Value.hasCount, Value.items?_ofList]
     simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, hk.1, Option.getD_some, Bool.and_eq_true]
     exact ⟨by simp, hk.2⟩
-  inv v hv := by
-    simp only [valOkIn, h, hl, Value.hasCount, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
-      Option.map_eq_some_iff] at hv
-    obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
-    rw [hi, Option.getD_some] at ha
-    obtain rfl := ofList_of_items? hi
-    simp only [hto]
-    refine congrArg _ (hs.inv vs ?_)
-    simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
-    exact ⟨by simpa using hn, ha⟩
+  inv := struct_inv h hl hto hs.inv
 
 /-! ## Values in memory -/
 
@@ -692,6 +709,9 @@ theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true :
 theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
 
+theorem noPtr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
+    (Value.ofExcept g e).noPtr = e.toOption.all fun a => (g a).noPtr := by cases e <;> rfl
+
 /-- `valOk` of an optional's value, for any type, which `simp` may not know yet (`tyOf f t`). -/
 theorem valOk_ofOpt {α : Type} (ty : Ty) (g : α → Value) (o : Option α) :
     valOk ty (Value.ofOpt g o) = ((ty matches .optional _) && o.all fun a => (g a).noCell) := by
@@ -715,6 +735,13 @@ theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option
     (other : Value → motive) :
     storeAs.match_1 (motive := fun _ => motive) (Value.ofOpt g o) int bool ptr other = other (Value.ofOpt g o) := by
   cases o <;> rfl
+
+/-- As `storeAs_ofOpt`, at an error union. -/
+theorem storeAs_ofExcept {α : Type} {motive : Type} (g : α → Value) (x : Except Zig.ErrName α)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofExcept g x) int bool ptr other = other (Value.ofExcept g x) := by
+  cases x <;> rfl
 
 /-- The arms of `optCast` at an optional pointer of memory or of a register: the cast keeps it. -/
 theorem optCast_ofOptPtr {motive : Type} (o : Option Zig.Ptr) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
@@ -772,7 +799,7 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
 attribute [air_sem] undefIn_agg nanIn_agg ptrInit_ptrConst ptrInit_ptrNull ptrInit_ptrInt sliceInit_int globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt storeAs_ofExcept optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 attribute [air_sem ↓] first_aggCons
