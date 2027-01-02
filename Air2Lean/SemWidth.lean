@@ -99,7 +99,7 @@ theorem checkCopyLen_wide (h : w ≤ 64) (a b : BitVec w) :
 
 /-! ## Slices whose items the caller read -/
 
-theorem readSliceOf_wide (h : w ≤ 64) [Zig.Enc α] (al : Nat) (s : Zig.SliceOf w) :
+theorem readSliceOf_wide (h : w ≤ 64) {_ : Zig.Enc α} (al : Nat) (s : Zig.SliceOf w) :
     Zig.readSliceOf α al s = Zig.readSlice α al ⟨s.ptr, s.len.setWidth 64⟩ := by
   simp only [Zig.readSliceOf, Zig.readSlice, toNat_wide h]
 
@@ -197,7 +197,7 @@ theorem toNat_wide32 (k : BitVec 32) : (k.setWidth 64).toNat = k.toNat := toNat_
     (Value.ofOpt (fun s => .slice (wideSlice s)) o).optIsSome true = Zig.optPtrIsSome (o.map (·.ptr)) := by
   cases o <;> rfl
 
-@[air_sem] theorem readSliceOf_32 {α : Type} [Zig.Enc α] (al : Nat) (s : Zig.Slice32) :
+@[air_sem] theorem readSliceOf_32 {α : Type} {_ : Zig.Enc α} (al : Nat) (s : Zig.Slice32) :
     Zig.readSliceOf α al s = Zig.readSlice α al (wideSlice s) := readSliceOf_wide (by decide) al s
 @[air_sem] theorem indexOf_32 {α : Type} (a : Array α) (k : BitVec 32) :
     Zig.indexOf a k = Zig.index a (k.setWidth 64) := indexOf_wide (by decide) a k

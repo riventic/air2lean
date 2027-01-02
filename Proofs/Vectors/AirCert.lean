@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -14152,12 +14152,16 @@ theorem closed : (table.all fun n => (program.lookup n).all fun f =>
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_fDot, source_3, lookup_fMax, source_4, lookup_fMin, source_5, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vDiv, source_21, callee_1, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vMod, source_24, lookup_vNarrow, source_25, lookup_vNeg, source_26, lookup_vShift, source_28, lookup_vToFloat, source_29, lookup_xorLanes, source_30]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
-theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : typed_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = true := by
-  simp only [typed_addTo, air_sem]
+theorem typed_addTo_ok (p0 : Zig.Ptr) (w1 : Value) (h1 : Encodes (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w1) : typed_addTo [(Value.ptr p0), w1] = true := by
+  have k1 : valOkIn air_addTo (air_addTo.types.size + 1) 1 w1 = true := ((fun n : Nat => (Typed.vec (f := air_addTo) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_addTo) (n := n + 0) (t := 4) (s := false) (w := 32) rfl))) 4 : Typed air_addTo _ 1 (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32))).ok_of h1
+  replace h1 : (Value.ofVec (Value.int false 32) (Value.toVec 4 (Value.toBV 32) w1)) = w1 := h1
+  simp only [typed_addTo, ↓h1, ↓k1, air_sem]
 
 def typed_twiceInMem (args : List Value) : Bool := argsOk air_twiceInMem air_twiceInMem.params.toList args
-theorem typed_twiceInMem_ok (p0 : Zig.Vec (BitVec 32) 4) : typed_twiceInMem [(Value.ofVec (Value.int false 32) p0)] = true := by
-  simp only [typed_twiceInMem, air_sem]
+theorem typed_twiceInMem_ok (w0 : Value) (h0 : Encodes (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w0) : typed_twiceInMem [w0] = true := by
+  have k0 : valOkIn air_twiceInMem (air_twiceInMem.types.size + 1) 0 w0 = true := ((fun n : Nat => (Typed.vec (f := air_twiceInMem) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_twiceInMem) (n := n + 0) (t := 5) (s := false) (w := 32) rfl))) 5 : Typed air_twiceInMem _ 0 (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32))).ok_of h0
+  replace h0 : (Value.ofVec (Value.int false 32) (Value.toVec 4 (Value.toBV 32) w0)) = w0 := h0
+  simp only [typed_twiceInMem, ↓h0, ↓k0, air_sem]
 
 def callGenArms : List (String × (List Value → Zig.MemM Value)) := [
   ("vectors.addTo", fun args =>

@@ -517,6 +517,27 @@
       "filter": "narrow.",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/slice_items/{version}/x86_64-linux",
+      "source": "slice_items/slice_items.zig",
+      "filter": "slice_items.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/slice_items/{version}/s390x-linux",
+      "source": "slice_items/slice_items.zig",
+      "filter": "slice_items.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/slice_items/{version}/wasm32-freestanding",
+      "source": "slice_items/slice_items.zig",
+      "filter": "slice_items.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
 }
