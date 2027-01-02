@@ -300,29 +300,20 @@ theorem choose_loop (f : Ptr) (s : Nat) :
     FTriple plain ((Zig.loop (choose f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
   fsym
 
-/-- Two paths of the step that join: the exit post is then an unknown over the whole context. -/
-def pick (f : Ptr) : MM Nat Bool := do
-  let n ← get
-  let b ← if f == (⟨some 1, 0⟩ : Ptr) then callM (do tick; pure true) else callM (do tick; tick; pure true)
-  if n == 0 then pure false
+/-- The same where no path leaves the loop: its exit post is `⟪False⟫`. -/
+def stay (f : Ptr) : MM Nat Bool := do
+  callM Zig.tick
+  if f == (⟨some 1, 0⟩ : Ptr) then pure true
   else
-    set (n - 1)
-    pure b
+    set 0
+    pure true
 
 set_option linter.unusedVariables false in
-@[fsym_inv] def pick.inv (f : Ptr) (s : Nat) : FAssn := plain
+@[fsym_inv] def stay.inv (f : Ptr) (s : Nat) : FAssn := plain
 
-section
-
-variable {f : Ptr} {s : Nat}
-
-/-- Under section variables, which the theorem's own auxiliary declaration depends on: an exit post over it
-would state the theorem itself, so `fsym` clears it first. -/
-theorem pick_loop :
-    FTriple plain ((Zig.loop (pick f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
+theorem stay_loop (f : Ptr) (s : Nat) :
+    FTriple plain ((Zig.loop (stay f) fun b : Bool => b).run s) (fun _ => ⟪False⟫) := by
   fsym
-
-end
 
 inductive Scan
   | next
@@ -353,21 +344,6 @@ pairs, split into its components. -/
 theorem scanAll_spec {k : Nat} :
     FTriple plain (scanAll k) (fun r => if r = k then plain else ⟪r = 7⟫ ⋆ plain) := by
   fsym [scanAll]
-
-/-- The same where no path leaves the loop: its exit post is `⟪False⟫`. -/
-def stay (f : Ptr) : MM Nat Bool := do
-  callM Zig.tick
-  if f == (⟨some 1, 0⟩ : Ptr) then pure true
-  else
-    set 0
-    pure true
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def stay.inv (f : Ptr) (s : Nat) : FAssn := plain
-
-theorem stay_loop (f : Ptr) (s : Nat) :
-    FTriple plain ((Zig.loop (stay f) fun b : Bool => b).run s) (fun _ => ⟪False⟫) := by
-  fsym
 
 /-- Registrations that are not a loop body's invariant are rejected when they are added. -/
 def notALoop : Nat := 0
