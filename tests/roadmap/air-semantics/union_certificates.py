@@ -28,7 +28,7 @@ PART_BYTES = 75_000  # one certificate of a whole fixture takes more than 6 GB
 # fixture -> (module, functions without a certificate and the reason, mutants); a mutant: name -> (function or theorems,
 # text of the generated module of the export `MUTATED`, its replacement).
 FIXTURES = {
-    'union_results': ('UnionResults', {'placed': PLACED, 'turned': 'a register local set late in a function with a loop'}, {
+    'union_results': ('UnionResults', {'placed': PLACED}, {
         # The result is no defined value, so a caller may not use that it is one.
         'union-result-undefined': (('stored_defined', 'stored_step'), 'pure (Side.right p1)', 'pure (Side.undef_right p1 [])'),
         'union-results-swapped': ('again', 'pick i2 i3 i4', 'pick i3 i2 i4'),

@@ -309,7 +309,7 @@ theorem SameTree.eq_tree {σ β : Type} {x : CM Tgt σ β} {y : CM Tgt Unit β} 
   congr 1
   simp only [StateT.run_lift, map_bind, map_pure, bind_pure]
 
-theorem asyncC_same {σ₁ σ₂ : Type} [Zig.Enc α] (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
+theorem asyncC_same {σ₁ σ₂ : Type} {_ : Zig.Enc α} (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
     SameTree (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₁ _) (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ₂ _) := by
   have once : SameTree (Zig.asyncEagerC eager : CM Tgt σ₁ _) (Zig.asyncEagerC eager : CM Tgt σ₂ _) :=
     .bind (.lift _) fun _ => .pure _
@@ -330,7 +330,7 @@ def cancelTree (α : Type) [Zig.Enc α] (p : Zig.Ptr) : ConcM Tgt α := Prod.fst
 section Rows
 variable {σ : Type}
 
-theorem asyncC_tree [Zig.Enc α] (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
+theorem asyncC_tree {_ : Zig.Enc α} (policy : Zig.SpawnPolicy) (mk : Zig.Ptr → Tgt) (eager : ConcM Tgt α) :
     (Zig.asyncWithPolicyC policy mk eager : CM Tgt σ _) = StateT.lift (asyncTree mk eager) :=
   (asyncC_same policy mk eager).eq_tree
 
@@ -371,10 +371,10 @@ theorem returns_async {ok : α → Bool} {e : Zig.Enc α} {mk : Zig.Ptr → Tgt}
 
 end Results
 
-theorem awaitC_tree [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+theorem awaitC_tree {_ : Zig.Enc α} (io : Zig.Io) (p : Zig.Ptr) :
     (Zig.awaitC io p : CM Tgt σ α) = StateT.lift (awaitTree α p) := (awaitC_same io p).eq_tree
 
-theorem cancelC_tree [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+theorem cancelC_tree {_ : Zig.Enc α} (io : Zig.Io) (p : Zig.Ptr) :
     (Zig.cancelC io p : CM Tgt σ α) = StateT.lift (cancelTree α p) := (cancelC_same io p).eq_tree
 
 variable {d : Zig.Enc Value} {e : Zig.Enc α}

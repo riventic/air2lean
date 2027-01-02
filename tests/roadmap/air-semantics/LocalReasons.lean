@@ -39,9 +39,9 @@ def reason (pair : Bool) (body : List Inst) : Option String :=
   let f : Func := { dialect := .ofVersion .v0_17_1, name := "f", params := #[0], ret := 0, types, layouts, globals := #[],
                     body := #[⟨0, 0, .arg 0⟩] ++ locals.toArray ++ body.toArray ++ #[⟨99, 3, .ret (.inst 0)⟩] }
   let loops := (Certificate.allInsts f.body).filterMap fun i => if Certificate.isLoop i.op then some (i.id, #[]) else none
-  let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping := #[], byteLocals := #[],
+  let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping := ((Sem.slotsOf f).map (·.1)).toArray, byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], loops, dispatches := #[] }
-  match Certificate.localsReason f shape false with
+  match Certificate.localsReason f shape with
   | .ok () => none
   | .error e => some e
 
@@ -52,11 +52,14 @@ def block (id : InstId) (body : List Inst) : Inst := ⟨id, 2, .block body.toArr
 /-- A block whose body branches on a constant. -/
 def branch (id : InstId) (t e : List Inst) : Inst := block id [⟨id + 100, 3, .condBr (.bool true) t.toArray e.toArray⟩]
 
-/-- A block with a loop: `body`, then the loop is left, or goes on with `again` and repeats. -/
-def loop (body again : List Inst) : Inst :=
-  let again : List Inst := again ++ [⟨38, 3, .«repeat» 31⟩]
-  let exit : Inst := ⟨36, 3, .condBr (.bool true) #[br 37 30] again.toArray⟩
-  block 30 [⟨31, 3, .loop (body ++ [exit]).toArray⟩]
+/-- The block `b` with a loop: `body`, then the loop is left, or goes on with `again` and repeats. -/
+def loopAt (b : InstId) (body again : List Inst) : Inst :=
+  let again : List Inst := again ++ [⟨b + 8, 3, .«repeat» (b + 1)⟩]
+  let exit : Inst := ⟨b + 6, 3, .condBr (.bool true) #[br (b + 7) b] again.toArray⟩
+  block b [⟨b + 1, 3, .loop (body ++ [exit]).toArray⟩]
+def loop : List Inst → List Inst → Inst := loopAt 30
+/-- The local 50, whose address is stored. -/
+def escaping : List Inst := [alloc 50, ⟨51, 2, .store (.undef 1) (.inst 50)⟩]
 
 /-- `n` blocks with a local each. -/
 def nestedLocals (n : Nat) : List Inst := store 10 1 (.inst 0) ::
@@ -94,10 +97,8 @@ def checks : List (String × Option String × Option String) := [
   -- A local in a nested body.
   ("nested", reason false [store 10 1 (.inst 0), block 11 [alloc 12, store 13 12 (.inst 0), load 14 12, br 15 11]], none),
   ("nested.early", reason false [store 10 1 (.inst 0), block 11 [alloc 12, load 13 12, br 14 11]], early' 12),
-  -- At most four of them (the cost of a step).
-  ("nested.four", reason false (nestedLocals 4), none),
-  ("nested.five", reason false (nestedLocals 5), some ("inst 142: a fifth register local in nested bodies: " ++
-    "the semantics covers it, but checking the certificate costs too much time (ledger cert-nested-locals-cost)")),
+  -- Any number of them: a step costs each block once (`Air2Lean/SemRun.lean`).
+  ("nested.many", reason false (nestedLocals 12), none),
   -- Set in each branch that leaves the block, or in one of them only.
   ("branches", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [store 13 1 (.inst 0), br 14 10], load 20 1], none),
   ("branches.one", reason false [branch 10 [store 11 1 (.inst 0), br 12 10] [br 14 10], load 20 1], early),
@@ -117,13 +118,16 @@ def checks : List (String × Option String × Option String) := [
   ("loop.repeats", reason false [store 10 1 (.inst 0), loop [] [alloc 32]], leaves 32),
   ("loop.leaves", reason false [store 10 1 (.inst 0), loop [alloc 32] [store 33 32 (.inst 0)]], leaves 32),
   ("loop.block", reason false [store 10 1 (.inst 0), loop [block 32 [alloc 33, br 34 32]] []], leaves 33),
-  -- `simp` cannot afford two stores after one through a pointer in a loop, for a local that is allocated there or later.
+  -- Beside a loop that stores through a pointer, and allocated after it.
   ("loop.late", reason false [store 10 1 (.inst 0), loop [toPtr 32, store 33 1 (.bool true), store 34 1 (.bool true)] [],
-    alloc 40, store 41 40 (.inst 0)], some "inst 40: a register local set late in a function with a loop"),
-  ("loop.late.one", reason false [store 10 1 (.inst 0), loop [toPtr 32, store 33 1 (.bool true)] [],
     alloc 40, store 41 40 (.inst 0)], none),
-  ("loop.late.before", reason false [store 10 1 (.inst 0),
-    loop [toPtr 32, store 33 1 (.bool true), store 34 1 (.bool true)] []], none),
+  -- A loop's lemma does not give an address in its state, and the next loop starts from that.
+  ("loop.twice", reason false [store 10 1 (.inst 0), loop [] [], loopAt 60 [] []], none),
+  ("loop.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [] []]), none),
+  ("loop.twice.escaping", reason false (store 10 1 (.inst 0) :: escaping ++ [loop [] [], loopAt 60 [] []]),
+    some "inst 60: a loop after a loop in a function with escaping locals"),
+  ("loop.either.escaping", reason false (store 10 1 (.inst 0) :: escaping ++
+    [branch 70 [loop [] [], br 80 70] [loopAt 60 [] [], br 81 70]]), none),
   ("loop.undef", reason false [store 10 1 (.inst 0), loop [undef 32 1] []], late 32)]
 
 def main : IO UInt32 := do

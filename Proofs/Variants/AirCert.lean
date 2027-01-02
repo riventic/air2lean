@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
-import Air2Lean.SemLocals
+import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
@@ -10614,6 +10614,8 @@ theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBit
 theorem enum_variants'Code.bits_ofBits (x : BitVec 8) : enum_variants'Code.bits (enum_variants'Code.ofBits x) = x := rfl
 theorem enum_variants'Code.bits_mk (x : BitVec 8) : enum_variants'Code.bits ⟨x⟩ = x := rfl
 attribute [local air_sem] enum_variants'Code.bits_ofBits enum_variants'Code.bits_mk BitVec.ofInt_ofNat
+theorem enum_variants'Code.mk_eq (x : BitVec 8) : (⟨x⟩ : enum_variants'Code) = enum_variants'Code.ofBits x := rfl
+attribute [local air_sem] enum_variants'Code.mk_eq
 theorem enum_variants'Code.ofTags :
     enum_variants'Code.ofBits 0#8 = Variants.Code.ok ∧
     enum_variants'Code.ofBits 1#8 = Variants.Code.warn := ⟨rfl, rfl⟩
@@ -10642,6 +10644,9 @@ theorem enum_variants'Prio.ofTags :
     enum_variants'Prio.ofBits 0#8 = Variants.Prio.mid ∧
     enum_variants'Prio.ofBits 5#8 = Variants.Prio.high := ⟨rfl, rfl, rfl⟩
 attribute [local air_sem] enum_variants'Prio.ofTags
+theorem enum_variants'Prio.negTags :
+    (-1#8 : BitVec 8) = 255#8 := rfl
+attribute [local air_sem] enum_variants'Prio.negTags
 theorem enum_variants'Prio.tags :
     enum_variants'Prio.bits Variants.Prio.low = 255#8 ∧
     enum_variants'Prio.bits Variants.Prio.mid = 0#8 ∧

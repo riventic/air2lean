@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 392 rows, 101 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 395 rows, 102 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -98,9 +98,10 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-open-call](#row-cert-union-open-call) | No certificate for a tagged union that an open interface gives | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
 | [cert-union-recursion-loop](#row-cert-union-recursion-loop) | No certificate for a function that calls itself for a tagged union and has a loop, or a slice parameter | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
 | [cert-union-carried](#row-cert-union-carried) | No rule for a tagged union with a part that is carried as bytes | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
+| [cert-cast-optional-bytes](#row-cert-cast-optional-bytes) | No rule for a cast through the bytes of an optional or an error in an aggregate | V02, claude/v02-tagged-rest (2027-01-02) | - | None: nothing works around it. |
 | [cert-union-noreturn-field](#row-cert-union-noreturn-field) | No certificate for a tagged union with a `noreturn` field | V02, claude/v02-tagged-rest (2027-01-01) | - | None: nothing works around it. |
-| [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
-| [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | V02, claude/v02-x-locals (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
+| [cert-pointer-targets-by-type](#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | V02, claude/v02-batch3 (2027-01-02) | - | None: nothing works around it. The refusal in `fragment` is removed when the row closes. |
+| [cert-loop-after-loop](#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | V02, claude/v02-locals-cost (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
@@ -414,6 +415,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives |
 | [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory |
 | [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate |
+| [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop |
+| [cert-nested-locals-cost](#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check |
 | [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check |
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
@@ -4186,6 +4189,17 @@ Request: `values.choice` and `values.choiceOf` of tests/roadmap/undef-values: `u
 
 Deletion plan: None: nothing works around it.
 
+<a id="row-cert-cast-optional-bytes"></a>
+### #cert-cast-optional-bytes No rule for a cast through the bytes of an optional or an error in an aggregate
+
+Status: **open**. Requester: V02, claude/v02-tagged-rest (2027-01-02).
+
+Progress: Not started.
+
+Request: `Certificate.reprCastOk` refuses a `@bitCast` up to Zig 0.16 whose array, struct or tuple holds an optional, an error or an error union, also in the payload of a tagged union (`unionOptToInt`, `unionErrToInt`, `intToAnyUnions` in tests/roadmap/packed-casts). Such a part has another dictionary in the cast than in memory (`Sem.reprEncOf`: `reprOptEnc`, `reprErrEnc`, `reprErrUnionEnc`), and `Cert.reprCast_via` takes both types' laws from `Stored`, which is over `encOf`. Wanted: the rules of `Stored` stated for the dictionary as a parameter, with instances for `encOf` and `reprEncOf`, and then `reprSame` goes away.
+
+Deletion plan: None: nothing works around it.
+
 <a id="row-cert-union-noreturn-field"></a>
 ### #cert-union-noreturn-field No certificate for a tagged union with a `noreturn` field
 
@@ -4222,9 +4236,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-cert-late-register"></a>
 ### #cert-late-register No certificate for a register local that is set late in a function with a loop
 
-Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).
+Historical note: DONE (PR #1736), by the order of the steps that closed `cert-nested-locals-cost`; the refusal is removed. `swap.reverse`: one side of a loop's step took more than 400 s, and now takes 7 s. Two more causes of the same kind were behind `sift.down` and `sift.downLeast` (more than 6 GB): the rest of a body was visited after a panic or a `throw`, and with a variable for the value of a checked operation before the value itself. The loop body of `sift.downLeast` now takes 3 s, and the 9 functions of `sift` check in 167 s and 3560 MiB. `kernels.int_mix`, which needed more than 12000 MiB, checks with the 24 functions of its fixture in 61 s and 2298 MiB. A further cause was behind `moves.unwind`: in a function with several loops, `refine` with the lemma of another loop unfolded both (525 s, then the heartbeat limit); `loopCert` tries each lemma `with_reducible` first (26 s). `cursor.entry` was refused for the same reason but needs a fact, not time (`cert-loop-after-loop`).
 
 Request: `simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.
 
@@ -4233,11 +4247,33 @@ Deletion plan: None: nothing works around it.
 <a id="row-cert-nested-locals-cost"></a>
 ### #cert-nested-locals-cost The certificate of a function with many register locals in nested bodies costs too much time to check
 
-Status: **open**. Requester: V02, claude/v02-x-locals (2027-01-01).
+Status: **closed**. Requester: V02, claude/v02-x-locals (2027-01-01).
 
-Progress: The certificate rule exists for a register local at any place (Air2Lean/CertLocals.lean); this row is about time, not meaning. `localsReason` refuses the fifth register local in nested bodies of a function: the 88 functions `signed` of tests/roadmap/c-ptr-arith (22 for x86_64-linux in each of 0.14.1, 0.15.2, 0.16.0 and 0.17.1). Measured with the refusal off: each of the four certificates exceeds the 1800 s limit of certificate_check.py, run alone on a quiet host. Single functions of 0.14.1 check, timed on a loaded host without the axiom audit: `signed.read8` 221 s, `signed.write8` 493 s.
+Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest of the body, before it knew the value of `x`, and again with it, so the time doubled with the blocks on the way. Air2Lean/SemRun.lean runs a body from the left: the continuation is normalized once, with the value. All 22 functions `signed` of each version check: on a Linux host in 565 to 1083 s, at 4724 MiB or less. On the development Mac 0.17.1 took 5906 s, 4549 s of it in parts stopped at 12000 MiB and cut again: the `cbv` theorems `raw_steps_*` need up to 10 GB there; the refusal is removed. Tests: RunSteps.lean, run_mutations.py.
 
 Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
+
+Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
+
+<a id="row-cert-pointer-targets-by-type"></a>
+### #cert-pointer-targets-by-type No certificate for a sequential function whose uncalled pointer types reach a concurrent function
+
+Status: **open**. Requester: V02, claude/v02-batch3 (2027-01-02).
+
+Progress: Not started. The generator refuses these functions (`fragment`, Air2Lean/Certificate.lean); before, it wrote certificates that Lean rejects.
+
+Request: `Program.fnTargets` (Air2Lean/SemTargets.lean) has the functions of every pointer type in a function's type table, also of the types that it never calls. Reproducer: `seq.move` in tests/roadmap/alloc-translated (0.14.1, 0.15.2) calls `remap` of an allocator vtable; the other field types reach `heap.PageAllocator.alloc`, which has an atomic operation, so its certificate is in `Zig.ConcM` and the list of `seq_move_calls` cannot have it. Needed: targets by the types that `f` calls through, with the theorem that a value in the environment has the type of its instruction (`operandTy` in `Sem.callPtr`), so that `Program.fnAt_mem` holds for the smaller list.
+
+Deletion plan: None: nothing works around it. The refusal in `fragment` is removed when the row closes.
+
+<a id="row-cert-loop-after-loop"></a>
+### #cert-loop-after-loop No certificate for a loop after a loop in a function with escaping locals
+
+Status: **open**. Requester: V02, claude/v02-locals-cost (2027-01-01).
+
+Progress: Not started. `localsReason` (Air2Lean/Certificate.lean) refuses these functions; `cert-late-register` refused them before for another reason.
+
+Request: The generated state has a field with the address of each escaping local. The lemma of a loop (`<fn>_loop<id>_exits`) says which exits it has, and not that these fields are as before. The next loop starts from the state after the first, so its two sides start with `v := p` and `v := s.v`, and the proof stops there. Reproducer: `cursor.entry` (tests/roadmap/c-ptr-arith/air/0.17.1/cursor). Needed: the lemma also gives that no round changes these fields. A nested loop beside an escaping local is refused for the same missing fact.
 
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
 

@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(392 rows: 101 open, 291 closed); the open rows are [below](#open-engine-rows).
+(395 rows: 102 open, 293 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -221,9 +221,10 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-union-open-call](docs/engine-ledger.md#row-cert-union-open-call) | No certificate for a tagged union that an open interface gives | - |
 | [cert-union-recursion-loop](docs/engine-ledger.md#row-cert-union-recursion-loop) | No certificate for a function that calls itself for a tagged union and has a loop, or a slice parameter | - |
 | [cert-union-carried](docs/engine-ledger.md#row-cert-union-carried) | No rule for a tagged union with a part that is carried as bytes | - |
+| [cert-cast-optional-bytes](docs/engine-ledger.md#row-cert-cast-optional-bytes) | No rule for a cast through the bytes of an optional or an error in an aggregate | - |
 | [cert-union-noreturn-field](docs/engine-ledger.md#row-cert-union-noreturn-field) | No certificate for a tagged union with a `noreturn` field | - |
-| [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
-| [cert-nested-locals-cost](docs/engine-ledger.md#row-cert-nested-locals-cost) | The certificate of a function with many register locals in nested bodies costs too much time to check | - |
+| [cert-pointer-targets-by-type](docs/engine-ledger.md#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | - |
+| [cert-loop-after-loop](docs/engine-ledger.md#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
