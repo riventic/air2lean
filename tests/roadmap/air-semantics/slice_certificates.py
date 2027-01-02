@@ -27,13 +27,11 @@ EXPORTS = 11
 # The function without a certificate, and the reason.
 LANES = 'an item, through its pointer, of a vector whose lanes have no byte of their own'
 # The AIR of the versions before 0.16 loads the whole item, whose lane has a certificate at the 64-bit targets.
-LOADED = {'0.15.2/wasm32-freestanding': 'an item of a value that is no array or vector of the fragment'}
 
 
 def excluded(export):
     """The functions of `export` without a certificate, each with the reason."""
-    reason = LOADED.get(export) if export < '0.16' else LANES
-    return {'lanesAt': reason} if reason else {}
+    return {} if export < '0.16' else {'lanesAt': LANES}
 
 
 # A cast to a pointer to a function, which reads its alignment (`fnAlignFacts`).
