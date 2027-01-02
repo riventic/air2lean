@@ -49,6 +49,15 @@ def replayMM (x : MM σ α) : MM (σ × Mem) α := fun s => fun m₀ =>
   | some (.ok ((a, s'), m')) => some (.ok ((a, (s', m')), m₀))
   | _ => none
 
+/-- The value of `x`; no result where it has none. -/
+def replayValue (x : Result α) : MemM α := fun m₀ =>
+  match x with
+  | some (.ok a) => some (.ok (a, m₀))
+  | _ => none
+
+/-- A check; no result where it fails. -/
+def replayCheck (φ : Prop) [Decidable φ] : MemM Unit := fun m₀ => if φ then some (.ok ((), m₀)) else none
+
 /-! ### The morphism
 
 Each equation is of a run (`StateT.run`), so a body that is only named, a loop's, stays as it is. -/
@@ -126,6 +135,20 @@ theorem replayMM_callR (x : Result α) : (replayMM (callR x : MM σ α)).run s =
 theorem replayMM_liftR (x : Result α) : (replayMM (liftM x : MM σ α)).run s =
     (replay (StateT.lift x)).run s.2 >>= fun r => pure (r.1, (s.1, r.2)) := replayMM_callM _
 
+/-- A pure computation leaves the memory. -/
+theorem replay_lift (x : Result α) :
+    (replay (StateT.lift x)).run m = replayValue x >>= fun a => pure (a, m) := by
+  rcases x with _ | _ | a <;> rfl
+
+theorem replay_checkIndex {w : Nat} (len i : BitVec w) :
+    (replay (checkIndex len i)).run m = replayCheck (i.toNat < len.toNat) >>= fun a => pure (a, m) := by
+  funext m₀
+  by_cases h : i.toNat < len.toNat
+  · rw [show checkIndex len i = pure () from ite_eq_left h]
+    simp only [replayCheck, bind, StateT.bind, ExceptT.bind, ExceptT.mk, h, ite_true] <;> rfl
+  · rw [show checkIndex len i = throw .illegal from ite_eq_right h]
+    simp only [replayCheck, bind, StateT.bind, ExceptT.bind, ExceptT.mk, h, ite_false] <;> rfl
+
 /-- **A replayed loop is the loop of the replayed body.** -/
 theorem replayMM_loop (body : MM σ ε) (again : ε → Bool) :
     (replayMM (Zig.loop body again)).run s = (Zig.loop (replayMM body) again).run s := by
@@ -191,7 +214,7 @@ end Norm
 -- (`↓`: at the run, before simp normalizes the program in it)
 attribute [fsym_norm ↓] replay_bind replay_pure replay_map replay_ite replay_run replay_run' replayMM_bind
   replayMM_pure replayMM_ite replayMM_get replayMM_modify replayMM_callM replayMM_throw replayMM_lift
-  replayMM_liftM replayMM_callR replayMM_liftR replayMM_loop
+  replayMM_liftM replayMM_callR replayMM_liftR replayMM_loop replay_lift replay_checkIndex
 
 open Lean Meta Simp in
 /-- A `match` of a replayed program, replayed in every arm: `(F (match d with | pᵢ => xᵢ)).run s` is
@@ -319,21 +342,23 @@ theorem replay_keep {c : MemM α} {φ : α → Prop}
     cases hr; exact ⟨trivial, rfl⟩).post fun _ _ h => (sep_lift.mp h).2
 
 /-- A pure computation: its value, when it has one. -/
-@[fsym] theorem replay_lift {x : Zig.Result α} :
-    FTriple P ((replay (StateT.lift x)).run m) (fun r => ⟪x = pure r.1⟫ ⋆ ⟪r.2 = m⟫ ⋆ P) := by
-  refine replay_intro fun v m' hr _ hp => ?_
-  have hr : (x >>= fun a => pure (a, m)) = pure (v, m') := hr
-  obtain ⟨w, hw, hpair⟩ := result_bind_eq_pure hr
-  cases Result.pure_inj hpair
-  exact sep_lift.mpr ⟨hw, sep_lift.mpr ⟨rfl, hp⟩⟩
+@[fsym] theorem replay_value {x : Zig.Result α} : FTriple P (replayValue x) (fun a => ⟪x = pure a⟫ ⋆ P) := by
+  intro mr r rF hh hp hs
+  match x with
+  | none => exact True.intro
+  | some (.error _) => exact True.intro
+  | some (.ok a) =>
+    exact show ∃ r', Holds mr r' rF ∧ (⟪some (.ok a) = (pure a : Zig.Result α)⟫ ⋆ P) r' ∧ mr.FSeq from
+      ⟨r, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
 
-@[fsym] theorem replay_checkIndex {w : Nat} {len i : BitVec w} :
-    FTriple P ((replay (checkIndex len i)).run m) (fun r => ⟪i.toNat < len.toNat⟫ ⋆ ⟪r.2 = m⟫ ⋆ P) := by
-  refine replay_intro fun v m' hr _ hp => ?_
-  unfold checkIndex at hr
-  split at hr
-  · cases hr; exact sep_lift.mpr ⟨‹_›, sep_lift.mpr ⟨rfl, hp⟩⟩
-  · cases hr
+/-- A check that passed. -/
+@[fsym] theorem replay_check {φ : Prop} [d : Decidable φ] :
+    FTriple P (replayCheck φ) (fun _ => ⟪φ⟫ ⋆ P) := by
+  intro mr r rF hh hp hs
+  match d with
+  | .isFalse _ => exact True.intro
+  | .isTrue h =>
+    exact show ∃ r', Holds mr r' rF ∧ (⟪φ⟫ ⋆ P) r' ∧ mr.FSeq from ⟨r, hh, sep_lift.mpr ⟨h, hp⟩, hs⟩
 
 /-- A failure is no returning run: an unknown function pointer's `.illegal`. -/
 @[fsym] theorem replay_throw {e : Error} :

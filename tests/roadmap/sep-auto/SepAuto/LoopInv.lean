@@ -300,16 +300,59 @@ theorem choose_loop (f : Ptr) (s : Nat) :
     FTriple plain ((Zig.loop (choose f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
   fsym
 
+/-- Two paths of the step that join: the exit post is then an unknown over the whole context. -/
+def pick (f : Ptr) : MM Nat Bool := do
+  let n ← get
+  let b ← if f == (⟨some 1, 0⟩ : Ptr) then callM (do tick; pure true) else callM (do tick; tick; pure true)
+  if n == 0 then pure false
+  else
+    set (n - 1)
+    pure b
+
+set_option linter.unusedVariables false in
+@[fsym_inv] def pick.inv (f : Ptr) (s : Nat) : FAssn := plain
+
 section
 
-variable {s : Nat}
+variable {f : Ptr} {s : Nat}
 
-/-- The same under section variables: the substitution also reverts the theorem's own auxiliary declaration. -/
-theorem choose_loop' {f : Ptr} :
-    FTriple plain ((Zig.loop (choose f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
+/-- Under section variables, which the theorem's own auxiliary declaration depends on: an exit post over it
+would state the theorem itself, so `fsym` clears it first. -/
+theorem pick_loop :
+    FTriple plain ((Zig.loop (pick f) fun b : Bool => b).run s) (fun r => ⟪r.1 = false⟫ ⋆ plain) := by
   fsym
 
 end
+
+inductive Scan
+  | next
+  | done
+  | found (n : Nat)
+
+def scan (k : Nat) : MM Nat Scan := do
+  callM tick
+  let n ← get
+  if n == k then pure .done
+  else if n == 7 then pure (.found n)
+  else
+    set (n + 1)
+    pure .next
+
+def scanAll (k : Nat) : MemM Nat := do
+  let r ← (Zig.loop (scan k) fun | .next => true | _ => false).run 0
+  match r.1 with
+  | .next => pure 0
+  | .done => pure k
+  | .found n => pure n
+
+set_option linter.unusedVariables false in
+@[fsym_inv] def scan.inv (k : Nat) (s : Nat) : FAssn := plain
+
+/-- The exits `(label, s)` of the loop against the label in each case of its continuation: an equation of
+pairs, split into its components. -/
+theorem scanAll_spec {k : Nat} :
+    FTriple plain (scanAll k) (fun r => if r = k then plain else ⟪r = 7⟫ ⋆ plain) := by
+  fsym [scanAll]
 
 /-- The same where no path leaves the loop: its exit post is `⟪False⟫`. -/
 def stay (f : Ptr) : MM Nat Bool := do

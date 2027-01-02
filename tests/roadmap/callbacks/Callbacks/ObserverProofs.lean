@@ -37,6 +37,14 @@ theorem ask_of_visit {f : Visit} (h : visitCallback.Holds f) : askCallback.Holds
   ⟨ask_wellFormed, h.2.weaken (fun _ _ _ => trivial) (fun _ h => h) (fun _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ h => h) (fun _ _ _ _ h => h) (fun _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial)⟩
 
+/-- This translation's own copy of the callback. -/
+theorem sumVisit_same (p : Ptr) (x : BitVec 32) : Observers.sumVisit p x = Callbacks.sumVisit p x := by
+  rw [sumVisit_eq]
+  simp [Observers.sumVisit, StateT.run'_eq, StateT.run_bind, StateT.run_monadLift]
+
+theorem observer_holds : visitCallback.Holds (fun a => Observers.sumVisit a.1 a.2) := by
+  simpa only [sumVisit_same] using sumVisit_holds
+
 section Walks
 
 variable {m₀ m : Mem} {ctx : Ptr} {x : BitVec 32}
@@ -51,7 +59,7 @@ theorem model_ask : FTriple (calls askCallback ctx m₀ m)
 
 theorem sumVisit_ask : FTriple (calls askCallback ctx m₀ m)
     ((replay (Observers.sumVisit ctx x)).run m) (Asked ctx m₀) :=
-  FTriple.replay_call (ask_of_visit sumVisit_holds) trivial
+  FTriple.replay_call (ask_of_visit observer_holds) trivial
 
 theorem firstRefused_calls {xs : Slice} {cb : Ptr} :
     FTriple (calls askCallback ctx m₀ m) ((replay (Observers.firstRefused xs ctx cb)).run m) fun r =>
@@ -77,7 +85,7 @@ theorem model_visit : FTriple (calls visitCallback ctx m₀ m)
 theorem sumVisit_visit : FTriple (calls visitCallback ctx m₀ m)
     ((replay (Observers.sumVisit ctx x)).run m)
     (fun r => ⟪r.1 = true⟫ ⋆ calls visitCallback ctx m₀ r.2) :=
-  FTriple.replay_call_never sumVisit_holds rfl trivial
+  FTriple.replay_call_never observer_holds rfl trivial
 
 theorem ignores_calls {xs : Slice} {cb : Ptr} :
     FTriple (calls visitCallback ctx m₀ m) ((replay (Observers.ignores xs ctx cb)).run m)
@@ -111,9 +119,7 @@ theorem kept_of_ask {ctx : Ptr} {before after : Mem} {φ : Prop} [Decidable φ]
     (h : if φ then Calls askCallback ctx before after else Stopped askCallback ctx before after) :
     Kept ctx before after := by
   have k : CallsFrame askCallback ctx before after := by
-    split at h
-    · exact h.frame ask_wellFormed
-    · exact h.frame ask_wellFormed
+    split at h <;> exact h.frame ask_wellFormed
   exact ⟨k.1, fun b hb => k.2 b hb (by simp [askCallback, visitCallback])⟩
 
 /-- What such a walk says of a returning run, from every memory. -/

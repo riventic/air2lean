@@ -5243,8 +5243,9 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
     -- one constructor of a type with several on both sides (a callee's `some v` against a
     -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
     -- (`injection`), each split again, so that `v = w` is substituted (ledger
-    -- #ctor-eq-injection)
-    if l.getAppFn == r.getAppFn && (← isCaseCtorApp l) then
+    -- #ctor-eq-injection); so the components of two pairs (an exit `(label, s)` of a loop
+    -- against its label in the continuation's case)
+    if l.getAppFn == r.getAppFn && ((← isCaseCtorApp l) || l.isAppOfArity ``Prod.mk 4) then
       let s ← saveState
       try
         if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
@@ -7402,9 +7403,7 @@ def knownSource? (ats : Array Expr) (a : Expr) : TacticM (Option (Nat × Expr ×
 /-- The strongest post `fun ys => ∃ xs, ⟪φs⟫ ⋆ (⟪y₁ = a₁⟫ ⋆ … ⋆ (⟪yₙ = aₙ⟫ ⋆ P))` of the state
 `P` at the arguments `as` (the result last), with the walk's locals (those of the context not in
 `outer` nor in `keep`: the data `xs` existentially, the facts `φs` as facts, in their order), and
-the proof of `EUpd P (post as)` with the locals as witnesses. An argument that is a proof has no
-equation, as any two are equal: a substitution may revert the theorem's own auxiliary declaration, which the
-post must not name. Throws if a local cannot be
+the proof of `EUpd P (post as)` with the locals as witnesses. Throws if a local cannot be
 abstracted (a sort above `Type`, a fact whose proof the state names). -/
 def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : Array Expr) :
     MetaM (Expr × Expr) := do
@@ -7412,13 +7411,12 @@ def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : 
     if d.isImplementationDetail || outer.contains d.fvarId || keep.contains d.fvarId ||
       d.type.isAppOfArity ``JoinRest 1 then acc
     else acc.push d
-  let proofArgs ← as.mapM isProof
   -- the bodies of the post at the arguments `ys`, outermost first (the last is
   -- `⟪y₁ = a₁⟫ ⋆ … ⋆ P`)
   let bodies (ys : Array Expr) : MetaM (Array Expr) := do
     let mut b := P
-    for ((y, a), isPf) in ((ys.zip as).zip proofArgs).reverse do
-      unless isPf do b := mkSep (mkApp (mkConst liftN) (← mkEq y a)) b
+    for (y, a) in (ys.zip as).reverse do
+      b := mkSep (mkApp (mkConst liftN) (← mkEq y a)) b
     let mut out := #[b]
     for d in locals.reverse do
       if ← isProp d.type then
@@ -7442,8 +7440,8 @@ def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : 
     return (← mkLambdaFVars ys bs[0]!, Fs)
   -- `∀ r, P r → post as r`: the locals as witnesses, the facts by their hypotheses
   let mut pf ← mkAppOptM ``imp_refl #[P]
-  for (a, isPf) in (as.zip proofArgs).reverse do
-    unless isPf do pf ← mkAppM ``imp_lift #[← mkEqRefl a, pf]
+  for a in as.reverse do
+    pf ← mkAppM ``imp_lift #[← mkEqRefl a, pf]
   for i' in [0:locals.size] do
     let i := locals.size - 1 - i'
     let d := locals[i]!
@@ -7644,6 +7642,8 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
         g2.withContext do g2.assign (← mkFalseElim (← g2.getType) (mkFVar h))
         return []
       let g2 ← destruct g2 h
+      -- (an exit of another label)
+      if φ.eq?.isSome then if ← refute g2 then return []
       -- a block fact of a state atom opened late (a claim in a decided `if`) names a known block
       let g2 ← unifyBlocks g2
       return ← g2.withContext (closeEntail g2 sizes)
@@ -14597,6 +14597,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   let mut runFwd := #[]
   let mut forwardEx := #[]
   let mut facts := #[]
+  let mut named : FVarIdSet := {}
   for a in args do
     -- an update lemma by name keeps its implicit arguments (fresh at each return)
     let c? ← if a.isIdent && ((← getLCtx).findFromUserName? a.getId).isNone then
@@ -14620,6 +14621,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
     -- instantiates them afresh in the context of that step (where the walk's witnesses live)
     let e ← instantiateMVars (← elabTerm a none)
     let e ← if e.hasExprMVar then pure (← abstractMVars e (levels := false)).expr else pure e
+    named := (Lean.collectFVars {} e).fvarIds.foldl (·.insert ·) named
     let ty ← instantiateMVars (← inferType e)
     -- not `forallMetaTelescopeReducing`: a `CTriple` unfolds to a `∀`
     let (_, _, concl) ← forallMetaTelescope ty
@@ -14638,6 +14640,10 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   -- a closed Boolean fact of the caller (`hP.wordAt hi : m.wordAt p = true`) is a hypothesis of
   -- the walk, where a guard's `assumption` finds it (an OS rule's autoParam `hword`)
   let mut g ← getMainGoal
+  -- the theorem's own auxiliary declaration, unless a term names it (a proof by recursion): a substitution
+  -- would revert an unknown exit post over it, and the post would state the theorem itself
+  for d in userCtx do
+    if d.isAuxDecl && !named.contains d.fvarId then g ← g.tryClear d.fvarId
   for pf in facts do
     let ty ← instantiateMVars (← inferType pf)
     unless ← g.withContext ((← getLCtx).anyM fun d => return !d.isImplementationDetail && d.type == ty) do

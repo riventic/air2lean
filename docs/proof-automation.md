@@ -1516,8 +1516,7 @@ memory program (`FTotalTriple`, `FTriple`, the thread triples, `CTriple`, a `Mem
   hypothesis; by the facts). A condition it does not decide (an exit label that is not a
   constructor) is split on, so the repetition is proved as before and the exit's post carries
   the condition as a fact. A return into the unknown is noted with its strongest post, which
-  states its arguments by equations (`noteExit`; an argument that is a proof has none); the
-  unknown is never unified with the state.
+  states its arguments by equations (`noteExit`); the unknown is never unified with the state.
   When the unknown's walk ends, it becomes the join of its returns' posts,
   `fun ys => ∃ b : Bool, if b then sp₁ ys else …` (one return: its post), and each return's
   update goes into its part of the join (`finishExits`, `upd_join_l`, `upd_join_r`; each checked
