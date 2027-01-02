@@ -6048,6 +6048,20 @@
       },
       "entry_sha256": "191eb8dba28cea22198ea5eb52c6f1f954b5febe0b6774e08ed3a7b90754d553"
     },
+    "tests/roadmap/air-semantics/mutations.py#owner-every-function": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "8c094319d73f95065b1dca9884b416d10b0a1053b33af4b3fd7bb72737e76a71"
+    },
+    "tests/roadmap/air-semantics/mutations.py#owner-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "faa39284c31a0417722d47619c560d788b93d5e13af53bf5413127f7f2b10a2c"
+    },
     "tests/roadmap/air-semantics/mutations.py#packed-arg-fields-unchecked": {
       "killed_by": {
         "kind": "check",
@@ -7601,6 +7615,27 @@
         "target": "tests/roadmap/air-semantics/os_certificates.py"
       },
       "entry_sha256": "d2625f9146a5f2f45d88fa9f28d286a50642113f2557b3048ffa1851b815d3b2"
+    },
+    "tests/roadmap/air-semantics/owner_certificates.py#owner-check-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/owner_certificates.py"
+      },
+      "entry_sha256": "0d2bd1a5f205699382dd91678ee386c073099a39e17767ed0b8a3575ac64eba0"
+    },
+    "tests/roadmap/air-semantics/owner_certificates.py#owner-check-late": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/owner_certificates.py"
+      },
+      "entry_sha256": "b9653d5d46d6f1ac1974ce9cab66dfc54a34151eaf21ddfc3ff012405d4c9280"
+    },
+    "tests/roadmap/air-semantics/owner_certificates.py#owner-check-other-word": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/owner_certificates.py"
+      },
+      "entry_sha256": "eb67a7468675d546a0198937c273f4013666f6867ccd65800dc97184f90c115e"
     },
     "tests/roadmap/air-semantics/shift_certificates.py#shift-check-other-width": {
       "killed_by": {
