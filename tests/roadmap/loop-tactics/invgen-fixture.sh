@@ -9,7 +9,8 @@
 # DIR/NAMESPACE/Inv.lean, kernel-checks DIR/Proof.lean, and runs the seeded mutants of
 # DIR/mutants.json (invgen_mutants.py): the generator is untrusted, and only the check accepts its
 # output. SPEC: the modules DIR/SPEC.lean with the contracts that the invariants are generated from,
-# in the order of their imports. The oleans go to WORK/olean, which leads LEAN_PATH afterwards.
+# in the order of their imports; one named NAMESPACE/… is a generated file itself (its own target of
+# scripts/invgen.py), and DIR/NAMESPACE/Inv.lean is the last where the list does not name it. The oleans go to WORK/olean, which leads LEAN_PATH afterwards.
 # Needs a built translator (lake build air2lean); builds the generator (Air2Lean.InvGenMain)
 # and the full-state library modules the proof imports itself; no Zig compiler.
 invgen_fixture() {
@@ -26,13 +27,13 @@ invgen_fixture() {
   mkdir -p "$work/olean/$ns"
   export LEAN_PATH="$work/olean:$PWD/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
   lake env lean -R "$dir" -o "$work/olean/$ns/Gen.olean" "$dir/$ns/Gen.lean"
+  [[ " $* " == *" $ns/Inv "* ]] || set -- "$@" "$ns/Inv"
   for spec in "$@"; do
+    # A generated file is reproduced byte for byte from the committed translation, with the
+    # functions' semantic fingerprints (scripts/invgen.py, its target for this fixture).
+    [[ $spec != "$ns/"* ]] || AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir/$spec.lean"
     python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/$spec.olean" "$dir/$spec.lean"
   done
-  # The generated invariants, reproduced byte for byte from the committed translation, with the
-  # functions' semantic fingerprints (scripts/invgen.py, its target for this fixture).
-  AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir/$ns/Inv.lean"
-  lake env lean -R "$dir" -o "$work/olean/$ns/Inv.olean" "$dir/$ns/Inv.lean"
   # With Lake's native fsym (scripts/lean-deps.py --lean).
   python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Proof.olean" "$dir/Proof.lean"
   python3 -B tests/roadmap/loop-tactics/invgen_mutants.py "$dir" "$ns" "$work" "$@"

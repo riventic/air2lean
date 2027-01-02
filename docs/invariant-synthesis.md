@@ -2237,6 +2237,34 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 (`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
 `free`, `resize` and `remap` fields. No loop invariant is written by hand.
 
+### Implemented: states at joins (ledger #join-state-from-paths)
+
+A body whose paths meet and split again is walked once from each meeting point if the state there is known. `fsym` joins
+paths of one form itself ([proof-automation.md](proof-automation.md), "Joins of paths"). Where they have another form, one walk
+of the body costs more than a proof may. `air2lean-invgen --joins STATEMENT` (`Air2Lean/InvGenJoin.lean`) then writes the states:
+one definition `E.br.at` per label `br` of the function's exits `E`, marked `@[fsym_inv]`, over the statement's variables, the
+label's values and the locals. It has no limit of its own; each proof that uses a state has the usual one.
+
+* **Input.** The statement of the function (`Joins.ClipStmt : Prop`, in the specification module), the contracts of what
+  it calls (`--contract`), and the invariants of its loops, generated before. Targets: `FIRST_JOINS` of `scripts/invgen.py`.
+* **Which labels.** A label of the program whose rest names no value of the body but the label's own and the locals, and splits
+  again, when at least two paths of the walk arrive. The rule names no function. At other labels `fsym` joins as before.
+* **Paths.** The arms of these labels are taken out, and the body is walked by `fsym` from its precondition (a loop body: from its
+  invariant) against a postcondition that is an unknown at the labels. What the walk leaves are the states of the paths.
+  Then the rest at each label is walked the same way from the label's state, in the order of the program: each part once.
+* **Shape.** The atoms of the state in which the part starts, at new values, if every path proves them (by `fsym`, which finds the
+  values); else the atoms of the paths, one for one, with a variable where they differ.
+* **Facts.** Each is kept only if every path proves it. Candidates: a local that is read later equals a constant, a parameter,
+  a variable of the shape or `some` of one; the facts of the start; the hypotheses of a path about these terms; the same under
+  the value of a `Bool` in which the paths differ; the order of two words, and a bound below `2 ^ 63` with a literal of the rest.
+* **Check.** The states are registered and the whole function is walked once with them. A walk that leaves a goal is a
+  refusal with that goal. The kernel checks the states only through the proofs that use them.
+* **Refusal.** Paths without a common form get no state: the record names the label with the reason (`"none"`), and each of the
+  paths goes on alone, in the generator as in `fsym`.
+
+The acceptance text in (c) is met as it reads: a state at a join is generated, not written by hand, and no proof may exceed the limit.
+Fixture: `tests/roadmap/loop-tactics/joins` (`take` is the refusal).
+
 ### Hand-written loop invariants that remain
 
 Counted on 2027-01-01 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated

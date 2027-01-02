@@ -64,7 +64,7 @@ def Prog.arms? (p : Prog) (f : Expr) : MetaM (Option (Array Arm)) := do
   let some info ← getMatcherInfo? m | return none
   unless info.numDiscrs == 1 && b.getAppNumArgs == info.arity && b.getArg! info.getFirstDiscrPos == .bvar 0 do return none
   let first := info.getFirstAltPos
-  forallTelescope (← instantiateTypeLevelParams (← getConstInfo m) us) fun xs _ => do
+  forallTelescope (← instantiateTypeLevelParams (← getConstInfo m).toConstantVal us) fun xs _ => do
     let mut out := #[]
     for i in [0:info.numAlts] do
       let (label, n) ← forallTelescope (← inferType xs[first + i]!) fun _ r => do
@@ -231,13 +231,16 @@ partial def Prog.cut (p : Prog) (params : Array Expr) (e : Expr) (wrap : Expr �
 
 /-! ## The walk of a part -/
 
-/-- A path that ends at a label: its context, its state, the label's values and the locals. -/
+/-- A path that ends at a label: its context, the values that the statement's variables have there (a case of one
+replaces it), its state, the label's values and the locals. -/
 structure Arrival where
   goal : MVarId
+  given : Array Expr
   label : Name
   pre : Expr
   args : Array Expr
   locals : Expr
+  deriving Inhabited
 
 /-- The triple `T P c Q` in the logic of `concl`. -/
 def tripleLike (concl P c Q : Expr) : MetaM Expr := do
@@ -262,7 +265,8 @@ structure State where
   atoms : Array Expr
   deriving Inhabited
 
-/-- The goals at which the walk of the part `g` ends, `stop` being the postcondition at the cut labels. -/
+/-- The goals at which the walk of the part `g` ends, `stop` being the postcondition at the cut labels, a function of the
+statement's variables and the exit. -/
 def arrivals (ns : Name) (g : MVarId) (stop : Expr) (fsym : String) : MetaM (Array Arrival) := do
   let mut out := #[]
   for g in ← tactic g fsym do
@@ -274,7 +278,7 @@ def arrivals (ns : Name) (g : MVarId) (stop : Expr) (fsym : String) : MetaM (Arr
       unless r.isAppOfArity ``Prod.mk 4 && t.isAppOfArity `Zig.EUpd 2 do throwError "a part of the body leaves `{← Offer.show' ns t}`"
       let l ← whnf (r.getArg! 2)
       let some br := l.getAppFn.constName? | throwError "an exit that is not known: `{← Offer.show' ns l}`"
-      return { goal := g, label := br, pre := t.getArg! 0, args := l.getAppArgs, locals := r.getArg! 3 }
+      return { goal := g, given := s.getAppArgs.pop, label := br, pre := t.getArg! 0, args := l.getAppArgs, locals := r.getArg! 3 }
     out := out.push a
   return out
 
@@ -297,13 +301,23 @@ partial def conjuncts (e : Expr) : Array Expr :=
   if e.isAppOfArity `Zig.FAssn.sep 2 then conjuncts (e.getArg! 0) ++ conjuncts (e.getArg! 1)
   else if e.isConstOf `Zig.FAssn.emp then #[] else #[e]
 
-/-- The values that the variables `vs` have to have for the path `a` to have the atoms `as`, if it has them: `fsym` proves
-it with unknowns for the variables. -/
-def reshape? (concl : Expr) (a : Arrival) (vs as : Array Expr) : MetaM (Option (Array Expr)) := a.goal.withContext do
+/-- `e` with the value of each term of `m`. -/
+def assign (m : Array (Expr × Expr)) (e : Expr) : Expr := e.replace fun s => (m.find? (·.1 == s)).map (·.2)
+
+/-- The values that the terms `gen` have to have for the path `a` to have the atoms `as`, if it has them: `fsym` proves
+it with unknowns for the terms. `data`: the statement's variables. -/
+def reshape? (concl : Expr) (data : Array Expr) (a : Arrival) (gen : Array (Expr × Expr)) (as : Array Expr) :
+    MetaM (Option (Array Expr)) := a.goal.withContext do
   let s ← saveState
   try
-    let ms ← vs.mapM fun v => do mkFreshExprMVar (← inferType v)
-    let want := (sepOf as).replaceFVars vs ms
+    let given (e : Expr) := e.replaceFVars data a.given
+    let mut ms := #[]
+    let mut m := #[]
+    for (v, ty) in gen do
+      let x ← mkFreshExprMVar (given (assign m ty))
+      ms := ms.push x
+      m := m.push (v, x)
+    let want := given (assign m (sepOf as))
     let unit := mkConst ``PUnit.unit [1]
     let M := (← whnfR (← inferType (concl.getArg! (concl.getAppNumArgs - 2)))).appFn!
     let c ← mkAppOptM ``Pure.pure #[M, none, none, unit]
@@ -314,14 +328,21 @@ def reshape? (concl : Expr) (a : Arrival) (vs as : Array Expr) : MetaM (Option (
     s.restore; return none
   catch _ => s.restore; return none
 
-/-- The common form of the terms `ts` of the paths `as`: equal terms of the context `Γ` as they are, applications of one
-function part by part, other data an unknown, with its values. -/
-partial def meetTerm (Γ : LocalContext) (as : Array Arrival) (ts : Array Expr) :
+/-- The common form of the terms `ts` of the paths `as`: a variable of the statement (`given`, with its values), equal terms with
+an unknown for each variable outside the context `Γ`, applications of one function part by part, other data an unknown, with its values. -/
+partial def meetTerm (Γ : LocalContext) (given : Array (Expr × Array Expr)) (as : Array Arrival) (ts : Array Expr) :
     StateRefT (Array (Expr × Array Expr)) MetaM Expr := do
   let outer (e : Expr) : Bool := !e.hasAnyFVar (!Γ.contains ·)
   let t := ts[0]!
   if ts.all (· == t) && outer t then return t
+  if let some (x, _) := given.find? (·.2 == ts) then return x
   if let some (y, _) := (← get).find? (·.2 == ts) then return y
+  if !t.isFVar && ts.all (· == t) then
+    let inner := (Lean.collectFVars {} t).fvarIds.filter (!Γ.contains ·) |>.map mkFVar
+    let data ← inner.allM fun x => as[0]!.goal.withContext do
+      let ty ← instantiateMVars (← inferType x)
+      return outer ty && !(← whnf ty).isForall && !(← isProp ty)
+    if data then return t.replaceFVars inner (← inner.mapM fun x => meetTerm Γ given as (as.map fun _ => x))
   let tys ← (as.zip ts).mapM fun (a, t) => a.goal.withContext do instantiateMVars (← inferType t)
   let ty := tys[0]!
   let (isData, ctor, name) ← as[0]!.goal.withContext do
@@ -331,7 +352,7 @@ partial def meetTerm (Γ : LocalContext) (as : Array Arrival) (ts : Array Expr) 
     return (data, ctor, ← if t.isFVar then (·.eraseMacroScopes) <$> t.fvarId!.getUserName else pure `a)
   if t.isApp && (!isData || ctor) && ts.all fun u => u.getAppFn == t.getAppFn && u.getAppNumArgs == t.getAppNumArgs then
     let mut args := #[]
-    for i in [0:t.getAppNumArgs] do args := args.push (← meetTerm Γ as (ts.map (·.getArg! i)))
+    for i in [0:t.getAppNumArgs] do args := args.push (← meetTerm Γ given as (ts.map (·.getArg! i)))
     return mkAppN t.getAppFn args
   unless isData && tys.all (· == ty) && outer ty do throwError "the paths have no common form"
   let y ← withLCtx Γ {} (mkFreshExprMVar ty .syntheticOpaque name)
@@ -394,17 +415,19 @@ structure Row where
   vals : Array Expr
 
 /-- The facts that the paths `as` prove at their values: candidates read off the paths, about the terms `rows` (the
-fields that are read later and the label's values, then the variables `vars`). `old`: the facts of the state where the part
-starts, over the same terms; `consts`: the literals that an upper bound is tried with. -/
-def factsOf (Γ : LocalContext) (as : Array Arrival) (rows vars : Array Row) (old : Array Expr) (consts : Array Nat) :
+fields that are read later and the label's values, then the variables `vars`). `given`: the statement's variables that a path
+has a value for; `old`: the facts of the state where the part starts, over the same terms, and others to try; `consts`: the
+literals that an upper bound is tried with. -/
+def factsOf (Γ : LocalContext) (as : Array Arrival) (rows vars given : Array Row) (old : Array Expr) (consts : Array Nat) :
     MetaM (Array Expr) := do
   let all := rows ++ vars
+  let values := all ++ given
   let outer (e : Expr) : Bool := !e.hasAnyFVar (!Γ.contains ·)
   let known : Array Expr := all.map (·.term)
   let names := (known.foldl (fun s e => Lean.collectFVars s e) {}).fvarSet
   let allowed (e : Expr) : Bool := !e.hasAnyFVar fun f => !Γ.contains f && !names.contains f
   let at' (i : Nat) (φ : Expr) : MetaM Expr := do
-    norm (φ.replace fun e => (all.find? (·.term == e)).map (·.vals[i]!))
+    norm (φ.replace fun e => (values.find? (·.term == e)).map (·.vals[i]!))
   let holds (φ : Expr) (i : Nat) : MetaM Bool := as[i]!.goal.withContext do
     let ψ ← at' i φ
     if ψ.isAppOfArity ``Eq 3 && ψ.getArg! 1 == ψ.getArg! 2 then return true
@@ -424,7 +447,7 @@ def factsOf (Γ : LocalContext) (as : Array Arrival) (rows vars : Array Row) (ol
   let mut pinned : Array Expr := #[]
   for r in rows do
     let fact? ← if r.vals.all (· == r.vals[0]!) && outer r.vals[0]! then pure (some r.vals[0]!)
-      else match vars.find? (·.vals == r.vals) with
+      else match (given ++ vars).find? (·.vals == r.vals) with
         | some y => pure (some y.term)
         | none => do
           let some y := vars.find? fun y => (r.vals.zip y.vals).all fun (v, w) =>
@@ -443,8 +466,15 @@ def factsOf (Γ : LocalContext) (as : Array Arrival) (rows vars : Array Row) (ol
       let φ := about i ty
       if allowed φ && !outer φ && !hs.contains φ then hs := hs.push φ
     return hs
-  for φ in ← hyps 0 do
-    unless out.contains φ do if ← every φ then out := out.push φ
+  -- (an equation of numbers that only some paths have is a bound for the others)
+  for i in [0:as.size] do
+    for φ in ← hyps i do
+      let weaker ← match φ.eq? with
+        | some (ty, a, b) => if ty.isConstOf ``Nat then pure #[← mkAppM ``LE.le #[a, b], ← mkAppM ``LE.le #[b, a]] else pure #[]
+        | none => pure #[]
+      unless out.contains φ do
+        if ← every φ then out := out.push φ
+        else for ψ in weaker do unless out.contains ψ do if ← every ψ then out := out.push ψ
   -- what the paths know under the value of a `Bool` in which they differ
   for r in rows do
     unless r.vals.any (·.isConstOf ``true) && r.vals.any (·.isConstOf ``false) do continue
@@ -474,24 +504,52 @@ def factsOf (Γ : LocalContext) (as : Array Arrival) (rows vars : Array Row) (ol
       if ← every φ then out := out.push φ; break
   return out
 
-/-- New local variables after those of `Γ`, one for each name and type; a type may name the ones before it as `old`. -/
+/-- New local variables after those of `Γ`, one for each name and type; a type may name the ones before it as the terms `old`. -/
 def declare (Γ : LocalContext) (ds : Array (Name × Expr)) (old : Array Expr := #[]) : MetaM (LocalContext × Array Expr) := do
   let mut ctx := Γ
   let mut xs : Array Expr := #[]
   for (n, ty) in ds do
     let id ← mkFreshFVarId
-    ctx := ctx.mkLocalDecl id n (ty.replaceFVars (old.extract 0 xs.size) xs)
+    ctx := ctx.mkLocalDecl id n (assign ((old.extract 0 xs.size).zip xs) ty)
     xs := xs.push (mkFVar id)
   return (ctx, xs)
 
-/-- The common state of the paths `as` at the label `l`, over `Γ`. `starts`: the states where their parts start; `live`: the
-fields that the rest reads. -/
-def stateAt (p : Prog) (Γ : LocalContext) (concl : Expr) (l : Label) (live : NameSet) (as : Array Arrival)
+/-- The terms of the atoms of the state `st` that another state of its shape has other values for, with their names: its
+variables and the locals, then, one step more each, the statement's variables `data` that no atom is at, without and with the
+pointers. -/
+def generals (st : State) (data : Array Expr) : MetaM (Array (Array (Expr × Name))) := do
+  let all := sepOf st.atoms
+  let fields ← IO.mkRef (#[] : Array (Expr × Name))
+  all.forEach fun e => do
+    if let .app (.const c _) l := e then
+      if l == st.locals && !(← fields.get).any (·.1 == e) then fields.modify (·.push (e, .mkSimple c.getString!))
+  let base := (← st.vars.mapM fun y => return (y, ← y.fvarId!.getUserName)) ++ (← fields.get)
+  let mut values := #[]
+  let mut pointers := #[]
+  for x in data do
+    unless all.containsFVar x.fvarId! do continue
+    let ty ← whnfR (← inferType x)
+    let n ← x.fvarId!.getUserName
+    if ty.isConstOf `Zig.Ptr then continue
+    if (ty.find? (·.isConstOf `Zig.Ptr)).isSome then pointers := pointers.push (x, n)
+    -- (an argument of its own in an atom: a value, not what the atom is about)
+    else if st.atoms.any fun a => (if a.isAppOfArity `Zig.FAssn.up 1 then a.appArg! else a).getAppArgs.contains x then
+      values := values.push (x, n)
+  let mut out := #[base]
+  unless values.isEmpty do out := out.push (base ++ values)
+  unless pointers.isEmpty do out := out.push (base ++ values ++ pointers)
+  return out
+
+/-- The common state of the paths `as` at the label `l`, over `Γ`. `data`: the statement's variables; `starts`: the states where
+the paths' parts start; `live`: the fields that the rest reads. -/
+def stateAt (p : Prog) (Γ : LocalContext) (concl : Expr) (data : Array Expr) (l : Label) (live : NameSet) (as : Array Arrival)
     (starts : Array State) : MetaM State := do
   let .ctorInfo c ← getConstInfo l.name | throwError "`{l.name}` is no exit"
   let fields ← forallTelescope c.type fun xs _ => xs.mapM fun x => return (← x.fvarId!.getUserName, ← inferType x)
-  let (Γs, xs) ← declare Γ (fields.mapIdx fun i (_, ty) => (.mkSimple s!"v{i}", ty) |>.push (`s, mkConst p.locals))
+  let (Γs, xs) ← declare Γ ((fields.mapIdx fun i (_, ty) => (Name.mkSimple s!"v{i}", ty)).push (`s, mkConst p.locals))
   let (args, locals) := (xs.pop, xs.back!)
+  let given : Array Row := (data.mapIdx fun i x => { term := x, vals := as.map (·.given[i]!) : Row }).filter fun r =>
+    r.vals.any (· != r.term)
   let rows ← withLCtx Γs {} do
     let mut rows := #[]
     for f in p.fields do
@@ -501,24 +559,39 @@ def stateAt (p : Prog) (Γ : LocalContext) (concl : Expr) (l : Label) (live : Na
     for x in args, i in [0:args.size] do rows := rows.push { term := x, vals := as.map (·.args[i]!) }
     return rows
   let consts := literals l.rest
-  let finish (ctx : LocalContext) (vars : Array Row) (atoms old : Array Expr) : MetaM State := withLCtx ctx {} do
-    return { ctx, args, locals, vars := vars.map (·.term), atoms, facts := ← factsOf Γ as rows vars old consts }
-  let ofStart (st : State) (e : Expr) : Expr := e.replaceFVar st.locals locals
+  let ofStart (st : State) : Expr → Expr := assign #[(st.locals, locals)]
   for st in starts do
-    if st.vars.isEmpty || st.atoms.any (·.containsFVar st.locals.fvarId!) then continue
-    let vals ← as.mapM (reshape? concl · st.vars st.atoms)
-    unless vals.all (·.isSome) do continue
-    let vals := vals.map (·.get!)
-    let ds ← withLCtx st.ctx {} (st.vars.mapM fun y => return (← y.fvarId!.getUserName, ← inferType y))
-    let (ctx, ys) ← declare Γs ds st.vars
-    let new (e : Expr) : Expr := (ofStart st e).replaceFVars st.vars ys
-    return ← finish ctx (ys.mapIdx fun i y => { term := y, vals := vals.map (·[i]!) }) (st.atoms.map new) (st.facts.map new)
+    for gen in ← withLCtx st.ctx {} (generals st data) do
+      let terms := gen.map (·.1)
+      let types ← withLCtx st.ctx {} (terms.mapM inferType)
+      let vals ← as.mapM (reshape? concl data · (terms.zip types) st.atoms)
+      unless vals.all (·.isSome) do continue
+      let vals := vals.map (·.get!)
+      let (ctx, ys) ← declare Γs (gen.zip types |>.map fun ((_, n), ty) => (n, ty)) terms
+      let m := terms.zip ys
+      let new (e : Expr) : Expr := ofStart st (assign m e)
+      let vars : Array Row := ys.mapIdx fun i y => { term := y, vals := vals.map (·[i]!) }
+      -- (a variable that has the value of the statement's in every path is that one)
+      let pinned := (gen.zip vars).filterMap fun ((x, _), y) =>
+        if data.contains x && (((data.idxOf? x).map fun i => as.map (·.given[i]!)) == some y.vals) then some (y.term, x) else none
+      let vars := vars.filter fun y => !pinned.any (·.1 == y.term)
+      let atoms := st.atoms.map (assign pinned ∘ new)
+      -- the facts of the start, and of a list for another one its length
+      let lengths ← withLCtx ctx {} <| (gen.zip ys).filterMapM fun ((x, _), y) => do
+        unless data.contains x && vars.any (·.term == y) && (← whnfR (← inferType y)).isAppOfArity ``List 1 do return none
+        return some (← mkEq (← mkAppM ``List.length #[y]) (← mkAppM ``List.length #[x]))
+      let old := lengths ++ st.facts.map fun φ => assign pinned (new φ)
+      return ← withLCtx ctx {} do
+        return { ctx, args, locals, vars := vars.map (·.term), atoms, facts := ← factsOf Γ as rows vars given old consts }
   let some paired ← pairAtoms Γ as | throwError "the paths at `{l.name}` have no common form"
-  let (atoms, unknowns) ← (paired.mapM (meetTerm Γ as)).run #[]
+  let (atoms, unknowns) ← (paired.mapM (meetTerm Γ (given.map fun r => (r.term, r.vals)) as)).run #[]
   let ds ← unknowns.mapM fun (y, _) => return ((← y.mvarId!.getDecl).userName, ← y.mvarId!.getType)
   let (ctx, ys) ← declare Γs ds
-  let atoms := atoms.map fun a => a.replace fun e => (unknowns.zip ys).findSome? fun ((u, _), y) => if u == e then some y else none
-  finish ctx ((unknowns.zip ys).map fun ((_, vals), y) => { term := y, vals }) atoms (starts.flatMap fun st => st.facts.map (ofStart st))
+  let atoms := atoms.map (assign ((unknowns.map (·.1)).zip ys))
+  let vars : Array Row := (unknowns.zip ys).map fun ((_, vals), y) => { term := y, vals }
+  withLCtx ctx {} do
+    return { ctx, args, locals, vars := ys, atoms,
+             facts := ← factsOf Γ as rows vars given (starts.flatMap fun st => st.facts.map (ofStart st)) consts }
 
 /-- The state `st` at the label `l` as the definition `E.br.at`; its parameters are the variables of `Γ` that it names. -/
 def defText (ns : Name) (p : Prog) (Γ : LocalContext) (l : Label) (st : State) : MetaM String := withLCtx st.ctx {} do
@@ -534,7 +607,7 @@ def defText (ns : Name) (p : Prog) (Γ : LocalContext) (l : Label) (st : State) 
   let binder (x : Expr) : MetaM String := return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)})"
   let binders := (← (ghosts.reverse ++ st.args).mapM binder) ++ #[s!"(s : {← text (mkConst p.locals)})"]
   let vars ← st.vars.mapM fun y => return s!"  FAssn.ex fun {← y.fvarId!.getUserName} : {← text (← inferType y)} =>\n"
-  let facts ← st.facts.mapM text
+  let facts ← st.facts.mapM fun φ => return if φ.isArrow then s!"({← text φ})" else ← text φ
   let atoms ← st.atoms.mapM text
   let facts := if facts.isEmpty then "" else s!"⟪{" ∧\n      ".intercalate facts.toList}⟫{if atoms.isEmpty then "" else " ⋆\n    "}"
   return s!"/-- The state at the label `{relName ns l.name}`, where several paths meet. -/\n\
@@ -547,24 +620,25 @@ no common state, each goes on alone, as it does in `fsym`; such a label comes wi
 def states (ns : Name) (concl : Expr) (p : Prog) (Γ₀ : LocalContext) (body : Expr) (start : State) (Q : Expr) (after : NameSet)
     (fsym : String) : MetaM (Array (Name × Except String String)) := withLCtx Γ₀ {} do
   let params := Γ₀.decls.toArray.reduceOption.filter (!·.isImplementationDetail) |>.map (·.toExpr)
+  let data ← params.filterM fun x => return !(← isProp (← inferType x))
   let (body, labels) ← (p.cut params body pure).run #[]
   if labels.isEmpty then return #[]
   let (_, live) ← (p.live body (({} : NameMap NameSet).insert .anonymous after)).run {}
   let res ← mkAppM ``Prod #[mkConst p.exits, mkConst p.locals]
   let assn := mkConst `Zig.FAssn
-  withLCtx start.ctx {} <| withLocalDeclD `Stop (← mkArrow res assn) fun stop => do
+  withLCtx start.ctx {} <| withLocalDeclD `Stop (← mkForallFVars data (← mkArrow res assn)) fun stop => do
   let .inductInfo exits ← getConstInfo p.exits | throwError "`{p.exits}` is no type of exits"
   let post ← withLocalDeclD `r res fun r => do
     let minors ← exits.ctors.toArray.mapM fun c => do
       forallTelescope (← getConstInfo c).type fun xs _ => do
         let v ← mkAppM ``Prod.mk #[mkAppN (mkConst c) xs, ← mkAppM ``Prod.snd #[r]]
-        mkLambdaFVars xs (← if labels.any (·.name == c) then pure (mkApp stop v) else whnfR (Q.beta #[v]))
+        mkLambdaFVars xs (← if labels.any (·.name == c) then pure (mkApp (mkAppN stop data) v) else whnfR (Q.beta #[v]))
     let motive := .lam `_r (mkConst p.exits) assn .default
     mkLambdaFVars #[r] (mkAppN (mkConst (p.exits ++ `casesOn) [← getLevel assn]) (#[motive, ← mkAppM ``Prod.fst #[r]] ++ minors))
   -- (the labels' states are over the statement's variables and `Stop`)
   let Γ := Γ₀.addDecl (← stop.fvarId!.getDecl)
-  let walk (P c s : Expr) : MetaM (Array Arrival) := do
-    let g ← mkFreshExprSyntheticOpaqueMVar (← tripleLike concl P (← mkAppM ``StateT.run #[c, s]) post)
+  let walk (P c s : Expr) (Q := post) : MetaM (Array Arrival) := do
+    let g ← mkFreshExprSyntheticOpaqueMVar (← tripleLike concl P (← mkAppM ``StateT.run #[c, s]) Q)
     arrivals ns g.mvarId! stop fsym
   let mut arrived := (← walk (← start.assertion) body start.locals).map (·, start)
   let mut out := #[]
@@ -572,7 +646,7 @@ def states (ns : Name) (concl : Expr) (p : Prog) (Γ₀ : LocalContext) (body : 
     let here := arrived.filter (·.1.label == l.name)
     let st? ← if here.size < 2 then pure none else do
       let starts := here.foldl (init := #[]) fun ss (_, st) => if ss.any (·.locals == st.locals) then ss else ss.push st
-      try some <$> stateAt p Γ concl l ((live.find? l.name).getD {}) (here.map (·.1)) starts
+      try some <$> stateAt p Γ concl data l ((live.find? l.name).getD {}) (here.map (·.1)) starts
       catch ex =>
         out := out.push (l.name, .error (← reasonOf ex))
         pure none
@@ -582,7 +656,8 @@ def states (ns : Name) (concl : Expr) (p : Prog) (Γ₀ : LocalContext) (body : 
       arrived := arrived ++ new.map (·, st)
     else
       for (a, st) in here do
-        let new ← a.goal.withContext do walk a.pre (l.rest.beta a.args) a.locals
+        let own (e : Expr) := e.replaceFVars data a.given
+        let new ← a.goal.withContext do walk a.pre ((own l.rest).beta a.args) a.locals (own post)
         arrived := arrived ++ new.map (·, st)
   return out
 
@@ -594,13 +669,22 @@ def withDefs {α : Type} (ns : Name) (text : String) (k : MetaM α) : MetaM α :
     if m.severity == .error then throwError "the states do not elaborate: {← m.data.toString}"
   withEnv env k
 
+/-- Whether the contract `c` is a condition, a definition `def c … : Prop` over variables of the statement and of the loop (by their names):
+what is known of them where the function reaches its loop. -/
+def isCondition (c : Name) : MetaM Bool := do
+  let .defnInfo d ← getConstInfo c | return false
+  forallTelescope d.type fun xs ty => return !xs.isEmpty && ty.isProp
+
 /-- The states at the joins of the function of the statement `rule`, and of the loops that it runs by a registered
-invariant, checked by one walk of the function; `rules`: the contracts of the functions that it calls. -/
-def define (ns rule : Name) (rules : Array Name) : MetaM (Array (Name × Except String String)) := do
-  let text := Offer.show' ns
+invariant, checked by one walk of the function; `contracts`: of the functions that it calls, and conditions (`isCondition`). -/
+def define (ns rule : Name) (contracts : Array Name) : MetaM (Array (Name × Except String String)) := do
+  let text (e : Expr) : MetaM String := withOptions (fun o => pp.funBinderTypes.set o true) (Retry.showTyped ns e)
+  let conds ← contracts.filterM isCondition
+  let rules := contracts.filter (!conds.contains ·)
   let fsym := if rules.isEmpty then "fsym" else s!"fsym [{", ".intercalate (rules.map (s!"@{·}")).toList}]"
   let some out ← withStatement rule fun ps qs concl => do
       let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
+      let cmd := cmd.headBeta
       let some F := cmd.getAppFn.constName? | throwError "a statement `{rule}` whose command is not a call"
       let some code ← codeOf? F | throwError "a function `{F}` without code"
       let code := code.beta cmd.getAppArgs
@@ -612,7 +696,7 @@ def define (ns rule : Name) (rules : Array Name) : MetaM (Array (Name × Except 
       let Γ ← getLCtx
       -- the loops first: the walks of the function's own body go through them
       let loops ← (← loopApps code).flatMapM fun (body, again) => do
-        try loopStates ns concl p body again code ps qs fsym
+        try loopStates ns concl p body again code ps qs conds fsym
         catch ex => return #[(body, .error (← reasonOf ex))]
       let ret := exits ++ `ret
       let init := run.getArg! 5
@@ -626,6 +710,7 @@ def define (ns rule : Name) (rules : Array Name) : MetaM (Array (Name × Except 
       let check := String.join (defs.map (· ++ "\n")).toList ++
         s!"set_option fsym.report true in\ntheorem {relName ns F}.run {tbinders}:\n    \
           {← tripleHead text concl} ({← text P}) ({← text cmd}) ({← text Q}) := by\n  unfold {F}\n  {fsym}\n"
+      IO.FS.writeFile s!"/tmp/p09js-check-{F}.lean" check -- DEBUG
       if let some r := (← stepResiduals ns check)[0]? then
         throwError "the walk of `{relName ns F}` with the states leaves \
           `{((r.getObjValD "goal").getObjValAs? String "text").toOption.getD ""}`"
@@ -644,7 +729,7 @@ where
       mkLambdaFVars #[r] (mkAppN (mkConst (p.exits ++ `casesOn) [← getLevel assn])
         (#[.lam `_r (mkConst p.exits) assn .default, ← mkAppM ``Prod.fst #[r]] ++ minors))
   /-- The states in the loop body `body`, walked from its invariant. -/
-  loopStates (ns : Name) (concl : Expr) (p : Prog) (body again : Name) (code : Expr) (ps qs : Array Expr) (fsym : String) :
+  loopStates (ns : Name) (concl : Expr) (p : Prog) (body again : Name) (code : Expr) (ps qs : Array Expr) (conds : Array Name) (fsym : String) :
       MetaM (Array (Name × Except String String)) := do
     let env ← getEnv
     let (inv, post) := (body ++ `inv, body ++ `post)
@@ -654,15 +739,18 @@ where
     let (args, _) ← Retry.entry body code p.fields assigned p.locals
     withLocalDeclD `s0 (mkConst p.locals) fun s0 => withLocalDeclD `s (mkConst p.locals) fun s => do
       -- the definition's parameters: the body's, the statement's variables by their names, the locals
-      let at' (c : Name) (last : Expr) : MetaM Expr := do
-        let names := (← inferType (mkConst c)).getForallBinderNames.toArray
-        let mut xs := args
-        for n in names.extract args.size (names.size - 1) do
-          if n == `s0 then xs := xs.push s0; continue
-          let some v ← (ps ++ qs).findM? fun v => return (← v.fvarId!.getUserName) == n
-            | throwError "the parameter {n} of `{c}` is no variable of the statement"
-          xs := xs.push v
-        return mkAppN (mkConst c) (xs.push last)
+      let names (c : Name) : MetaM (Array Name) := return (← inferType (mkConst c)).getForallBinderNames.toArray
+      let known := ((← names body).zip args).push (`s0, s0) ++ (← (ps ++ qs).mapM fun v => return (← v.fvarId!.getUserName, v))
+      let given (c : Name) (names : Array Name) : MetaM Expr := mkAppN (mkConst c) <$> names.mapM fun n =>
+        match known.find? (·.1 == n) with
+        | some (_, v) => pure v
+        | none => throwError "the parameter {n} of `{c}` is no variable of the statement or of the loop"
+      let at' (c : Name) (last : Expr) : MetaM Expr := return .app (← given c (← names c).pop) last
+      -- (the conditions, as hypotheses)
+      let φs ← conds.flatMapM fun c => do
+        let φ ← given c (← names c)
+        return ands ((← unfoldDefinition? φ).getD φ).headBeta
+      withLocalDeclsD (φs.mapIdx fun i φ => (.mkSimple s!"given{i}", fun _ => pure φ)) fun _ => do
       let Γ ← getLCtx
       let P ← at' inv s
       let some d := env.find? inv | unreachable!
@@ -685,8 +773,9 @@ where
           (p.reads ((env.find? c).get!.value!)).foldl (·.insert ·) m
         states ns concl p Γ (bodyCode.beta args) start Q reads fsym
   /-- The conjuncts of `φ`. -/
-  ands (φ : Expr) : Array Expr :=
-    if φ.isAppOfArity ``And 2 then ands (φ.getArg! 0) ++ ands (φ.getArg! 1) else #[φ]
+  ands : Expr → Array Expr
+    | .app (.app (.const ``And _) a) b => ands a ++ ands b
+    | φ => #[φ]
 
 /-- The generated file with the states at the joins of the functions of the statements `joins` (`module`, `ns`, `specs`,
 `contracts`, `fingerprints`, `generator` and `inputs` as `Air2Lean.InvGen.generate`'s), and the statements without one. -/
@@ -696,7 +785,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts joins
   let mut records := #[]
   let mut skipped := #[]
   for rule in joins do
-    let some F ← withStatement rule fun _ _ concl => return (tripleParts? concl).bind (·.2.1.getAppFn.constName?)
+    let some F ← withStatement rule fun _ _ concl => return (tripleParts? concl).bind (·.2.1.headBeta.getAppFn.constName?)
       | throwError "`{rule}` is no statement"
     let some F := F | throwError "a statement `{rule}` whose command is not a call"
     let f := relName ns F

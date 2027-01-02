@@ -20,7 +20,7 @@ theorem mark_spec : MarkStmt := by
   fsym
 
 theorem reserve_spec : ReserveStmt := by
-  intro p n limit c hc
+  intro p n limit c
   unfold reserve
   fsym
 

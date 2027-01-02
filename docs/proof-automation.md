@@ -814,8 +814,16 @@ program: the statement it makes is a goal of the same judgment.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
   (`prunePaths`). `trace.fsym.join` prints each join, the paths that do not join with the reason, and each
   step taken by cases.
+* **A registered state at a label.** `@[fsym_inv] def E.br.at ghosts xs s : FAssn` is the state where the paths that
+  leave a block by the exit `E.br xs` meet, over the locals `s` (`AutoAttr.checkLabelState`). Where a path ends at a mark
+  with the result `(E.br xs, s)`, `fsym` puts the command `atLabel` before the rest (`showState`). It does nothing, and its
+  rule has the state as pre- and postcondition, so the path shows the state as it shows a contract's precondition: the
+  planner finds the ghosts and what stays framed. These paths join in that state, without `Paths` and without probes, and
+  the rest is walked once from it; a single path, too, goes on from the state. What the state does not say is lost: a
+  state that is too weak fails the proof, it never makes it unsound. `air2lean-invgen --joins` writes these states
+  ([invariant-synthesis.md](invariant-synthesis.md), "Implemented: states at joins").
 
-Regression: `tests/roadmap/sep-auto/SepAuto/Joins.lean`.
+Regressions: `tests/roadmap/sep-auto/SepAuto/{Joins,Labels}.lean`.
 
 ## The concurrent backend (`CTriple`)
 

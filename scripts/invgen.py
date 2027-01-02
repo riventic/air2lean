@@ -152,8 +152,8 @@ FIRST = [
      'AllocPools.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
-    ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    *((f'tests/roadmap/alloc-arena/ArenaSpecFixed/{part}.lean', 'tests/roadmap/alloc-arena',
+       'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux') for part in ('SearchInv', 'StatesInv')),
     *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
@@ -311,6 +311,15 @@ FIRST_CONTRACTS = {
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
+    # (the contracts of what `alloc` calls, and what its guard tells of the request)
+    'tests/roadmap/alloc-arena/ArenaSpecFixed/StatesInv.lean': (
+        'ArenaSpecFixed.AllocSpec',
+        [*(f'AllocArena.ArenaSpecFixed.{c}' for c in (
+            'Padded', 'child_decode', 'beginResize_ct', 'endResize_ct', 'nodeSizeFor_spec', 'alignedIndex_spec',
+            'search_chain', 'push_found', 'push_ends', 'push_joined', 'tryPush_ct')),
+         'Zig.NodeLayout.ends_storeNext',
+         *(f'Zig.CAllocSpec.{c}' for c in ('resize_head', 'resize_upTo', 'alloc_cown')),
+         *(f'Zig.FTotalTriple.{c}' for c in ('region_storePacked_wpts', 'region_storeAll', 'region_storeBytesAll'))]),
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
@@ -331,6 +340,7 @@ FIRST_CONTRACTS = {
 FIRST_JOINS = {
     'tests/roadmap/loop-tactics/joins/Joins/StatesInv.lean': ['Joins.ClipStmt', 'Joins.MarkStmt', 'Joins.ReserveStmt',
                                                               'Joins.TakeStmt'],
+    'tests/roadmap/alloc-arena/ArenaSpecFixed/StatesInv.lean': ['AllocArena.ArenaSpecFixed.AllocStmt'],
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -364,7 +374,7 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/upto': ('tests/roadmap/loop-tactics/upto/variants', ['0.16.0']),
-    'tests/roadmap/loop-tactics/joins': ('tests/roadmap/loop-tactics/joins/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/joins': ('tests/roadmap/loop-tactics/joins/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/wait': ('tests/roadmap/loop-tactics/wait/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
