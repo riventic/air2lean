@@ -57,4 +57,12 @@ theorem storeCellAt_checked {α : Type} [Zig.Enc α] {lanes : Nat} (h : lanes < 
   have := checkLane h (Nat.le_refl 64) i (Zig.store align (p.elem size i) v)
   rwa [BitVec.setWidth_eq] at this
 
+/-- The interpreter's side of it: the place of lane `k` is the item `k` of `size` bytes, at the alignment `al` that the
+size keeps. -/
+theorem storePlace_laneCell {f : Func} (env : Env) {c : TyId} {size al : Nat} (h : al ∣ size) (k : BitVec 64)
+    (q : Zig.Ptr) (v : Val) (exact : Bool) :
+    storePlace f env (.cell c (k.toNat * size)) al q v exact = storeAs f env (q.elem size k) al v exact := by
+  simp only [storePlace, Zig.Ptr.elem, Nat.mul_comm size]
+  rw [Nat.gcd_eq_left (Nat.dvd_trans h (Nat.dvd_mul_left size k.toNat))]
+
 end Air2Lean.Sem.Cert

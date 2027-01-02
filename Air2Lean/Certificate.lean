@@ -5244,8 +5244,13 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
       names := names ++ ["laneAt", "putLane", "storeLane"].map (s!"{air}_{·}{t}") ++ (List.range vals.length).map (s!"{air}_lanePlace{t}_{·}")
     | .cell .. =>
       let some (size, _) := Sem.layoutOf f c | continue
-      out := out.push s!"theorem {air}_laneAt{t} (a k : Nat) : laneAt? {air} {t} a k = some (.cell {c} (k * {size}), Nat.gcd a {size}) := rfl"
-      names := names ++ [s!"{air}_laneAt{t}", "Cert.storeCellAt_checked"]
+      out := out ++ #[
+        s!"def {air}_lane{t} (k : Nat) : Place := .cell {c} (k * {size})",
+        s!"theorem {air}_laneAt{t} (a k : Nat) : laneAt? {air} {t} a k = some ({air}_lane{t} k, Nat.gcd a {size}) := rfl"]
+      -- The lane's alignment, as the interpreter takes it from the pointer's and as `simp` evaluates it.
+      for (al, j) in [s!"(Nat.gcd {a} {size})", toString (Nat.gcd a size)].zipIdx do
+        out := out.push s!"theorem {air}_lanePlace{t}_{j} (env : Env) (k : BitVec 64) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env ({air}_lane{t} k.toNat) {al} q v false = storeAs {air} env (q.elem {size} k) {al} v false :=\n  Cert.storePlace_laneCell env (by decide) k q v false"
+      names := names ++ [s!"{air}_laneAt{t}", s!"{air}_lanePlace{t}_0", s!"{air}_lanePlace{t}_1", "Cert.storeCellAt_checked"]
   let made := (allInsts f.body).flatMap fun i => match i.op with
     | .elemPtr p _ | .bitcast _ p => match (valTy? tys p).bind fun t => (Sem.lanePtr? f t i.ty).join.map (t, ·) with
       | some (t, k) => #[(s!"lane{t}_{i.ty}", s!"lanePtr? {air} {t} {i.ty} = some (some {k})")]

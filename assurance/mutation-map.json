@@ -7557,6 +7557,8 @@
         {"name": "lane-store-other-width", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "layout"},
         {"name": "lane-store-other-lane", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "layout"},
         {"name": "lane-store-other-stride", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "layout"},
+        {"name": "lane-store-cell-stride", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "layout"},
+        {"name": "lane-store-cell-alignment", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "layout"},
         {"name": "fast-operands-swapped", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "operand-order"},
         {"name": "fast-not-observed", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "other"},
         {"name": "fast-quotient-exact", "path": "tests/roadmap/air-semantics/vector_certificates.py", "category": "other"},

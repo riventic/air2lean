@@ -22,6 +22,12 @@ OPS = ['addOdd', 'choose', 'greatest64', 'interleaved', 'least16', 'negate', 'pr
 STORES = ['clear', 'setBool', 'setFloat', 'setU9']
 FAST = ['arith', 'compares', 'floored', 'lanes', 'modulus', 'remainder', 'rounded', 'unchecked']
 FIXTURES = 'fixtures'
+# A lane in its own cell, `@sizeOf` bytes after the one before: the self-hosted backend of Zig 0.15.2.
+STRIDED = 'tests/roadmap/vector-layouts/air-strided-runtime/0.15.2'
+STRIDED_MUTANTS = {
+    'lane-store-cell-stride': ('i24At', 'Zig.storeCellAt (α := BitVec 24) 3 4 4', 'Zig.storeCellAt (α := BitVec 24) 3 8 4'),
+    'lane-store-cell-alignment': ('f80At', 'Zig.storeCellAt (α := Zig.F80) 2 16 16', 'Zig.storeCellAt (α := Zig.F80) 2 16 8'),
+}
 # (fixture, exports, name prefix, functions) and name -> (function, text of the generated module, its replacement).
 CHECKED = [
     (('air-semantics', [f'{FIXTURES}/laneops/{e}' for e in (
@@ -50,8 +56,21 @@ CHECKED = [
 
 test_lean.SELF = 'tests/roadmap/air-semantics/vector_certificates.py'
 
+
+def check_strided(binary, tmp):
+    gen, cert, certified = test_lean.certify(binary, test_lean.ROOT / STRIDED, tmp, 'Strided', 'strided_runtime.',
+                                             '--allow-unqualified-build-mode')
+    named = [name.removeprefix('strided_runtime.') for name in certified]
+    assert [name for name in named if not name.startswith('word__')] == ['f80At', 'i24At', 'u9At'], certified
+    test_lean.check_module(gen, cert, tmp)
+    print(f'strided lanes: {len(certified)} certificates check')
+    test_lean.reject_together(STRIDED_MUTANTS, gen, cert, tmp)
+
+
 if __name__ == '__main__':
     for row, mutants in CHECKED:
         with tempfile.TemporaryDirectory() as directory:
             test_lean.check_functions(Path(sys.argv[1]).resolve(), Path(directory), [row], 'vectors', mutants)
+    with tempfile.TemporaryDirectory() as directory:
+        check_strided(Path(sys.argv[1]).resolve(), Path(directory))
     print('certificates of vector operations, lane stores and flagged floats: passed')
