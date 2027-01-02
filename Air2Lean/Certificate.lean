@@ -3528,8 +3528,12 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
     for (f, cs) in cands do
       let reason : Except String Unit := do
         for c in cs do
-          if funcs.any (·.name == c) then continue
           let calls := if (callsIn f).contains c then s!"calls `{c}`" else s!"can call `{c}` through a pointer"
+          -- `Program.fnTargets` has the functions of every pointer type of `f`, also of the types that it does not call
+          -- (`Program.concFuncs` reads the calls). The certificate of a function in `Zig.ConcM` answers no call in `Zig.MemM`.
+          if concFuncs.contains c && !concFuncs.contains f.name then
+            throw s!"{calls}, a concurrent function, and is not concurrent itself"
+          if funcs.any (·.name == c) then continue
           match models[c]? <|> opens[c]? with
           | some (.ok _) => pure ()
           | some (.error why) => throw s!"{calls}, {why}"

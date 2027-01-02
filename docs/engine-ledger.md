@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 389 rows, 97 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 390 rows, 98 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -96,6 +96,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-pointer-targets-by-type](#row-cert-pointer-targets-by-type) | No certificate for a sequential function whose uncalled pointer types reach a concurrent function | V02, claude/v02-batch3 (2027-01-02) | - | None: nothing works around it. The refusal in `fragment` is removed when the row closes. |
 | [cert-loop-after-loop](#row-cert-loop-after-loop) | No certificate for a loop after a loop in a function with escaping locals | V02, claude/v02-locals-cost (2027-01-01) | - | None: nothing works around it. The refusal in `localsReason` is removed when the row closes. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
@@ -4193,6 +4194,17 @@ Historical note: DONE (PR #1736): in `x >>= k`, `simp` normalized `k`, the rest 
 Request: Reproducer: `signed.read8` (tests/roadmap/c-ptr-arith/air/0.14.1/signed/x86_64-linux), ten register locals, eight of them in blocks that an inlined call leaves. The `simp` call of its theorem `signed_read8_step` takes 182 s of the 221 s. In `signed.write8`, `simp` takes 348 s and `cbv`, in the steps of the raw certificate, 180 s. On a quiet host the time grows about linearly with the blocks kept: 24 s, 45 s and 56 s for one, two and four. The cause inside `simp` is not known; in the proof for four blocks `Env.held`, the environment after a store, occurs about 3000 times unresolved, which is a first place to look. Needed: a step that is at least about three times cheaper, so that the 22 functions check within the limit; then the refusal goes.
 
 Deletion plan: None: nothing works around it. The refusal in `localsReason` is removed when the row closes.
+
+<a id="row-cert-pointer-targets-by-type"></a>
+### #cert-pointer-targets-by-type No certificate for a sequential function whose uncalled pointer types reach a concurrent function
+
+Status: **open**. Requester: V02, claude/v02-batch3 (2027-01-02).
+
+Progress: Not started. The generator refuses these functions (`fragment`, Air2Lean/Certificate.lean); before, it wrote certificates that Lean rejects.
+
+Request: `Program.fnTargets` (Air2Lean/SemTargets.lean) has the functions of every pointer type in a function's type table, also of the types that it never calls. Reproducer: `seq.move` in tests/roadmap/alloc-translated (0.14.1, 0.15.2) calls `remap` of an allocator vtable; the other field types reach `heap.PageAllocator.alloc`, which has an atomic operation, so its certificate is in `Zig.ConcM` and the list of `seq_move_calls` cannot have it. Needed: targets by the types that `f` calls through, with the theorem that a value in the environment has the type of its instruction (`operandTy` in `Sem.callPtr`), so that `Program.fnAt_mem` holds for the smaller list.
+
+Deletion plan: None: nothing works around it. The refusal in `fragment` is removed when the row closes.
 
 <a id="row-cert-loop-after-loop"></a>
 ### #cert-loop-after-loop No certificate for a loop after a loop in a function with escaping locals

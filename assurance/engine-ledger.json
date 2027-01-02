@@ -3777,6 +3777,16 @@
    "deletion_plan": "None: nothing works around it. The refusal in `localsReason` is removed when the row closes."
   },
   {
+    "id": "cert-pointer-targets-by-type",
+    "title": "No certificate for a sequential function whose uncalled pointer types reach a concurrent function",
+    "status": "open",
+    "requester": "V02, claude/v02-batch3 (2027-01-02)",
+    "progress": "Not started. The generator refuses these functions (`fragment`, Air2Lean/Certificate.lean); before, it wrote certificates that Lean rejects.",
+    "request": "`Program.fnTargets` (Air2Lean/SemTargets.lean) has the functions of every pointer type in a function's type table, also of the types that it never calls. Reproducer: `seq.move` in tests/roadmap/alloc-translated (0.14.1, 0.15.2) calls `remap` of an allocator vtable; the other field types reach `heap.PageAllocator.alloc`, which has an atomic operation, so its certificate is in `Zig.ConcM` and the list of `seq_move_calls` cannot have it. Needed: targets by the types that `f` calls through, with the theorem that a value in the environment has the type of its instruction (`operandTy` in `Sem.callPtr`), so that `Program.fnAt_mem` holds for the smaller list.",
+    "workaround_sites": [],
+    "deletion_plan": "None: nothing works around it. The refusal in `fragment` is removed when the row closes."
+  },
+  {
    "id": "cert-loop-after-loop",
    "title": "No certificate for a loop after a loop in a function with escaping locals",
    "status": "open",
