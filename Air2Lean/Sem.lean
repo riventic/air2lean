@@ -8885,6 +8885,9 @@ theorem optIsSome_ofOptPtr (o : Option Zig.Ptr) :
 theorem optIsSome_ofOptSlice (o : Option Zig.Slice) :
     (Value.ofOpt .slice o).optIsSome true = Zig.optPtrIsSome (o.map (·.ptr)) := by cases o <;> rfl
 
+/-- The generated code tests a constant `null`, as the value of a `catch null`. -/
+theorem optPtrIsSome_none : Zig.optPtrIsSome none = pure false := rfl
+
 theorem optGet_ofOpt {α : Type} (g : α → Value) (o : Option α) :
     (Value.ofOpt g o).optGet = g <$> Zig.optPayload o := by cases o <;> rfl
 
@@ -9109,7 +9112,7 @@ attribute [air_sem] execFunc ownerCheck ownerCheckedUnlocks execIteration iterat
   operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_ptr Value.optIsSome_slice Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept isNonErr_eq
+  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optPtrIsSome_none optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept isNonErr_eq
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
   optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn shiftFn Value.withCount
   overflowFn overflowBits overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
