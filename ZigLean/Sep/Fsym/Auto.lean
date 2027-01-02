@@ -5243,8 +5243,9 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
     -- one constructor of a type with several on both sides (a callee's `some v` against a
     -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
     -- (`injection`), each split again, so that `v = w` is substituted (ledger
-    -- #ctor-eq-injection)
-    if l.getAppFn == r.getAppFn && (← isCaseCtorApp l) then
+    -- #ctor-eq-injection); so the components of two pairs (an exit `(label, s)` of a loop
+    -- against its label in the continuation's case)
+    if l.getAppFn == r.getAppFn && ((← isCaseCtorApp l) || l.isAppOfArity ``Prod.mk 4) then
       let s ← saveState
       try
         if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
@@ -7477,12 +7478,17 @@ partial def decidePost (e : Expr) : TacticM (Expr × Option Expr) := do
   let (b, p?) ← decidePost br
   return (b, ← mkEqTrans? pf p?)
 
-/-- The unassigned unknowns of the posts that the walk infers (`inferPosts`): each post's own,
-or those it is assigned through (a step's continuation post, an unknown applied to the
-variables that a substitution reverted: `?Q := ?Q' b`). -/
+/-- The unassigned unknown posts of the unknown post `E`: itself, or those it is assigned through (a step's
+continuation post, an unknown applied to the variables that a substitution reverted: `?E := ?E' b`). An
+unknown of another type is none: a witness of the state (`?n : Nat`) in an inferred post, which a later step
+fixes. -/
+def unknownPosts (E : MVarId) : MetaM (Array MVarId) := do
+  (← getMVars (mkMVar E)).filterM fun U => U.withContext do
+    forallTelescope (← instantiateMVars (← U.getType)) fun _ res => return res.isConstOf ``Zig.FAssn
+
+/-- The unknown posts of the posts that the walk infers (`inferPosts`, `unknownPosts`). -/
 def exitPosts : TacticM (Array MVarId) := do
-  (← (← caches).inferPosts.get).foldlM (init := #[]) fun acc m => do
-    return acc ++ (← getMVars (mkMVar m))
+  (← (← caches).inferPosts.get).foldlM (init := #[]) fun acc m => return acc ++ (← unknownPosts m)
 
 /-- `e` names an unassigned unknown post that the walk infers (`exitPosts`). -/
 def hasExitPost (e : Expr) : TacticM Bool := do
@@ -7641,6 +7647,8 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
         g2.withContext do g2.assign (← mkFalseElim (← g2.getType) (mkFVar h))
         return []
       let g2 ← destruct g2 h
+      -- (an exit of another label)
+      if φ.eq?.isSome then if ← refute g2 then return []
       -- a block fact of a state atom opened late (a claim in a decided `if`) names a known block
       let g2 ← unifyBlocks g2
       return ← g2.withContext (closeEntail g2 sizes)
@@ -10409,11 +10417,12 @@ def finishExits (root : Expr) (only : Option MVarId := none) (infer := true) :
   let notes ← (← caches).exits.get
   if notes.isEmpty then return []
   let live ← getMVars root
+  let only ← only.mapM (unknownPosts ·)
   let mut keep := #[]
   let mut groups : Array (MVarId × Array ExitNote) := #[]
   let mut left := []
   for n in notes do
-    if only.any (· != n.post) then keep := keep.push n; continue
+    if only.any (!·.contains n.post) then keep := keep.push n; continue
     unless live.contains n.proof do continue
     if !infer then
       Report.record n.proof [n.proof] "exit_post_not_inferred" "postcondition"
@@ -12824,15 +12833,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           return gs
         let stopped := !(← stepLeft.get).isEmpty
         let early ← finishExits (mkMVar step) (only := E) (infer := !stopped)
-        if stopped || (!(← E.isAssigned) && !early.isEmpty) then
+        let unknowns ← unknownPosts E
+        if stopped || (!unknowns.isEmpty && !early.isEmpty) then
           Report.stopMessage m!"fsym: the exit post of the loop is not inferred (its step's \
             walk {if stopped then "stopped" else "has exits whose join does not fit"}){indentExpr x}"
           return early ++ (← Report.leave g [k] "exit_post_not_inferred" "rule_continuation" (some x))
-        unless ← E.isAssigned do
-          E.assign (← withLCtx (← E.getDecl).lctx (← E.getDecl).localInstances do
-            let ty ← instantiateMVars (← E.getType)
-            let .forallE _ β _ _ := ty | throwError "fsym: exit post type {ty}"
-            withLocalDeclD `r β fun r => mkLambdaFVars #[r] (mkApp (mkConst liftN) (mkConst ``False)))
+        for U in unknowns do
+          U.assign (← withLCtx (← U.getDecl).lctx (← U.getDecl).localInstances do
+            forallTelescope (← instantiateMVars (← U.getType)) fun rs _ =>
+              mkLambdaFVars rs (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
         return early ++ (← settled h (walk h user extra stepBudget)))
     | .error why =>
@@ -14589,6 +14598,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   let mut runFwd := #[]
   let mut forwardEx := #[]
   let mut facts := #[]
+  let mut named : FVarIdSet := {}
   for a in args do
     -- an update lemma by name keeps its implicit arguments (fresh at each return)
     let c? ← if a.isIdent && ((← getLCtx).findFromUserName? a.getId).isNone then
@@ -14612,6 +14622,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
     -- instantiates them afresh in the context of that step (where the walk's witnesses live)
     let e ← instantiateMVars (← elabTerm a none)
     let e ← if e.hasExprMVar then pure (← abstractMVars e (levels := false)).expr else pure e
+    named := (Lean.collectFVars {} e).fvarIds.foldl (·.insert ·) named
     let ty ← instantiateMVars (← inferType e)
     -- not `forallMetaTelescopeReducing`: a `CTriple` unfolds to a `∀`
     let (_, _, concl) ← forallMetaTelescope ty
@@ -14630,6 +14641,10 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   -- a closed Boolean fact of the caller (`hP.wordAt hi : m.wordAt p = true`) is a hypothesis of
   -- the walk, where a guard's `assumption` finds it (an OS rule's autoParam `hword`)
   let mut g ← getMainGoal
+  -- the theorem's own auxiliary declaration, unless a term names it (a proof by recursion): a substitution
+  -- would revert an unknown exit post over it, and the post would state the theorem itself
+  for d in userCtx do
+    if d.isAuxDecl && !named.contains d.fvarId then g ← g.tryClear d.fvarId
   for pf in facts do
     let ty ← instantiateMVars (← inferType pf)
     unless ← g.withContext ((← getLCtx).anyM fun d => return !d.isImplementationDetail && d.type == ty) do

@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(382 rows: 92 open, 290 closed); the open rows are [below](#open-engine-rows).
+(382 rows: 91 open, 291 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -47,7 +47,7 @@ In the order in which it should be finished.
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (5 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | join states of the patched arena's `alloc` | a loop over calls by a contract was the last family; see below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 50 functions of the census, 48 of them one kind of cast |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -75,15 +75,14 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 1 hand-written loop
-  invariant remains (`forEach` of the callbacks), see [invariant synthesis](docs/invariant-synthesis.md).
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). No hand-written
+  loop invariant remains outside the arena, see [invariant synthesis](docs/invariant-synthesis.md).
 - **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), also
   with a computed next state; waits on a protocol's shared state (#1672), also where the wait is a parameter of the code
   (#1694); loops that move items in and out of a stack or a heap, with the specification as an input (#1668);
   waits whose place is the value read last (#1714); a function that calls by a contract up to a bound, and a wait for a
   device's answer (#1712); a loop over any queue in any logic that pays for its steps (`pushAll`, #1719); the last three
-  protocol loops (#1721).
-- **Next family:** loops that call through a function pointer
+  protocol loops (#1721); loops that call through a function pointer, whose invariant the library gives for every contract
   ([p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop)).
 
 ### V01 and V02: certified translation
@@ -192,7 +191,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [join-context-fact-copies](docs/engine-ledger.md#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | 1 |
 | [ptr-from-int-held-block](docs/engine-ledger.md#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | - |
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
-| [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-device-trace](docs/engine-ledger.md#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | 1 |
 | [invgen-sweep-slice-items](docs/engine-ledger.md#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | - |
 | [invgen-plain-caller](docs/engine-ledger.md#row-invgen-plain-caller) | A loop invariant that holds `unmetered` has no plan in a state that holds `plain` | - |

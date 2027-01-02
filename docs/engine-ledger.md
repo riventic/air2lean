@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 382 rows, 92 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 382 rows, 91 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,7 +69,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
-| [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 | [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
 | [invgen-sweep-slice-items](#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | P09, claude/p09-switch-loops (2026-12-26) | - | None: nothing works around it. |
 | [invgen-plain-caller](#row-invgen-plain-caller) | A loop invariant that holds `unmetered` has no plan in a state that holds `plain` | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
@@ -375,6 +374,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
+| [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 | [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch |
@@ -3548,15 +3548,13 @@ Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). 
 <a id="row-p09-callback-loop"></a>
 ### #p09-callback-loop No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple
 
-Status: **open**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
+Status: **closed**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
 
-Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule. 2026-12-30 (claude/p09-callback-loop): still open. The lane took the dot products of `fast-math` first (4 loops, no statement changes); this loop needs the decision on the statement, and `solveUntil` of `deadline-budget` calls through a pointer too.
+Historical note: DONE (claude/p09-foreach), with the statements unchanged. `Zig.replay` (ZigLean/Sep/Iface/Replay.lean) runs a program from a memory that is a value, so an `FTriple` of the replayed program speaks of every returning run from every memory, also where `ctx` is dead or aliases the items and where the callback fails. The invariant `calls cc ctx m₀ m` (steps that change no block, and contracted calls none of which asked to stop) is registered once in the library for every replayed loop (`@[fsym_inv] replayMM.inv`), so the generator needs no family and no Inv.lean is written. Three engine fixes came with it: an unknown exit post that a substitution in the step reverted (`?E := ?E' b`) was not joined before the continuation (`finishExits`; regression `choose_loop` in tests/roadmap/sep-auto/SepAuto/LoopInv.lean); an unknown exit post was taken over the theorem's own auxiliary declaration, which depends on section variables (`evalFsym` now clears it unless a term names it; regression `forEach_calls` of tests/roadmap/callbacks, stated over section variables); an exit `(label, s)` was not split into its components against the label of the continuation's case (`destruct`; regression `scanAll_spec`, also in LoopInv.lean). Clients: tests/roadmap/callbacks (Proofs.lean, ObserverProofs.lean) at four Zig versions.
 
 Request: An observer family: a counted loop over the items of a slice that calls a function pointer with a contract at each item and leaves at its answer. The invariant is the contract's state after the items so far (a fold over them, or the state unchanged for an observer), with the exit at the first item that is refused. Its `fsym` part is a rule from a callback contract over owned memory to the triple of `Zig.callM`, for every pointer that has the contract. Whether `forEach_spec` may be restated over owned memory is a decision about the public statement.
 
-Workaround sites: `tests/roadmap/callbacks/Callbacks/Proofs.lean`
-
-Deletion plan: Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean.
+Deletion plan: None: nothing works around it.
 
 <a id="row-p09-branch-loops"></a>
 ### #p09-branch-loops The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns

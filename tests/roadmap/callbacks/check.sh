@@ -2,9 +2,10 @@
 # E02: function-pointer call sites bound to registry contracts. Needs a built translator and
 # `lake build ZigLean ZigLean.External.Callback ZigLean.Mem.Run Proofs.Asm.Effects`; runs no
 # compiler. For each Zig version the committed exports translate under their registries (the
-# 0.17.1 ones byte for byte to Callbacks/Gen.lean and Callbacks/Async.lean) and elaborate; the
-# proofs, modules of the fixture library Callbacks (tests/roadmap/lakefile.toml), check against
-# the 0.17.1 translations; test_cli.py covers the rejections. Lake builds every Lean file
+# 0.17.1 ones byte for byte to Callbacks/Gen.lean, Callbacks/Async.lean and Callbacks/Observers.lean)
+# and elaborate; the proofs, modules of the fixture library Callbacks (tests/roadmap/lakefile.toml),
+# check against the 0.17.1 translations, and those of the observer loops (Proofs.lean,
+# ObserverProofs.lean), unchanged, against every version's; test_cli.py covers the rejections. Lake builds every Lean file
 # (scripts/fixtures.py): run it under scripts/build-guard.py.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -23,13 +24,18 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix callbacks. --profile abi64-le-v1 --model-registry "$here/registry-$version.json"
   "$translator" "$here/air-async/$version" -o "$src/Callbacks/Async.lean" --namespace Callbacks.Async \
     --prefix async_cb. --profile abi64-le-v1 --model-registry "$here/registry-async-$version.json"
+  "$translator" "$here/air-observers/$version" -o "$src/Callbacks/Observers.lean" \
+    --namespace Callbacks.Observers --prefix observers. --profile abi64-le-v1 \
+    --model-registry "$here/registry-$version.json"
   cp "$here/CallbackModel.lean" "$src/"
 done
 # The proofs are about the 0.17.1 translations; the retained ones are the fresh ones.
 cmp "$work/0.17.1/Callbacks/Gen.lean" "$here/Callbacks/Gen.lean"
 cmp "$work/0.17.1/Callbacks/Async.lean" "$here/Callbacks/Async.lean"
+cmp "$work/0.17.1/Callbacks/Observers.lean" "$here/Callbacks/Observers.lean"
 python3 -B scripts/fixtures.py build Callbacks
 for version in 0.16.0 0.15.2 0.14.1; do
+  cp "$here/Callbacks/Proofs.lean" "$here/Callbacks/ObserverProofs.lean" "$work/$version/Callbacks/"
   python3 -B scripts/fixtures.py workspace "callbacks-${version//./_}" --src "$work/$version"
 done
 # The AIR interpreter calls the model behind the pointer as the generated code does (Interp.lean), with a
@@ -58,7 +64,7 @@ LEAN_PATH="$repo_root/tests/roadmap/.lake/build/lib/lean:$repo_root/.lake/build/
 python3 -B "$here/mutants.py" --self-test
 python3 -B "$here/mutants.py" generate callbacks "$work/mutants" | while IFS=: read -r name module proofs; do
   mroot="$work/mutants/$name"
-  for m in CallbackModel.lean Callbacks/Gen.lean Callbacks/Async.lean; do
+  for m in CallbackModel.lean Callbacks/Gen.lean Callbacks/Async.lean Callbacks/Observers.lean Callbacks/Proofs.lean; do
     [ -f "$mroot/$m" ] || cp "$here/$m" "$mroot/$m"
   done
   cp "$here/$proofs" "$mroot/$proofs"

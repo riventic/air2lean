@@ -2237,18 +2237,39 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 (`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
 `free`, `resize` and `remap` fields. No loop invariant is written by hand.
 
+### Implemented: loops of contracted calls (ledger #p09-callback-loop)
+
+A loop over items that calls through a function pointer, with a statement over the block-level contract of the callback
+(`External.CallbackContract`): `for (xs) |x| if (!cb(ctx, x)) return false`. The statement is about **every returning run from
+every memory**: the context may be dead or alias the items, and the callback may fail. No triple of the program says that. It
+speaks of memories with one thread and live blocks apart, and a callback that may fail has no `FTriple`.
+
+`ZigLean/Sep/Iface/Replay.lean` states such a run in the same logic. `(replay c).run m` runs `c` from the memory `m`, which
+is a value, and returns the result and the final memory; a run that fails has no result. Its `FTriple` therefore speaks of every
+returning run of `c` from `m`, with no premise on `m` (`FTriple.replay_run`). `replay` goes through binds, branches, `match`es,
+locals and loops (`fsym_norm`), so `fsym` walks the replayed program as any other.
+
+The invariant is not written into an `Inv.lean`: it is the same for every program, so the library registers it once, for the body of
+every replayed loop (`@[fsym_inv] replayMM.inv`), and the plan at the loop's entry takes its parameters from the state. It is
+`calls cc ctx m₀ m`: `m` is reached from `m₀` by steps that change no block and by calls that the contract `cc` allows with the
+context `ctx`, none of which asked to stop (`cc.stop`). That is the strongest relation that the contract gives, and every reflexive
+and transitive relation that the steps keep follows (`Calls.rel`), such as the frame (`Calls.frame`). After an answer that asks to
+stop the state is `stopped`, which is not the invariant, so a loop that goes on then is refused. The exit post is inferred (P09-E2).
+A target's contract is the call's rule by `FTriple.replay_call`, or `replay_call_never` for a callback that never asks to stop.
+
+Outside: a loop that writes memory itself (its store has no rule, as no contract allows that write), a call with another context than
+the state's, and an exit post that needs a fact about the loop's locals from earlier iterations, for example how many items were passed.
+
+Clients: `forEach`, `callOps`, `viaOps` and `runExternal` (`tests/roadmap/callbacks`), whose statements are unchanged and whose
+hand-written invariant and step lemma are deleted; and `observers.zig` there (an exit with a value, two calls in an iteration, a pointer
+loaded again at every item, two refused loops), at four Zig versions, with mutants (a callback that writes another block, a loop that
+ignores the answer, a loop that writes).
+
 ### Hand-written loop invariants that remain
 
 Counted on 2027-01-01 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
 files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
-`loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
-one of them. "Asked" gives the generator's own reason for the loop.
-
-| Loops | Count | Family | Why |
-|---|---|---|---|
-| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
-
-So 1 loop keeps a hand-written invariant, a sequential one.
+`loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs: none.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2258,8 +2279,8 @@ waits of the hand-off (2), of `late` and of the gate are generated since, which 
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
 (4) make it 15, the receivers whose wait is a parameter (3) make it 12, and `countdown` (2) makes it 10. The
 loops whose place the value read last gives (3) make it 7, and the counted statement (`solveUntil`) and the wait (`putc`)
-make it 5. The counted statement that pays for each step (`pushAll`) makes it 4, and the counted statement in a protocol (3)
-makes it 1.
+make it 5. The counted statement that pays for each step (`pushAll`) makes it 4, the counted statement in a protocol (3)
+makes it 1, and the loop of contracted calls (`forEach`) makes it 0.
 
 ### Engine ledger rows
 

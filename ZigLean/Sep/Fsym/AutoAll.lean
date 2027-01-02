@@ -73,6 +73,7 @@ import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface
 import ZigLean.Sep.Iface.ClockIface
 import ZigLean.Sep.Iface.Userdata
+import ZigLean.Sep.Iface.Replay
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.VecCast
@@ -108,7 +109,7 @@ lists of such nodes (`NodeList`), the count of the bytes that an allocator over 
 (`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores
 of every width at plain owned bytes and regions (`AtomicBytes`), the items that a counted
 loop has handled (`Swept`), the order of a binary heap (`Sift`) and the contents of a stack or a heap (`Contents`),
-Writer calls through a vtable (`WriterIface`),
+Writer calls through a vtable (`WriterIface`), the returning runs of contracted calls from any memory (`Replay`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the read of a slice's items

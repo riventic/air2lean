@@ -314,8 +314,9 @@ meets and which lets a call fail with any error) and proves on the 0.17.1
 translation: `sumVisit_holds` (the translated target meets the same contract), `site_holds`,
 `evaluate_spec` (the evaluator, for every pointer), `callOps_spec` (a vtable field loaded from
 memory), `forEach_spec` (the observer loop: a run that returns gives `true`, keeps the context
-live and changes no other block; `Zig.loopMM_partial`, since the contract lets the callback fail
-or not return) and `runExternal_spec` (the vtable `ext_ops = .{ .visit = &ext_visit }`). The
+live and changes no other block; partial, since the contract lets the callback fail or not return;
+the loop invariant is the library's, [invariant-synthesis.md](invariant-synthesis.md), "Loops of contracted
+calls"; `observers.zig` has more such loops, also with a callback that may ask to stop) and `runExternal_spec` (the vtable `ext_ops = .{ .visit = &ext_visit }`). The
 contract evidence is the only reported assumption (`scripts/external-contracts.py`).
 
 ### Asynchronous callbacks

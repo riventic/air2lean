@@ -5104,6 +5104,21 @@
           "category": "other"
         },
         {
+          "name": "callback_writes_other_block",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "observer_ignores_answer",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "observer_writes",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "other"
+        },
+        {
           "name": "claim_dropped",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "other"
