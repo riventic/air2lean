@@ -3937,11 +3937,10 @@ def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :
   | some off => if f.ptrTy t && f.ptrTy rt then some off else none
   | none => (unionFieldOffset? f t idx rt).or (packedFieldOffset? f t idx rt)
 
-/-- The types of the fields of the struct or tuple `t`. A `packed` struct has none here: it is one
-integer, and a pointer to its field can be a bit-pointer. -/
+/-- The types of the fields of the struct (`packed` or not) or tuple `t`: its value is the list of their values. -/
 def cellFields? (f : Func) (t : TyId) : Option (Array TyId) :=
   match f.types[t]? with
-  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.map (·.2))
+  | some (.struct _ _ fields) => some (fields.map (·.2))
   | some (.tuple fields) => some fields
   | _ => none
 
@@ -3953,12 +3952,26 @@ def alignedAt (f : Func) (t rt : TyId) (off : Nat) : Bool :=
   | some a, some b => decide (b ≤ a) && off % b == 0
   | _, _ => false
 
-/-- The type of the field `idx` of the struct or tuple that a pointer of the type `t` points to, if `rt` is
-the type of a pointer to it that the field's offset aligns (`alignedAt`): a `struct_field_ptr` that a
-register local may have (`regAlloc`). -/
+/-- Does a pointer of the type `t` point to a `packed` struct? -/
+def toPacked (f : Func) (t : TyId) : Bool :=
+  match (pointee? f t).bind (f.types[·]?) with
+  | some (.struct _ layout _) => layout == "packed"
+  | _ => false
+
+/-- Is `rt` the type of a pointer to the field `idx` of the `packed` struct that a pointer of the type `t` points to,
+aligned wherever that points (`alignedAt`)? Not where the field's host is accessed as a longer integer
+(`extHostSize?`): a store to a field of undefined bytes leaves all of them undefined there, and a cell would keep
+the field (tests/roadmap/air-semantics/PackedLocalCounterexample.lean). -/
+def packedCellField (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Bool :=
+  (packedFieldOffset? f t idx rt).any (alignedAt f t rt) && (extHostSize? f.dialect f.layouts rt).isNone
+
+/-- The type of the field `idx` of the struct (also a `packed` one, `packedCellField`) or tuple that a pointer of the
+type `t` points to, if `rt` is the type of a pointer to it that the field's offset aligns (`alignedAt`): a
+`struct_field_ptr` that a register local may have (`regAlloc`). -/
 def cellField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
-  if f.ptrTy t && f.ptrTy rt &&
-      (((pointee? f t).bind (f.layouts[·]?)).bind (·.offsets[idx]?)).any (alignedAt f t rt) then
+  if (if toPacked f t then packedCellField f t idx rt
+      else f.ptrTy t && f.ptrTy rt &&
+        (((pointee? f t).bind (f.layouts[·]?)).bind (·.offsets[idx]?)).any (alignedAt f t rt)) then
     (((pointee? f t).bind (cellFields? f)).bind (·[idx]?)).filter fun c => pointee? f rt == some c
   else none
 
@@ -4011,7 +4024,7 @@ def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
 /-- The type of the field `idx` of the struct, `packed` struct, tuple or union that a pointer of the type `t`
 points to, if `rt` is the type of a pointer to it that the field's offset aligns (`alignedAt`): a
 `struct_field_ptr` that a read-only copy may have (`copyAlloc`). A register local has only `cellField?`: its
-parts are places that a `store` writes one by one, which the fields of a union or a `packed` struct are not. -/
+parts are places that a `store` writes one by one, which the fields of a union are not. -/
 def copyField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
   if (cellField? f t idx rt).isSome || (fieldPtrOffset? f t idx rt).any (alignedAt f t rt) then
     ((pointee? f t).bind (partTy? f · idx)).filter (pointee? f rt == some ·)
@@ -4949,14 +4962,16 @@ unknown alignment has none, nor has a cast of a nullable pointer to a `volatile`
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
   if f.volatileTy t && src.any f.nullable then none else castAlignOf f t
 
-/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
-stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
-operand that an instruction reads it for, as `undefPtrProgram` gives every other one this cast. -/
+/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy stays the address of
+that copy, and one in a register local (only to a const pointer, `readStep`) stays that. An `undefined` pointer is the
+next word of the oracle (`Zig.undefPtr`): the one operand that an instruction reads it for, as `undefPtrProgram` gives
+every other one this cast. -/
 def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value :=
   if undefCast f a b then do pure (.ptr (← Zig.undefPtr))
   else do
     match ← StateT.lift (operand f env a) with
     | .ref t v => pure (.ref t v)
+    | .cell k pt path => pure (.cell k pt path)
     | _ => do
       let (q, al) ← StateT.lift (castOperand f env a)
       alignTo al b q
@@ -5205,6 +5220,10 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | .ref t v => match (operandTy env p).bind fun u => if pointee? f u == some t then slicePart? f len u i.ty else none with
       | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
       | none => StateT.lift stuck
+    -- The length of a slice in a register local is a part of it (`Value.part`).
+    | .cell a pt path =>
+      if len && (operandTy env p).any fun t => (lenPart? f t i.ty).isSome then pure (.cell a pt (path ++ [1]))
+      else StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (ptrOperand f env p)
       match (operandTy env p).bind (pointee? f), f.ptrTy i.ty with
@@ -5296,7 +5315,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
 /-! ## Register locals
 
 An `alloc` whose address is never taken — every use is the pointer of a `load` or `store`,
-debug information, or a `struct_field_ptr` of a struct or tuple whose own uses are again only these —
+debug information, a `struct_field_ptr` of a struct or tuple whose own uses are again only these, or an
+address that only reads (`readStep`: a cast to a const pointer, the pointer to a slice's length) —
 is a *register local*: a cell of the frame, not a memory block (Clight's
 non-addressable temporaries). Its address is unobservable, and a block for it would only shift
 the ids and placement proposals of later blocks (`docs/air-semantics.md` §Locals). The test is
@@ -5433,44 +5453,76 @@ def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
 
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
 pointers to the fields of its place (`cellStep`) and, with `copy`, those of a read-only copy: to a field of a
-union or a `packed` struct too (`copyStep`), and to the length or the item pointer of a slice (`sliceStep`). -/
+union or a padded `packed` struct too (`copyStep`), and to the length or the item pointer of a slice (`sliceStep`).
+With `read`, a pointer to a field of a `packed` struct is one of a place too, and an address may be made into one that
+only reads (`readStep`), whose uses are then `reads`. -/
 structure Uses where
   use : InstId → Op → Bool
   copy : Bool
+  read : Bool
 
-/-- The uses of an address of a register local. The length or the item pointer of a slice is no part of a cell
-(`Value.part`), nor is a field of a union or a `packed` struct. -/
-def regUses : Uses := ⟨regUse, false⟩
+/-- `op` uses `b` at most as the pointer of a `load`, or in debug information: as `regUse`, but for a write
+through it, an assembly block's included, and a `ret_load`. -/
+def readUse (b : InstId) : Op → Bool
+  | .store x y | .setUnionTag x y => clearOf b x && clearOf b y
+  | .retLoad x => clearOf b x
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
+  | op => regUse b op
+
+/-- The uses of an address that `readStep` makes from one with the uses `u`: none that writes. -/
+def Uses.reads (u : Uses) : Uses := { u with use := readUse }
+
+/-- The uses of an address of a register local that is used in place. The item pointer of a slice is no part of a
+cell (`Value.part`), nor is a field of a union. -/
+def regUses : Uses := ⟨regUse, false, false⟩
+
+/-- `op` uses `a` as `regUse` says, and stores no `undefined` there: the undefined bytes of a place that is a part of
+others' bytes (a field of a `packed` struct), or that is read through another pointer, are the memory's. -/
+def valueUse (a : InstId) : Op → Bool
+  | .store p (.undef _) => clearOf a p
+  | op => regUse a op
+
+/-- As `regUses`, for a local that no `undefined` is stored to (`valueUse`): it may be a `packed` struct that is used
+field by field, and its address may be read through a const pointer or a pointer to a slice's length. -/
+def valueUses : Uses := ⟨valueUse, false, true⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
 def partStep (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  cellStep f a t i || (u.copy && (copyStep f a t i || sliceStep f a t i))
+  (cellStep f a t i && (u.read || !toPacked f t)) || (u.copy && (copyStep f a t i || sliceStep f a t i))
+
+/-- `op` casts the address `a`. -/
+def copyCast (a : InstId) : Op → Bool
+  | .bitcast _ (.inst b) => b == a
+  | _ => false
+
+/-- The type `t` of a cast of a local's address, of the type `pt`: a const plain pointer
+(so neither `volatile` nor a bit-pointer) to the same pointee, of at most the address's alignment: a
+cast to a stricter one is illegal at a misaligned address (`alignTo`), which a local that is no block does not have. -/
+def copyPtr (f : Func) (pt t : TyId) : Bool :=
+  f.plainPtr t && alignedAt f pt t 0 && match tyOf f t, pointee? f pt with
+    | .ptr _ true c, some d => c == d
+    | _, _ => false
+
+/-- `i` makes from `a`, an address of the type `t`, one that only reads: a cast to a const pointer (`copyPtr`), or the
+pointer to the length of a slice (`lenPart?`). -/
+def readStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  (copyCast a i.op && f.plainPtr t && copyPtr f t i.ty) || (slicePartOf a i.op == some true && (lenPart? f t i.ty).isSome)
 
 mutual
 
-/-- No instruction of `f` uses `a`, an address of the type `t`, but as `u` admits or as the base of a pointer
-to a part (`partStep`) that is used as `a` is. The fuel bounds the nesting of the parts. -/
+/-- No instruction of `f` uses `a`, an address of the type `t`, but as `u` admits, as the base of a pointer
+to a part (`partStep`) that is used as `a` is, or of an address that only reads (`readStep`). The fuel bounds the
+nesting of these. -/
 def onlyUses (u : Uses) (f : Func) : Nat → InstId → TyId → Bool
   | 0, _, _ => false
   | n + 1, a, t => cntBody (fun i => notUse u f n a t i) f.body.toList == 0
 
 /-- The test that `onlyUses` counts, a definition of its own as those of `copyAlloc` are. -/
 def notUse (u : Uses) (f : Func) (n : Nat) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  !(u.use a i.op || (partStep u f a t i && onlyUses u f n i.id i.ty))
+  !(u.use a i.op || (partStep u f a t i && onlyUses u f n i.id i.ty) ||
+    (u.read && readStep f a t i && onlyUses u.reads f n i.id i.ty))
 
 end
-
-/-- The `alloc` `a` of `f`, of the pointer type `t`, is a register local. -/
-def regAlloc (f : Func) (a : InstId) (t : TyId) : Bool := onlyUses regUses f (f.types.size + 1) a t
-
-/-- Is `a` the address of a register local of `f`, or of a part of one (`Value.cell`)? `inst`: the
-instruction of each id. The fuel bounds the nesting of the fields. -/
-def cellPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Bool
-  | 0, _ => false
-  | n + 1, a => (inst a).any fun i => match i.op with
-    | .alloc => regAlloc f a i.ty
-    | .fieldPtr (.inst b) _ => cellPtr f inst n b
-    | _ => false
 
 /-- The value of the type `t` without bits: `void`, a zero-bit integer, an enum with a zero-bit tag
 (the tag 0, if it is a value), and an array, a vector, a struct or a tuple of these (an array or
@@ -5498,13 +5550,18 @@ def unitVal? (f : Func) : Nat → TyId → Option Value
     | some (.tuple fields) => (fields.toList.mapM (unitVal? f n)).map .ofList
     | _ => none
 
+/-- The length of a slice as a `usize` of `ptrBytes` bytes, as `slice_len` gives it (`Value.lenAs`). -/
+def lenVal (ptrBytes : Nat) (n : BitVec 64) : Value :=
+  if ptrBytes == 8 then .int false 64 n else .int false (8 * ptrBytes) (n.setWidth _)
+
 /-- The part of `v` that `path` leads to: `.undef` below an undefined field, `none` if `v` has no such
-part. -/
-def Value.part : List Nat → Value → Option Value
+part. Of a slice, only its length is one, the part 1 (`lenPart?`). -/
+def Value.part (ptrBytes : Nat) : List Nat → Value → Option Value
   | [], v => some v
   | k :: path, v => match v with
     | .undef => some .undef
-    | v => ((v.items?).bind (·[k]?)).bind (Value.part path)
+    | .slice s => if k == 1 && path.isEmpty then some (lenVal ptrBytes s.len) else none
+    | v => ((v.items?).bind (·[k]?)).bind (Value.part ptrBytes path)
 
 /-- Is a part of `v`, of the type `t`, undefined that has bits? The fuel bounds the nesting. -/
 def Value.undefBits (f : Func) : Nat → TyId → Value → Bool
@@ -5532,7 +5589,7 @@ the one value of its type (`Value.withUnits`); `.unspecified` if a part of it wi
 bytes read through `Zig.load`. Stuck at an undefined part without bits that `unitVal?` has no value for (a `packed`
 struct): it is not illegal in Zig. -/
 def cellRead (f : Func) (t : TyId) (c : Option Value) (path : List Nat) : Result Value :=
-  match (c.getD .undef).part path with
+  match (c.getD .undef).part f.dialect.ptrBytes path with
   | some w =>
     if valOk (tyOf f t) w then pure w
     else if valOk (tyOf f t) (w.withUnits f.noBody (f.types.size + 1) t) then pure (w.withUnits f.noBody (f.types.size + 1) t)
@@ -5565,35 +5622,14 @@ pointers, which `load`s read. Such a copy's address is unobservable too, and it 
 either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
 use that is not listed leaves the `alloc` a block. -/
 
-/-- `op` uses `b` at most as the pointer of a `load`, or in debug information: as `regUse`, but for a write
-through it, an assembly block's included, and a `ret_load`. -/
-def readUse (b : InstId) : Op → Bool
-  | .store x y | .setUnionTag x y => clearOf b x && clearOf b y
-  | .retLoad x => clearOf b x
-  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
-  | op => regUse b op
-
 /-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length and the item
 pointer of a slice included. -/
-def readUses : Uses := ⟨readUse, true⟩
+def readUses : Uses := ⟨readUse, true, false⟩
 
 /-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
 def copyStore (a : InstId) : Op → Bool
   | .store (.inst b) (.inst y) => b == a && y != a
   | _ => false
-
-/-- `op` casts the copy `a`. -/
-def copyCast (a : InstId) : Op → Bool
-  | .bitcast _ (.inst b) => b == a
-  | _ => false
-
-/-- The type `t` of a cast of the copy `a` whose `alloc` has the type `pt`: a const plain pointer
-(so neither `volatile` nor a bit-pointer) to the same pointee, of at most the `alloc`'s alignment: a
-cast to a stricter one is illegal at a misaligned address (`alignTo`), which a value does not have. -/
-def copyPtr (f : Func) (pt t : TyId) : Bool :=
-  f.plainPtr t && alignedAt f pt t 0 && match tyOf f t, pointee? f pt with
-    | .ptr _ true c, some d => c == d
-    | _, _ => false
 
 /-- `op` uses the copy `a` at most in debug information. -/
 def otherUse (a : InstId) : Op → Bool
@@ -5623,6 +5659,22 @@ def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   f.plainPtr pt &&
   cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
 
+/-- The `alloc` `a` of `f`, of the pointer type `t`, is a register local: its address is used in place (`regUses`), or
+it is no read-only copy, whose address is a value already, and its address is used in place or read through a const
+pointer or a pointer to a slice's length (`valueUses`). -/
+def regAlloc (f : Func) (a : InstId) (t : TyId) : Bool :=
+  onlyUses regUses f (f.types.size + 1) a t ||
+    (!copyAlloc f a t && onlyUses valueUses f (f.types.size + 1) a t)
+
+/-- Is `a` the address of a register local of `f`, or of a part of one (`Value.cell`)? `inst`: the
+instruction of each id. The fuel bounds the nesting of the parts. -/
+def cellPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Bool
+  | 0, _ => false
+  | n + 1, a => (inst a).any fun i => match i.op with
+    | .alloc => regAlloc f a i.ty
+    | .fieldPtr (.inst b) _ | .bitcast _ (.inst b) | .sliceFieldPtr _ (.inst b) => cellPtr f inst n b
+    | _ => false
+
 /-- Is `a` an address outside the memory: of a register local or of a part of one (`cellPtr`), or of a read-only
 copy, its casts and parts included (`Value.refNew`, `Value.ref`)? No access through it needs a memory dictionary.
 `inst` and the fuel: as in `cellPtr`. -/
@@ -5630,7 +5682,7 @@ def noMemPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Boo
   | 0, _ => false
   | n + 1, a => (inst a).any fun i => match i.op with
     | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty
-    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr f inst n b
+    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ | .sliceFieldPtr _ (.inst b) => noMemPtr f inst n b
     | _ => false
 
 /-! ### Addressable locals
@@ -9118,7 +9170,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? castAlignOf ptrAlign? fnAlign? undefCast Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  onlyUses regUses valueUse valueUses Uses.reads readUses partStep readStep cellStep fieldOf cellField? toPacked lenVal List.isEmpty_nil copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
@@ -9229,9 +9281,13 @@ which `simp` decides first (`reduceIte`). -/
 
 theorem notUse_inst (u : Uses) (f : Func) (n : Nat) (a id : InstId) (t ty : TyId) (op : Op) :
     notUse u f n a t ⟨id, ty, op⟩ =
-      if u.use a op = true then false else if partStep u f a t ⟨id, ty, op⟩ = true then !onlyUses u f n id ty else true := by
+      if u.use a op = true then false
+      else if (if partStep u f a t ⟨id, ty, op⟩ = true then onlyUses u f n id ty else false) = true then false
+      else if (if u.read = true then readStep f a t ⟨id, ty, op⟩ else false) = true then !onlyUses u.reads f n id ty
+      else true := by
   simp only [notUse]
-  cases u.use a op <;> cases partStep u f a t ⟨id, ty, op⟩ <;> rfl
+  cases u.use a op <;> cases partStep u f a t ⟨id, ty, op⟩ <;> cases u.read <;> cases readStep f a t ⟨id, ty, op⟩ <;>
+    cases onlyUses u f n id ty <;> cases onlyUses u.reads f n id ty <;> rfl
 
 theorem castUsed_inst (f : Func) (a id : InstId) (ty : TyId) (op : Op) :
     castUsed f a ⟨id, ty, op⟩ =

@@ -303,11 +303,22 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 `Sem.copyAlloc`):
 
 * a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`, an output of an
-  assembly block (which writes the cell as a `store` does, and reads it first if it is a read-write one), debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
+  assembly block (which writes the cell as a `store` does, and reads it first if it is a read-write one), debug information, or a `struct_field_ptr` to a field of a struct or tuple,
   between plain or nullable pointer types, whose alignment is at most the base pointer's and divides the
   field's offset (`Sem.alignedAt`: an access through another could be illegal, which a cell would not show), and
   whose own uses are again only these (`regUse` has a row for every operation, `cellStep` admits the field
-  pointers; an operation that names the address in any other operand takes it). An operand names the
+  pointers; an operation that names the address in any other operand takes it). A pointer to a field of a `packed`
+  struct may be a bit-pointer (`Sem.packedCellField`): the cell holds the fields, and a block its bits, which agree except
+  where a big-endian target accesses the field's host as a longer integer
+  ([counterexample](../tests/roadmap/air-semantics/PackedLocalCounterexample.lean)), and there the local stays a block. Only a
+  local that no `undefined` is stored to has these (`Sem.valueUse`; the generated code keeps the others in a block too), and
+  the following. Unless the local is a read-only copy, its address may also be made into one that only reads (`Sem.readStep`): by a cast to a const plain
+  pointer to the same pointee, of at most the same alignment, or by a `ptr_slice_len_ptr` to the length of a slice
+  (`Sem.lenPart?`, as for a copy). Such an address is the pointer of `load`s, of more field pointers and of more such casts, and
+  nothing else: no store through it, no `ret_load`, no assembly output. From Zig 0.16 a const pointer `p` whose fields are
+  read as `p.a` is itself stored in a read-only copy, which takes the address: the local is a block until
+  `forwardReadOnlyCopies` drops that copy, so the rewrite has no theorem there and the census would list it in
+  `trusted-canon` (`p.*.a` stores no address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
@@ -369,8 +380,9 @@ placement), would hold. That needs a whole-program simulation, not one normaliza
 function.
 
 **Why register cells are faithful.** A register local's address is unobservable: no operation
-other than its own `load`s and `store`s and the pointers to its fields, which are used in the same way,
-receives it. A block for it could only change the
+other than its own `load`s and `store`s, the pointers to its fields, which are used in the same way, and the casts and
+length pointers that only `load`s use receives it: it is not compared, made an integer, stored, passed or written through a
+const pointer. A block for it could only change the
 addresses of other blocks, and every theorem holds for every placement `σ` (SEM-07). So any
 native address assignment of the remaining blocks is the one of some `σ`. Accesses to a cell
 need no race check: no other thread can name it. The choice is part of SEM-06.
@@ -1519,7 +1531,7 @@ instruction IDs, every argument list, the full memory and every oracle that keep
 nested body renamed) has the same `Sem.execFunc` result as `f` (`execFunc_rename`). The proof is
 a simulation over the definitional semantics: the renamed run's frame and SSA environment are
 the original ones with every register-cell name mapped by `ρ`. A register local's address only
-reaches `load` and `store` (`regAlloc`), and a read-only copy's only its `store`, casts and the
+reaches `load` and `store`, itself or through a field pointer, a const cast or a length pointer (`regAlloc`), and a read-only copy's only its `store`, casts and the
 `load`s through them (`copyAlloc`), so every other operand holds a value without such an address
 (`InvEnv`, `execBody_flow`), and both runs compute the same values (`execBody_sim`).
 `execFunc_rename_run` and `execFunc_rename_runOn` instantiate it with the program's own oracles.
@@ -2664,6 +2676,9 @@ is an error of the run.
 * `tests/roadmap/air-semantics/operand_certificates.py`: the certificates of casts of constants, of slicings whose
   bounds come from a product or a quotient, and of `==` of optionals (`optionals/`), with mutants of the generated code;
   and the reasons of the slicings and constants that are refused.
+* `tests/roadmap/air-semantics/local_certificates.py`: the certificates of locals that are values (`locals/`: read through a
+  const pointer, `packed` and used field by field, a slice whose length is read in place), 64-bit little- and big-endian and
+  32-bit; the locals whose address something else sees, which are blocks; and mutants of the generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.

@@ -569,6 +569,7 @@ theorem castPtr_silent (f : Func) (env : Env) {a : Val} (h : a.isUndef = false) 
   refine Silent.bind (Silent.lift (operand_run f env a)) fun w => ?_
   split
   · exact Silent.pure _
+  · exact Silent.pure _
   · exact Silent.bind (Silent.lift (castOperand_run f env a)) fun _ => alignTo_silent _ _ _
 
 theorem tlsPtr_silent (key : Zig.BlockId) : Silent (Zig.tlsPtr key) := fun m => by

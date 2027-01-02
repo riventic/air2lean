@@ -1257,9 +1257,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     | .ptrNull t => if f.nullPtr t then some t else none
     | v@(.ptrConst t ..) => if f.ptrTy t && globalPtr f v then some t else none
     | _ => none
-  -- A pointer operand whose type names a place: bits, or a lane of a vector (`Func.placeTy`).
+  -- A register local's cell holds any value of `scalar?`; memory only a `memTy`.
+  let isReg : Val → Bool
+    | .inst x => regs.contains x
+    | _ => false
+  -- A pointer operand whose type names a place in memory: bits, or a lane of a vector (`Func.placeTy`).
   let placeOf (v : Val) : Option TyId := match v with
-    | .inst x => (tyOfInst x).filter f.placeTy
+    | .inst x => if isReg v then none else (tyOfInst x).filter f.placeTy
     | v@(.ptrConst t ..) => if f.placeTy t && globalPtr f v then some t else none
     | _ => none
   let placeVal (t c : TyId) : Except String Unit := match placeReason? f t c with
@@ -1271,7 +1275,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
     unless (Sem.lanePtr? f t i.ty).any (·.any (Sem.laneIdx · idx)) do
       throw s!"inst {i.id}: a pointer to a lane known only at run time"
   let ptrVal (v : Val) : Except String TyId := do
-    let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment: {operandWord f (match v with | .inst x => tyOfInst x | _ => none) v}"
+    -- The address of a field of a `packed` struct in a register local is one of bits.
+    let some t := (ptrOf v).or (match v with | .inst x => if isReg v then tyOfInst x else none | _ => none) | throw s!"inst {i.id}: an access through a pointer outside the fragment: {operandWord f (match v with | .inst x => tyOfInst x | _ => none) v}"
     pure t
   let plainRes : Except String Unit :=
     unless f.ptrTy i.ty do throw s!"inst {i.id}: a payload pointer of a type outside the fragment"
@@ -1291,10 +1296,6 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
       | some (.tuple _) => "of a tuple"
       | some (.ptr ..) => "of a slice"
       | _ => "of another type"
-  -- A register local's cell holds any value of `scalar?`; memory only a `memTy`.
-  let isReg : Val → Bool
-    | .inst x => regs.contains x
-    | _ => false
   -- A pointer to an optional or error union that memory holds in the fragment (`payloadFacts`).
   let payloadPtr (v : Val) : Except String Unit := do
     let some u := Sem.pointee? f (← ptrVal v) | throw s!"inst {i.id}: a payload behind no pointer"
@@ -1431,12 +1432,16 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs made
       unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       unless isReg p do nanFree v
   | .fieldPtr b idx => do
+    if isReg b then
+      unless ((← ptrVal b) |> (Sem.cellField? f · idx i.ty)).isSome do
+        throw s!"inst {i.id}: a field pointer outside the fragment: of a register local"
+      return
     -- From or to a pointer to bits: the offset that the two types give (`bitPlaceFacts`).
     if let some t := (placeOf b).or (if f.placeTy i.ty then ptrOf b else none) then
-      if !isReg b && (Sem.fieldPtrOffset? f t idx i.ty).isSome then return
+      if (Sem.fieldPtrOffset? f t idx i.ty).isSome then return
     let t ← ptrVal b
     -- The field of a struct, or of a union or a packed struct in memory at a byte offset (`pointerFacts`).
-    unless f.ptrTy i.ty && ((f.fieldOffset? t idx).isSome || (!isReg b && (Sem.fieldPtrOffset? f t idx i.ty).isSome)) do
+    unless f.ptrTy i.ty && ((f.fieldOffset? t idx).isSome || (Sem.fieldPtrOffset? f t idx i.ty).isSome) do
       throw s!"inst {i.id}: a field pointer outside the fragment: {fieldPtrWord t}"
   -- The flag, the error code and the payload of an optional or error union behind a pointer
   -- (`Air2Lean/SemPayloadPtr.lean`).
@@ -1826,11 +1831,12 @@ def inMemory (f : Func) : Val → Bool :=
   let cells := cellPtrs f
   fun | .inst x => !cells.contains x | _ => true
 
-/-- The pointer types that name a place (`Func.placeTy`) which `f` loads and stores through. -/
+/-- The pointer types that name a place (`Func.placeTy`) which `f` loads and stores through in memory. -/
 def placeTys (f : Func) : Array TyId :=
   let tys := instTys f
+  let mem := inMemory f
   ((allInsts f.body).filterMap fun i => match i.op with
-    | .load p | .store p _ => (valTy? tys p).filter f.placeTy
+    | .load p | .store p _ => if mem p then (valTy? tys p).filter f.placeTy else none
     | _ => none).toList.eraseDups.toArray
 
 /-- Is `p` a pointer to bits (`Sem.Place.bits`)? The dictionary in memory of the pointee's type is not theirs. -/
@@ -2000,6 +2006,16 @@ def hasStoredTuples (f : Func) : Bool := (storedTys f).any (hasKind f (· matche
 
 /-- Has `f` a value that is carried as bytes: a parameter, its result or an instruction? -/
 def hasCarried (f : Func) : Bool := (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).any (isCarried f)
+
+/-- The pointers to a field of a `packed` struct that `f` makes, if it has a local: the type of the base, the field and
+the pointer's own type. Whether a register local may have one (`Sem.packedCellField`) is for the kernel to evaluate. -/
+def packedFields (f : Func) : Array (TyId × Nat × TyId) :=
+  let insts := allInsts f.body
+  if !insts.any (·.op matches .alloc) then #[] else
+  let tys := instTys f
+  insts.filterMap fun i => match i.op with
+    | .fieldPtr b idx => ((valTy? tys b).filter (Sem.toPacked f)).map (·, idx, i.ty)
+    | _ => none
 
 /-- What `f`'s tag writes, pointers to fields of a union or a packed struct, parent pointers and pointers to
 `threadlocal` globals read from its types and globals: per fact its name, its left side and its value. -/
@@ -4614,6 +4630,10 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   for (name, lhs, rhs) in (pointerFacts f).toList.eraseDups do
     out := out.push s!"theorem {air}_{name} : {lhs.replace "·" air} = {rhs} := rfl"
     names := names ++ [s!"{air}_{name}"]
+  for (t, idx, rt) in (packedFields f).toList.eraseDups do
+    let name := s!"{air}_packedCell{t}_{idx}_{rt}"
+    out := out.push s!"theorem {name} : Sem.packedCellField {air} {t} {idx} {rt} = {Sem.packedCellField f t idx rt} := by decide +kernel"
+    names := names ++ [name]
   -- A `bitcast` tries the cast through logical bits first.
   if !(laneCasts f).isEmpty && !Sem.logicalCast f then
     out := out.push s!"theorem {air}_logicalCast : Sem.logicalCast {air} = false := rfl"

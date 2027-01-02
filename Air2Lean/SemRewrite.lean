@@ -79,15 +79,19 @@ theorem cellField_withBody : cellField? (f.withBody b raw) = cellField? f := rfl
 
 theorem partStep_withBody (u : Uses) : partStep u (f.withBody b raw) = partStep u f := rfl
 
+theorem readStep_withBody : readStep (f.withBody b raw) = readStep f := rfl
+
 /-- An address has only the uses that `u` admits in `f` with the body `b` exactly when it has in `f`, if the
-tests of its uses count alike, each under the hypothesis that the uses of the pointers to parts agree. -/
-theorem onlyUses_congr (u : Uses)
-    (h : ∀ n, (∀ a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t) → ∀ a t,
-      cntBody (notUse u (f.withBody b raw) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
-    ∀ n a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t
+tests of its uses count alike, each under the hypothesis that the uses of the addresses made from it agree. `U`: the
+uses that `u` leads to (`Uses.reads`). -/
+theorem onlyUses_congr {U : Uses → Prop} (hU : ∀ u, U u → U u.reads)
+    (h : ∀ u, U u → ∀ n, (∀ a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t) →
+      (∀ a t, onlyUses u.reads (f.withBody b raw) n a t = onlyUses u.reads f n a t) → ∀ a t,
+      cntBody (notUse u (f.withBody b raw) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList)
+    (u : Uses) (hu : U u) : ∀ n a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t
   | 0, _, _ => by simp only [onlyUses]
   | n + 1, a, t => by
-    have := h n (onlyUses_congr u h n) a t
+    have := h u hu n (onlyUses_congr hU h u hu n) (onlyUses_congr hU h u.reads (hU u hu) n) a t
     simp only [onlyUses]
     exact congrArg (· == 0) this
 

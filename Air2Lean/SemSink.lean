@@ -510,7 +510,7 @@ end Reg
 a register local or a part of one (`Sem.regAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
   otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧ regUse a o = regUse a o' ∧
-  fieldOf a o = fieldOf a o' ∧ slicePartOf a o = slicePartOf a o'
+  fieldOf a o = fieldOf a o' ∧ slicePartOf a o = slicePartOf a o' ∧ valueUse a o = valueUse a o'
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -525,7 +525,7 @@ theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g 
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
         ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList)
-    exact ⟨rfl, rfl, h, h, h, rfl, rfl⟩
+    exact ⟨rfl, rfl, h, h, h, rfl, rfl, h⟩
 
 section Count
 variable (g : List Inst → List Inst) (P : Inst → Bool) (hP : UseTest P)
@@ -577,16 +577,18 @@ end Count
 theorem useTest_notUse {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
   fun i j hid hty hu => by
-    simp only [notUse, partStep, cellStep, copyStep, sliceStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
+    simp only [notUse, partStep, readStep, cellStep, copyStep, sliceStep, hv hu a, (hu a).2.1, (hu a).2.2.2.2.2.1,
+      (hu a).2.2.2.2.2.2.1, hid, hty]
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
 theorem onlyUses_func {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (g : List Inst → List Inst) (f : Func)
     (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) :
     ∀ n a t, onlyUses u (func g f) n a t = onlyUses u f n a t :=
-  onlyUses_congr f _ u fun n h a t => by
+  onlyUses_congr f _ (U := fun u => ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
+    (fun _ _ _ _ hu a => (hu a).2.2.2.1) (u := u) (hu := hv) fun u hv n h h' a t => by
     simp only [show notUse u (func g f) n a t = notUse u f n a t from
-      funext fun i => by simp only [notUse, h, func, partStep_withBody]]
+      funext fun i => by simp only [notUse, h, h', func, partStep_withBody, readStep_withBody]]
     exact cntBody_body g _ (useTest_notUse hv f n a t) (hg _ (useTest_notUse hv f n a t)) _
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the read-only
@@ -611,8 +613,10 @@ theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the register locals. -/
 theorem regAlloc_func (g : List Inst → List Inst) (f : Func)
     (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) (a : InstId) (t : TyId) :
-    regAlloc (func g f) a t = regAlloc f a t :=
-  onlyUses_func (fun hu a => (hu a).2.2.2.2.1) g f hg _ a t
+    regAlloc (func g f) a t = regAlloc f a t := by
+  simp only [regAlloc, copyAlloc_func g f hg, onlyUses_func (u := regUses) (fun hu a => (hu a).2.2.2.2.1) g f hg,
+    onlyUses_func (u := valueUses) (fun hu a => (hu a).2.2.2.2.2.2.2) g f hg]
+  rfl
 
 /-! ## The stack blocks -/
 

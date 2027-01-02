@@ -966,9 +966,6 @@ def copyLenChecks : List Check :=
   lenClass "itself" (lenFn (lenRead (lenTy 1) tU64 (base := 1))) false,
   lenClass "stored" (lenFn #[⟨4, tPU64, .sliceFieldPtr true (.inst 3)⟩, store 5 4 (cIdx 9)]) false,
   lenClass "passed" (lenFn #[⟨4, lenTy 1, .sliceFieldPtr true (.inst 3)⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
-  -- A register local of a slice has no such part.
-  ⟨"reg.class.len", pure (.bool (let f := lenFn (lenRead tPU64 tU64 (base := 1))
-    regAlloc { f with body := f.body.filter (·.id != 3) } 1 tPSlice)), .val (.bool false)⟩,
   -- Read before the copy's store, it has no value.
   stuckOn "copy.len.before" (let f := lenFn #[]; { f with body := #[⟨0, tSlice, .arg 0⟩, ⟨1, tPSlice, .alloc⟩,
     ⟨3, lenTy 0, .bitcast false (.inst 1)⟩, ⟨4, lenTy 1, .sliceFieldPtr true (.inst 3)⟩, load 5 tU64 4,
@@ -976,6 +973,54 @@ def copyLenChecks : List Check :=
   -- In a block, the length is at its place.
   blocks "copy.len.block" (lenFn #[⟨4, tPU64, .sliceFieldPtr true (.inst 3)⟩, store 5 4 (cIdx 9),
     ⟨6, lenTy 1, .sliceFieldPtr true (.inst 3)⟩, load 7 tU64 6, ret 8 (.inst 7)]) [s] (u64 9) 1]
+
+/-- A local 1 that is written twice, read through its cast 3 to a const pointer, then `rest`. -/
+def constFn (rest : Array Inst) : Func := copyFn (#[store 20 1 (cU8 9)] ++ rest)
+
+/-- A local 1 of the type `P` whose fields are written one by one, its cast 3 to a const pointer, then `rest`. -/
+def constPathFn (rest : Array Inst) (r : TyId := tU32) : Func :=
+  { cfn #[tU32] (#[⟨1, tPP, .alloc⟩, ⟨20, tPU8, .fieldPtr (.inst 1) 0⟩, store 21 20 (cU8 7),
+    ⟨22, tPU32, .fieldPtr (.inst 1) 1⟩, store 23 22 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩] ++ rest) with ret := r }
+
+/-- A local 1 of a slice that is written twice, then `rest`. -/
+def lenLocal (rest : Array Inst) : Func :=
+  let f := lenFn (#[store 20 1 (.inst 0)] ++ rest)
+  { f with body := f.body.filter (·.id != 3) }
+
+/-- A register local that is read through a const pointer or the pointer to its length (`Sem.readStep`). -/
+def valueChecks : List Check :=
+  let s : Value := .slice ⟨⟨none, 4096⟩, 3⟩
+  [blocks "reg.const" (constFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 9) 0,
+  -- A store after the cast is seen through it.
+  blocks "reg.const.later" (constFn #[load 4 tU8 3, store 5 1 (.inst 0), load 6 tU8 3,
+    ⟨7, tU8, .arith .sub .wrap (.inst 4) (.inst 6)⟩, ret 8 (.inst 7)]) [u8 7] (u8 2) 0,
+  blocks "reg.const.twice" (constFn #[⟨4, tCU8, .bitcast false (.inst 3)⟩, load 5 tU8 4, ret 6 (.inst 5)]) [u8 7] (u8 9) 0,
+  blocks "reg.const.path" (constPathFn #[⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4, ret 6 (.inst 5)])
+    [u32 9] (u32 9) 0,
+  blocks "reg.const.whole" (constPathFn #[load 4 tP 3, ret 5 (.inst 4)] tP) [u32 9] (.ofList [u8 7, u32 9]) 0,
+  bad "reg.const.undef" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, ⟨3, tCU8, .bitcast false (.inst 1)⟩, load 4 tU8 3, ret 5 (.inst 4)])
+    [u8 7] .unspecified,
+  inRegs "const" (constFn #[load 4 tU8 3]) true,
+  inRegs "const.part" (pathFn #[⟨8, tPU8, .bitcast false (.inst 5)⟩]) false,
+  inRegs "const.mutable" (constFn #[⟨4, tPU8, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.volatile" (constFn #[⟨4, tVU8, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.pointee" (constFn #[⟨4, tCI8, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.bits" (constFn #[⟨4, tBitU8, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.align" (constFn #[⟨4, tCU8x2, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.address" (constFn #[⟨4, tU64, .bitcast false (.inst 1)⟩]) false,
+  inRegs "const.path" (constPathFn #[⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4]) true,
+  inRegs "const.path.stored" (constPathFn #[⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, store 5 4 (.inst 0)]) false,
+  inRegs "const.path.passed" (constPathFn #[⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
+  blocks "reg.const.block" (constFn #[store 4 3 (cU8 5), load 5 tU8 3, ret 6 (.inst 5)]) [u8 7] (u8 5) 1,
+  -- The length of a slice.
+  blocks "reg.len" (lenLocal (lenRead (lenTy 1) tU64 (base := 1))) [s] (u64 3) 0,
+  blocks "reg.len.32" (on32 (lenLocal (lenRead (lenTy 2) tU32 (base := 1)))) [s] (u32 3) 0,
+  inRegs "len" (lenLocal (lenRead tPU64 tU64 (base := 1))) true,
+  inRegs "len.stored" (lenLocal #[⟨4, tPU64, .sliceFieldPtr true (.inst 1)⟩, store 5 4 (cIdx 9)]) false,
+  inRegs "len.passed" (lenLocal #[⟨4, tPU64, .sliceFieldPtr true (.inst 1)⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
+  inRegs "len.narrow" (lenLocal (lenRead (lenTy 2) tU32 (base := 1))) false,
+  inRegs "items.local" (lenLocal (lenRead (lenTy 4) tMany (base := 1) (len := false))) false] ++
+  (usesOf (.inst 3)).map fun (n, op) => inRegs s!"const.use.{n}" (constFn #[⟨4, tU8, op⟩]) false
 
 /-- Field pointers of Sema's placeholder, an `undefined` pointer (`Sem.undefField`). -/
 def undefFieldChecks : List Check :=
@@ -1090,7 +1135,7 @@ def copyChecks : List Check :=
     exec (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCU8x2, .bitcast false (.inst 1)⟩,
       load 4 tU8 3, ret 5 (.inst 4)]) [u8 7], .err .illegal⟩,
   blocks "copy.block.second.store" (copyFn #[⟨4, tU8, .arith .add .wrap (.inst 0) (cU8 1)⟩,
-    store 5 1 (.inst 4), load 6 tU8 3, ret 7 (.inst 6)]) [u8 7] (u8 8) 1,
+    store 5 1 (.inst 4), load 6 tU8 3, ret 7 (.inst 6)]) [u8 7] (u8 8) 0,
   blocks "copy.block.through" (copyFn #[store 4 3 (cU8 9), load 5 tU8 3, ret 6 (.inst 5)]) [u8 7] (u8 9) 1,
   blocks "copy.block.compare" (copyFn #[⟨4, tBool, .cmp .eq (.inst 3) (.inst 3)⟩, ret 5 (.inst 4)]) [u8 7]
     (.bool true) 1,
@@ -1905,7 +1950,38 @@ def p6RoundTrip : Func := pfn #[pkP6] #[⟨1, pkPP6, .alloc⟩, ⟨2, pkPP6, .bi
 def onQ (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : Check :=
   ⟨name, withBytes fun p => exec (pfn #[pt] body) [.ptr (p.elem 1 3)], want⟩
 
-def packedChecks : List Check := [
+/-- A local 1 of the type `Q` that holds the parameter 0, the pointers 3, 4 and 5 to its fields, then `rest`. -/
+def packedLocal (rest : Array Inst) (r : TyId := pkQ) : Func :=
+  { pfn #[pkQ] (#[⟨1, pkPQ, .alloc⟩, store 2 1 (.inst 0), ⟨3, pkBpU3, .fieldPtr (.inst 1) 0⟩, ⟨4, pkBpB, .fieldPtr (.inst 1) 1⟩,
+    ⟨5, pkBpU4, .fieldPtr (.inst 1) 2⟩] ++ rest) with ret := r }
+
+/-- `packedLocal` with `Q` in three bytes, a host that a big-endian target accesses as four, at the dialect `d`. -/
+def host3 (d : Dialect) : Func :=
+  let f := packedLocal #[]
+  let bits (t off : Nat) (ls : Array Layout) : Array Layout := ls.set! t (bitPtrLayout 3 off)
+  { f with dialect := d, layouts := bits pkBpU3 0 (bits pkBpB 3 (bits pkBpU4 4 (f.layouts.set! pkQ { size := some 3, align := some 1 }))) }
+
+/-- A `packed` struct that is set and read field by field is a register local; its fields are the values that its bits
+in a block give. -/
+def packedLocalChecks : List Check :=
+  let rest : Array Inst := #[store 6 5 (.int pkU4 3), store 7 4 (.bool true), load 8 pkQ 1, ret 9 (.inst 8)]
+  let blocksOf (name : String) (f : Func) (n : Nat) : Check :=
+    ⟨name, do let v ← exec f [pkq 5 false 10]; pure (.ofList [v, u64 (← get).blocks.size]),
+      .val (.ofList [pkq 5 true 3, u64 n])⟩
+  -- The same function as a block: the address is cast to an integer.
+  [blocksOf "reg.packed" (packedLocal rest) 0,
+  blocksOf "reg.packed.block" (packedLocal (#[⟨10, tU64, .bitcast false (.inst 1)⟩] ++ rest)) 1,
+  inRegs "packed" (packedLocal rest) true,
+  -- A bit-pointer that is passed on, one to other bits, and one whose host the target accesses as a longer integer.
+  -- `undefined` stored to a field or to the whole struct: the memory has its bytes.
+  inRegs "packed.undef.field" (packedLocal (#[store 10 5 (.undef pkU4)] ++ rest)) false,
+  inRegs "packed.undef" (packedLocal (#[store 10 1 (.undef pkQ)] ++ rest)) false,
+  inRegs "packed.passed" (packedLocal #[⟨6, tVoid, .call (.func "arms.pair" false none) #[.inst 5]⟩]) false,
+  inRegs "packed.offset" (packedLocal #[⟨6, pkBpBad, .fieldPtr (.inst 1) 2⟩]) false,
+  inRegs "packed.type" (packedLocal #[⟨6, pkBpU3, .fieldPtr (.inst 1) 2⟩]) false,
+  inRegs "packed.host" (host3 (llvm .v0_17_1)) true, inRegs "packed.padded" (host3 big) false]
+
+def packedChecks : List Check := packedLocalChecks ++ [
   -- `@bitCast` through the bits, field 0 lowest: 165 = 0b1010_0101.
   good "packed.bitcast.from.int" (pun tU8 pkQ (.bitcast false)) [u8 165] (pkq 5 false 10),
   good "packed.bitcast.to.int" (pun pkQ tU8 (.bitcast false)) [pkq 5 false 10] (u8 165),
@@ -6607,7 +6683,7 @@ def spinStops : Bool :=
 
 def checks : List Check :=
   modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
+  memChecks ++ copyChecks ++ copyLenChecks ++ valueChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ addressChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
   carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks ++ asmLocalChecks

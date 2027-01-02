@@ -192,29 +192,41 @@ theorem regUse_erase (a : InstId) (i : Inst) : regUse a (eraseInst i).op = regUs
       simpa only [List.toList_toArray] using eraseCases_all cs.toList (fun items ranges =>
         items.toList.all (clearOf a ·) && ranges.toList.all (fun x => clearOf a x.1 && clearOf a x.2)))
 
+theorem valueUse_erase (a : InstId) (i : Inst) : valueUse a (eraseInst i).op = valueUse a i.op := by
+  have h := regUse_erase a i
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
+
 theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = readUse a i.op := by
   have h := regUse_erase a i
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
 
+theorem readStep_erase (f : Func) (a : InstId) (t : TyId) (i : Inst) :
+    readStep (eraseFunc f) a t (eraseInst i) = readStep f a t i := by
+  rw [readStep_withBody]
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst, readStep, copyCast, slicePartOf]
+
+theorem partStep_erase (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) :
+    partStep u (eraseFunc f) a t (eraseInst i) = partStep u f a t i := by
+  show partStep u f a t (eraseInst i) = _
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst, partStep, cellStep, copyStep, sliceStep, fieldOf, slicePartOf]
+
 /-- Debug definition IDs change no use of an address. -/
 theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.use a i.op) (f : Func) :
     ∀ n a t, onlyUses u (eraseFunc f) n a t = onlyUses u f n a t :=
-  onlyUses_congr f _ u fun n h a t => cntBody_erase _ _ (fun i => by
+  onlyUses_congr f _ (U := fun u => ∀ a i, u.use a (eraseInst i).op = u.use a i.op) (fun _ _ => readUse_erase)
+    (u := u) (hu := hu) fun u hu n h h' a t => cntBody_erase _ _ (fun i => by
     have hr := hu a i
     unfold notUse
-    rw [hr, show partStep u (eraseFunc f) a t (eraseInst i) = partStep u f a t i by
-      obtain ⟨id, ty, op⟩ := i
-      cases op <;> simp only [eraseInst, mapDebugInst] <;> rfl]
+    rw [hr, partStep_erase, readStep_erase]
     obtain ⟨id, ty, op⟩ := i
-    -- A `line` and a `dbg` lose their id: no part of a place.
-    cases op <;> simp only [eraseInst, mapDebugInst, h] <;>
-      simp only [partStep, cellStep, copyStep, sliceStep, fieldOf, slicePartOf, Option.any_none, Bool.false_and, Bool.and_false,
-        Bool.or_false]) _
-
-/-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
-theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t :=
-  onlyUses_erase regUse_erase f _ a t
+    -- A `line` and a `dbg` lose their id: no part of a place, and no address.
+    cases op <;> simp only [eraseInst, mapDebugInst, h, h'] <;>
+      simp only [partStep, readStep, cellStep, copyStep, sliceStep, copyCast, fieldOf, slicePartOf, Option.any_none, Bool.false_and,
+        Bool.and_false, Bool.or_false, reduceCtorEq, BEq.rfl, Option.none_beq_some]) _
 
 /-- Debug definition IDs do not make a local a read-only copy, nor keep it from being one. -/
 theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
@@ -242,6 +254,12 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
         rw [onlyUses_erase readUse_erase]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
+  rfl
+
+/-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
+theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t := by
+  simp only [regAlloc, copyAlloc_erase, onlyUses_erase (u := regUses) regUse_erase,
+    onlyUses_erase (u := valueUses) valueUse_erase]
   rfl
 
 mutual

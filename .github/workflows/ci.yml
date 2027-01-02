@@ -1183,6 +1183,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/const_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/cast_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/operand_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/local_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/open_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/taken_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/future_certificates.py "$PWD/.lake/build/bin/air2lean"

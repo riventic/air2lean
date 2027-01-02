@@ -210,6 +210,7 @@ theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.cast
     ((lift _).bind fun _ => ?_)
   split
   · exact .pure _
+  · exact .pure _
   · exact (lift _).bind fun _ => alignTo ..
 
 theorem optPtrAddr : ∀ q : Option Ptr, ReadCongr (Zig.optPtrAddr q)

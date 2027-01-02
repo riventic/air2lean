@@ -1212,7 +1212,9 @@ with a loop or with such an error among its parameters
 unions, structs, tuples and arrays of them too), and in stores of what a call, a load or a copy gives: one theorem per called function
 says that its results have only errors of their sets (`<fn>_errs`,
 [PR1732](https://github.com/riventic/air2lean/pull/1732)). A spawn may capture any value of the fragment (structs, optionals,
-error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. Open: assembly outputs into a local kept in `Locals`, vector
+error unions, arrays, tagged unions) by one rule (`Sem.captured_cons`), also beside `threadlocal` globals. A local that is read
+through a const pointer, a `packed` struct that is used field by field and a slice whose length is read in place are values on both
+sides ([PR1741](https://github.com/riventic/air2lean/pull/1741)). Open: assembly outputs into a local kept in `Locals`, vector
 operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a loop, a function with a loop or a prong with a smaller set gives, declared errors in tagged unions, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 

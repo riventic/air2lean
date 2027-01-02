@@ -48,7 +48,8 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
 on the cases whose outcome was observed natively there (tests/roadmap/big-endian/observed and
 pointer-width/observed): every outcome must be the native one, and `conformance/targets.txt` pins the
 functions compared. It also runs the fixtures of assembly blocks (x86_64 and aarch64) on their `rows.txt`,
-which their check.sh compares with the generated code.
+which their check.sh compares with the generated code, and the locals of locals/locals.zig (x86_64-linux) on what
+locals/native.zig printed (locals/rows.txt).
 
 census.py counts the reasons over every committed AIR export instead, each function by itself.
 
@@ -320,7 +321,7 @@ def target_programs():
                     native.append(row)
                 programs.append({'name': f'{files[0].parent.relative_to(ROOT / "tests/roadmap")}',
                                  'air': [str(p) for p in files], 'cases': cases, 'native': native})
-    return programs + undefined_programs() + asm_programs()
+    return programs + undefined_programs() + local_programs() + asm_programs()
 
 
 # The fixtures of values with undefined parts: (AIR directory, expected rows, module prefix). Their check.sh gives
@@ -405,6 +406,16 @@ def undefined_programs():
                 'name': f'{fixture}/{air}/{version}', 'air': [str(p) for p in sorted((here / air / version).glob('*.json'))],
                 'cases': [case for case, _ in rows], 'native': [row for _, row in rows]})
     return programs
+
+
+def local_programs():
+    """The exports of locals/locals.zig for x86_64-linux with the lines that locals/native.zig printed there, the same ones
+    at each Zig version (rows.txt): locals that are values, and locals that are blocks."""
+    rows = [undefined_case('locals', line) for line in (HERE / 'locals/rows.txt').read_text().splitlines()]
+    cases = [({k: v for k, v in case.items() if k != 'words'}, row) for case, row in rows]
+    return [{'name': f'air-semantics/locals/{air.parent.name}', 'air': [str(p) for p in sorted(air.glob('*.json'))],
+             'cases': [case for case, _ in cases], 'native': [row for _, row in cases]}
+            for air in sorted((HERE / 'fixtures/locals').glob('*/x86_64-linux'))]
 
 
 def compare_targets(programs, rows, log):

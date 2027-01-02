@@ -555,7 +555,7 @@ SEM = {
         '    if f.ptrTy i.ty then do\n', 'null.slice.ptr.plain'),
     'slice-view-ignored': one('    match c.view k with\n', '    match (none : Option (Array Value)) with\n',
                               'mem.slice.view'),
-    'cell-undefined-reads-void': one('match (c.getD .undef).part path with', 'match (c.getD .void).part path with',
+    'cell-undefined-reads-void': one('match (c.getD .undef).part f.dialect.ptrBytes path with', 'match (c.getD .void).part f.dialect.ptrBytes path with',
                                      'mem.cell.undefined mem.cell.store.undef'),
     'cell-store-undef-stores-void': one('  | .undef _ => pure none\n  | v => some <$> operand f env v',
                                         '  | .undef _ => pure (some .void)\n  | v => some <$> operand f env v',
@@ -565,7 +565,7 @@ SEM = {
     # A register local by its fields (`cellPtr`): the class, the part read and the part written.
     # (`notUse_inst` states the same test.)
     'cell-path-escape-unseen': both([('(partStep u f a t i && onlyUses u f n i.id i.ty)', 'partStep u f a t i'),
-                                     ('= true then !onlyUses u f n id ty else true := by', '= true then false else true := by')],
+                                     ('= true then onlyUses u f n id ty else false)', '= true then true else false)')],
                                     'reg.class.path.escapes reg.class.path.stored'),
     'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (copyPart f t idx v)))',
                                  '| some c => do pure (.ref c (← StateT.lift (copyPart f t 0 v)))', 'copy.path.second'),
@@ -573,7 +573,7 @@ SEM = {
                                           'reg.class.path.type'),
     'cell-path-offset-unchecked': one('decide (b ≤ a) && off % b == 0', 'decide (b ≤ a)',
                                       'reg.class.path.align.offset'),
-    'cell-path-reads-whole': one('((v.items?).bind (·[k]?)).bind (Value.part path)', '((v.items?).bind (·[0]?)).bind (Value.part path)',
+    'cell-path-reads-whole': one('((v.items?).bind (·[k]?)).bind (Value.part ptrBytes path)', '((v.items?).bind (·[0]?)).bind (Value.part ptrBytes path)',
                                  'mem.path.b mem.path.c'),
     'cell-path-writes-first': one('.ofList (vs.set k u)', '.ofList (vs.set 0 u)', 'mem.path.b path.whole'),
     'cell-path-partial-stuck': one('if w.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck', 'stuck',
@@ -593,7 +593,7 @@ SEM = {
     'copy-always-block': one('  if copyAlloc f i.id i.ty then some .refNew else', '  if false then some .refNew else',
                              'copy.value'),
     'copy-stores-any-number': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l != 0 &&',
-                                  'copy.class.second.store copy.block.second.store'),
+                                  'copy.class.second.store'),
     'copy-store-not-needed': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l <= 1 &&',
                                  'copy.class.no.store'),
     'copy-store-constant': one('  | .store (.inst b) (.inst y) => b == a && y != a\n',
@@ -676,8 +676,38 @@ SEM = {
                             '.slice x y | .memcpy _ x y | .fastBin _ x y =>\n    clearOf a x && clearOf a y\n  | .memset .. => true\n',
                             'reg.class.use.memset'),
     # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
-    'copy-len-block': one('(copyStep f a t i || sliceStep f a t i)', '(copyStep f a t i)', 'copy.len copy.len.32 copy.items'),
-    'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false⟩', 'def regUses : Uses := ⟨regUse, true⟩', 'reg.class.len'),
+    'copy-len-block': one('(copyStep f a t i || sliceStep f a t i)', '(copyStep f a t i)',
+                          # Read whole or by its length, the local is then a register with the same value.
+                          'copy.class.len.value copy.class.len.value.32 copy.items'),
+    'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false, false⟩', 'def regUses : Uses := ⟨regUse, true, false⟩', 'reg.class.items'),
+    # A register local read through a const pointer or the pointer to its length (`readStep`), and a `packed` one.
+    'reg-const-block': one('    (!copyAlloc f a t && onlyUses valueUses f (f.types.size + 1) a t)\n', '    false\n',
+                           'reg.const reg.const.path reg.len reg.class.const reg.class.len'),
+    'reg-const-writes': both([('readStep f a t i && onlyUses u.reads f n i.id i.ty)', 'readStep f a t i && onlyUses u f n i.id i.ty)'),
+                              ('= true then !onlyUses u.reads f n id ty\n', '= true then !onlyUses u f n id ty\n')],
+                             'reg.class.const.path.stored reg.class.const.use.store.through reg.class.const.use.asm.out '
+                             'reg.class.const.use.retLoad reg.class.len.stored'),
+    'reg-const-escapes': both([('readStep f a t i && onlyUses u.reads f n i.id i.ty)', 'readStep f a t i)'),
+                               ('= true then !onlyUses u.reads f n id ty\n', '= true then false\n')],
+                              'reg.class.const.path.passed reg.class.const.use.pass reg.class.const.use.compare '
+                              'reg.class.len.passed'),
+    'reg-const-any-cast': one('(copyCast a i.op && f.plainPtr t && copyPtr f t i.ty) ||', '(copyCast a i.op && f.plainPtr t) ||',
+                              'reg.class.const.mutable reg.class.const.volatile reg.class.const.pointee '
+                              'reg.class.const.bits reg.class.const.align reg.class.const.address'),
+    'reg-len-any-type': one('(slicePartOf a i.op == some true && (lenPart? f t i.ty).isSome)', '(slicePartOf a i.op == some true)',
+                            'reg.class.len.narrow'),
+    'cell-len-one': one('then some (lenVal ptrBytes s.len) else none', 'then some (lenVal ptrBytes 1) else none', 'reg.len reg.len.32'),
+    'cell-len-width': one('then some (lenVal ptrBytes s.len) else none', 'then some (.int false 64 s.len) else none', 'reg.len.32'),
+    'reg-packed-block': one('  | some (.struct _ _ fields) => some (fields.map (·.2))\n  | some (.tuple fields) => some fields\n',
+                            '  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.map (·.2))\n'
+                            '  | some (.tuple fields) => some fields\n', 'reg.packed reg.class.packed'),
+    'reg-packed-offset-unchecked': one('(packedFieldOffset? f t idx rt).any (alignedAt f t rt) && (extHostSize?', '(extHostSize?',
+                                       'reg.class.packed.offset'),
+    # A local that `undefined` is stored to has its bytes (`valueUse`); the fields of a `packed` one only as a value.
+    'reg-value-undef': one('  | .store p (.undef _) => clearOf a p\n', '', 'reg.class.packed.undef reg.class.packed.undef.field'),
+    'reg-packed-in-place': one('(cellStep f a t i && (u.read || !toPacked f t))', '(cellStep f a t i)',
+        'reg.class.packed.undef reg.class.packed.undef.field'),
+    'reg-packed-padded': one(' && (extHostSize? f.dialect f.layouts rt).isNone\n', '\n', 'reg.class.packed.padded'),
     'copy-len-item-pointer': one('if b == a then some len else none', 'if b == a then some true else none',
                                  'copy.class.len.items.length'),
     'copy-len-width-any': one('filter fun c => intTy? f c == some (false, 8 * f.dialect.ptrBytes)', 'filter fun _ => true',
@@ -696,8 +726,8 @@ SEM = {
     'copy-items-null': one('    | .slice s => pure (.ptr s.ptr)\n', '    | .slice _ => pure (.ptr ⟨none, 0⟩)\n', 'copy.items copy.items.32'),
     # The pointer to a field of a copied union or `packed` struct (`copyField?`): which ones, then the value.
     'copy-field-block': one('(copyStep f a t i || sliceStep f a t i)', '(sliceStep f a t i)',
-                            'copy.field.union copy.field.extern copy.field.packed.byte copy.field.packed.bits'),
-    'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
+                            'copy.field.union copy.field.extern copy.field.packed.union'),
+    'reg-field-in-class': one('!toPacked f t)) || (u.copy &&', '!toPacked f t)) || copyStep f a t i || (u.copy &&',
                               'reg.class.field.union'),
     'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
     'copy-field-offset-unchecked': one('(fieldPtrOffset? f t idx rt).any (alignedAt f t rt)', '(fieldPtrOffset? f t idx rt).isSome',
@@ -1439,11 +1469,11 @@ SEM = {
     'never-err-pointer-stuck': one('payloadOrNever f u (encOf f.noBody (f.types.size + 1) p) with',
                                    'encOf f.noBody (f.types.size + 1) p with', 'never.err.iserr never.err.code'),
     # The address of a read-only copy in the coverage (`noMemPtr`).
-    'nomem-copy-counted': one('    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
-                              '    | .alloc => regAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
+    'nomem-copy-counted': one('    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ | .sliceFieldPtr _ (.inst b) => noMemPtr',
+                              '    | .alloc => regAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ | .sliceFieldPtr _ (.inst b) => noMemPtr',
                               'copy.nomem.copy'),
-    'nomem-any-alloc': one('    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
-                           '    | .alloc => true\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr',
+    'nomem-any-alloc': one('    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ | .sliceFieldPtr _ (.inst b) => noMemPtr',
+                           '    | .alloc => true\n    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ | .sliceFieldPtr _ (.inst b) => noMemPtr',
                            'copy.nomem.block'),
     # A store of a lane at a runtime index (`laneAt?`).
     'lane-store-bound-dropped': one('    checkBound f t k\n    match laneAt? f t a k.toNat with',

@@ -107,6 +107,8 @@ partial def walk (c : LocalFlow) (s : LocalScope) : List Inst → OpenLocals →
       closed o "set after a loop"
       for b in bodies do discard <| walk c { inLoop := true } b.toList o
       pure none
+    -- An address in a local is made without a read of it.
+    if c.parts.contains i.id && !(i.op matches .alloc) then walk c s rest o else
     match i.op with
     | .alloc => walk c s rest (if c.regs.contains i.id then (i.id, []) :: o.filter (·.1 != i.id) else o)
     | .line _ | .dbg .. | .fieldPtr .. => walk c s rest o
@@ -172,6 +174,11 @@ def openReason (f : Func) (regs : List (InstId × TyId)) (insts : Array Inst) : 
     fun parts i => match i.op with
       | .fieldPtr (.inst b) idx => match parts[b]? with
         | some (a, path) => parts.insert i.id (a, path ++ [idx])
+        | none => parts
+      -- A cast to a const pointer, and the pointer to the length of a slice (`Sem.readStep`).
+      | .bitcast _ (.inst b) => (parts[b]?).elim parts (parts.insert i.id)
+      | .sliceFieldPtr _ (.inst b) => match parts[b]? with
+        | some (a, path) => parts.insert i.id (a, path ++ [1])
         | none => parts
       | _ => parts
   discard <| (LocalFlow.walk { f, regs := .ofList regs, parts } {} f.body.toList []).run {}
