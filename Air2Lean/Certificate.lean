@@ -798,6 +798,14 @@ def isVector (f : Func) (t : TyId) : Bool :=
 def isArray (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.array ..) && (scalar? f t).isSome
 
+/-- The proof that decoding undoes encoding for `t`, as a function of the value. An array or a vector goes part by part:
+`rfl` on a whole vector of 300 lanes is past the recursion depth, and `first` does not catch that. -/
+partial def decodeProof (f : Func) (t : TyId) : String :=
+  match f.types[t]? with
+  | some (.array _ p _) => s!"(toArr_ofArr {decodeProof f p})"
+  | some (.vector _ p) => s!"(toVec_ofVec {decodeProof f p})"
+  | _ => "(fun _ => by first | rfl | simp only [air_sem])"
+
 /-- Is `t` a type whose values are carried as bytes (`Sem.carriedId`)? -/
 def isCarried (f : Func) (t : TyId) : Bool := (Sem.carriedTy? f t).isSome
 
@@ -2793,13 +2801,14 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     -- Without this fact `simp` proves it from the parts at each use, and stops at its depth of side conditions.
     let nests (p : TyId) := f.types[p]? matches some (.optional _) | some (.errorUnion ..)
     let undo := match f.types[t]? with
-      | some (.future _) => some "toFuture_ofFuture"
-      | some (.optional p) => if nests p then some "toOpt_ofOpt" else none
-      | some (.errorUnion _ p) => if nests p then some "toExcept_ofExcept" else none
-      | _ => if isArray f t then some "toArr_ofArr" else none
-    if let some rule := undo then
+      | some (.future p) => some ("toFuture_ofFuture", p)
+      | some (.optional p) => if nests p then some ("toOpt_ofOpt", p) else none
+      | some (.errorUnion _ p) => if nests p then some ("toExcept_ofExcept", p) else none
+      | some (.array _ p _) => some ("toArr_ofArr", p)
+      | _ => none
+    if let some (rule, part) := undo then
       out := out ++ #[
-        s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  {rule} (fun _ => by first | rfl | simp only [air_sem]) v",
+        s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  {rule} {decodeProof f part} v",
         s!"attribute [local air_sem ↓] {air}_dec{t}"]
     -- A store of a type with an error of a declared set is one of a value that passes the test of the names.
     let tested := hasDeclaredErr f t
@@ -4962,9 +4971,9 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
 def laneDecFacts (f : Func) (air : String) : Array String := Id.run do
   let mut out := #[]
   for t in ((packedCasts f ++ reprCasts f).map (·.1)).toList.eraseDups do
-    unless (Sem.vecTy? f t).isSome do continue
+    let some (_, lane) := Sem.vecTy? f t | continue
     let some sc := scalar? f t | continue
-    out := out ++ #[s!"theorem {air}_decLanes{t} (v : {sc.lean}) : {sc.decT (sc.enc "v")} = v :=\n  toVec_ofVec (fun _ => by first | rfl | simp only [air_sem]) v",
+    out := out ++ #[s!"theorem {air}_decLanes{t} (v : {sc.lean}) : {sc.decT (sc.enc "v")} = v :=\n  toVec_ofVec {decodeProof f lane} v",
       s!"attribute [local air_sem ↓] {air}_decLanes{t}"]
   return out
 
