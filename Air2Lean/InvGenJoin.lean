@@ -567,20 +567,20 @@ def stateAt (p : Prog) (Γ : LocalContext) (concl : Expr) (data : Array Expr) (l
       let vals ← as.mapM (reshape? concl data · (terms.zip types) st.atoms)
       unless vals.all (·.isSome) do continue
       let vals := vals.map (·.get!)
-      let (ctx, ys) ← declare Γs (gen.zip types |>.map fun ((_, n), ty) => (n, ty)) terms
-      let m := terms.zip ys
-      let new (e : Expr) : Expr := ofStart st (assign m e)
-      let vars : Array Row := ys.mapIdx fun i y => { term := y, vals := vals.map (·[i]!) }
-      -- (a variable that has the value of the statement's in every path is that one)
-      let pinned := (gen.zip vars).filterMap fun ((x, _), y) =>
-        if data.contains x && (((data.idxOf? x).map fun i => as.map (·.given[i]!)) == some y.vals) then some (y.term, x) else none
-      let vars := vars.filter fun y => !pinned.any (·.1 == y.term)
-      let atoms := st.atoms.map (assign pinned ∘ new)
+      -- (a statement's variable that keeps its value in every path stays)
+      let changed := (List.range gen.size).toArray.filter fun i =>
+        (data.idxOf? terms[i]!).map (fun j => as.map (·.given[j]!)) != some (vals.map (·[i]!))
+      let gen := changed.map (gen[·]!)
+      let terms := gen.map (·.1)
+      let (ctx, ys) ← declare Γs (gen.zip (changed.map (types[·]!)) |>.map fun ((_, n), ty) => (n, ty)) terms
+      let new (e : Expr) : Expr := ofStart st (assign (terms.zip ys) e)
+      let vars : Array Row := changed.zip ys |>.map fun (i, y) => { term := y, vals := vals.map (·[i]!) }
+      let atoms := st.atoms.map new
       -- the facts of the start, and of a list for another one its length
       let lengths ← withLCtx ctx {} <| (gen.zip ys).filterMapM fun ((x, _), y) => do
-        unless data.contains x && vars.any (·.term == y) && (← whnfR (← inferType y)).isAppOfArity ``List 1 do return none
+        unless data.contains x && (← whnfR (← inferType y)).isAppOfArity ``List 1 do return none
         return some (← mkEq (← mkAppM ``List.length #[y]) (← mkAppM ``List.length #[x]))
-      let old := lengths ++ st.facts.map fun φ => assign pinned (new φ)
+      let old := lengths ++ st.facts.map new
       return ← withLCtx ctx {} do
         return { ctx, args, locals, vars := vars.map (·.term), atoms, facts := ← factsOf Γ as rows vars given old consts }
   let some paired ← pairAtoms Γ as | throwError "the paths at `{l.name}` have no common form"
@@ -607,7 +607,9 @@ def defText (ns : Name) (p : Prog) (Γ : LocalContext) (l : Label) (st : State) 
   let binder (x : Expr) : MetaM String := return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)})"
   let binders := (← (ghosts.reverse ++ st.args).mapM binder) ++ #[s!"(s : {← text (mkConst p.locals)})"]
   let vars ← st.vars.mapM fun y => return s!"  FAssn.ex fun {← y.fvarId!.getUserName} : {← text (← inferType y)} =>\n"
-  let facts ← st.facts.mapM fun φ => return if φ.isArrow then s!"({← text φ})" else ← text φ
+  let facts ← st.facts.mapM fun φ => do
+    let t ← text φ
+    return if φ.isArrow then s!"({t})" else t
   let atoms ← st.atoms.mapM text
   let facts := if facts.isEmpty then "" else s!"⟪{" ∧\n      ".intercalate facts.toList}⟫{if atoms.isEmpty then "" else " ⋆\n    "}"
   return s!"/-- The state at the label `{relName ns l.name}`, where several paths meet. -/\n\
@@ -621,9 +623,9 @@ def states (ns : Name) (concl : Expr) (p : Prog) (Γ₀ : LocalContext) (body : 
     (fsym : String) : MetaM (Array (Name × Except String String)) := withLCtx Γ₀ {} do
   let params := Γ₀.decls.toArray.reduceOption.filter (!·.isImplementationDetail) |>.map (·.toExpr)
   let data ← params.filterM fun x => return !(← isProp (← inferType x))
+  let (_, live) ← (p.live body (({} : NameMap NameSet).insert .anonymous after)).run {}
   let (body, labels) ← (p.cut params body pure).run #[]
   if labels.isEmpty then return #[]
-  let (_, live) ← (p.live body (({} : NameMap NameSet).insert .anonymous after)).run {}
   let res ← mkAppM ``Prod #[mkConst p.exits, mkConst p.locals]
   let assn := mkConst `Zig.FAssn
   withLCtx start.ctx {} <| withLocalDeclD `Stop (← mkForallFVars data (← mkArrow res assn)) fun stop => do

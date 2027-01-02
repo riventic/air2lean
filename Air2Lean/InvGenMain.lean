@@ -22,7 +22,7 @@ import Air2Lean.Revision
 The invariant generator as an executable (`lake build air2lean-invgen`):
 
     air2lean-invgen MODULE NAMESPACE --source FILE [--spec MODULE FILE]... [--contract NAME]...
-      --fingerprints FILE [--headers FILE] [-o FILE]
+      [--joins NAME]... --fingerprints FILE [--headers FILE] [-o FILE]
 
 `--fingerprints FILE` (a JSON list of `[definition, fingerprint]`, `scripts/invgen.py`) gives the
 semantic fingerprints of the translated functions; the record names, per loop, the function that
@@ -45,7 +45,9 @@ what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`
 statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`, `Air2Lean/InvGenCount.lean`,
 `Air2Lean/InvGenCountProtocol.lean`), a step of a protocol
 (`Air2Lean/InvGenProtocol.lean`), a theorem that starts one (`Air2Lean/InvGenCountProtocol.lean`), or an equation between
-places of a thread (`Air2Lean/InvGenFollow.lean`).
+places of a thread (`Air2Lean/InvGenFollow.lean`). `--joins NAME` names the statement of a function: the output is then the
+states at the joins of its body and of its loops' (`Air2Lean/InvGenJoin.lean`), with the contracts of its calls and, as
+definitions, what is known of its variables where it reaches a loop.
 `MODULE` may also be a module of code structures, which stand for the
 generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
