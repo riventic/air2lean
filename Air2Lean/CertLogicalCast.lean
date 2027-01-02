@@ -273,6 +273,10 @@ private theorem valid_arr {E : Type} [Packed E w] (h : ∀ b, Packed.valid (α :
   show Vector.all _ _ = true
   simp [h]
 
+/-- Every bit pattern is a vector of lanes of which every one is a value: a vector as a field of a packed struct. -/
+theorem valid_vec {E : Type} [Packed E w] (h : ∀ b, Packed.valid (α := E) b = true) (b : BitVec (n * w)) :
+    Packed.valid (α := Vec E n) b = true := valid_arr h b
+
 theorem make_lanes (b : BitVec (n * w)) : Packed.ofBits? (α := Vector (BitVec w) n) b = pure (toLanes b) :=
   (ofBits?_valid (valid_arr fun _ => rfl) b).trans (congrArg pure (map_self (fun _ => rfl) _))
 

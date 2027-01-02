@@ -263,14 +263,18 @@ def errLaws (funcs : Array Func) (locals : Func → Array InstId) : ErrSource :=
 
 /-- For each store of `f` of a value with an error of a declared set: what says that the set has it, or why nothing does.
 A store of `undefined` writes no error. A function with a loop does not use the theorems about tasks, as the lemmas of its
-parts have no such rule. `needed`: does the store of a value to a place need the fact? -/
-def errStores (f : Func) (locals : Array InstId) (needed : Val → Val → Bool) (src : ErrSource) :
+parts have no such rule. `needed`: does the store of a value to a place need the fact? `casts`: also the operand of a
+`@bitCast` between two such types. -/
+def errStores (f : Func) (locals : Array InstId) (needed : Val → Val → Bool) (casts : TyId → TyId → Bool)
+    (src : ErrSource) :
     Array (InstId × Except String (Array ErrFact)) :=
   let regions := errRegions f locals
   let types : Std.HashMap InstId TyId := regions.foldl (fun m (is, _) => is.foldl (fun m i => m.insert i.id i.ty) m) {}
   let src := { src with tasks := regions.size == 1 }
+  let tyOf (v : Val) : Option TyId := match v with | .inst x => types[x]? | _ => v.constTy?
   regions.flatMap fun (insts, r) => insts.filterMap fun i => match i.op with
-    | .store p v => match (match v with | .inst x => types[x]? | _ => v.constTy?) with
+    | .bitcast _ v => ((tyOf v).filter fun t => hasDeclaredErr f t && casts t i.ty).map fun t => (i.id, errFacts src f r t v)
+    | .store p v => match tyOf v with
       | some t =>
         if !hasDeclaredErr f t || !needed p v || (match p with | .inst p => (r.localOf p).isSome | _ => false) then none
         else some (i.id, if v matches .undef _ then (if hasErrTest f t then pure #[] else errFacts src f r t v) else errFacts src f r t v)

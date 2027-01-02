@@ -233,6 +233,69 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     },
     {
+      "out": "fixtures/laneops/{version}/x86_64-linux",
+      "source": "laneops/laneops.zig",
+      "filter": "laneops.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/laneops/{version}/s390x-linux",
+      "source": "laneops/laneops.zig",
+      "filter": "laneops.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/laneops/{version}/aarch64-linux",
+      "source": "laneops/laneops.zig",
+      "filter": "laneops.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu"]
+    },
+    {
+      "out": "fixtures/laneops/{version}/wasm32-freestanding",
+      "source": "laneops/laneops.zig",
+      "filter": "laneops.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/lanes80/{version}/x86_64-linux",
+      "source": "laneops/lanes80.zig",
+      "filter": "lanes80.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/lanes80/{version}/aarch64-linux",
+      "source": "laneops/lanes80.zig",
+      "filter": "lanes80.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu"]
+    },
+    {
+      "out": "fixtures/lanestores/{version}/x86_64-linux",
+      "source": "laneops/lanestores.zig",
+      "filter": "lanestores.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/lanestores/{version}/s390x-linux",
+      "source": "laneops/lanestores.zig",
+      "filter": "lanestores.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/lanestores/{version}/wasm32-freestanding",
+      "source": "laneops/lanestores.zig",
+      "filter": "lanestores.",
+      "versions": ["0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
       "out": "fixtures/equal/{version}/x86_64-linux",
       "source": "equal/equal.zig",
       "filter": "equal.",

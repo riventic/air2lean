@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Certificates of `@bitCast`s of arrays, vectors and `extern` structs, of casts of a slice to a stricter alignment
-and of coercions of an error union into a larger error set (docs/air-semantics.md, V02).
+"""Certificates of `@bitCast`s of arrays, vectors and `extern` structs, with items and fields of every kind, of casts of
+a slice to a stricter alignment and of coercions of an error union into a larger error set (docs/air-semantics.md, V02).
 
     python3 -B tests/roadmap/air-semantics/cast_certificates.py BINARY
 
@@ -43,6 +43,26 @@ CHECKED = [
         'logical-cast-nan-bits': (
             'f32ToBytes', '(Zig.Float.toBits? (p0) : Zig.Result (BitVec 32))',
             '(pure (0 : BitVec 32) : Zig.Result (BitVec 32))')}),
+    # Items whose dictionary in a cast is another one than in memory: optionals, errors, and what contains them.
+    (('packed-casts', [f'air/{v}/opt_items' for v in MEMORY[:2]], 'opt_items',
+      ['boolsToInt', 'gridToInt', 'intToAuto', 'intToF80', 'intToNested', 'intToU12s', 'intToZeros', 'u8sToInt']), {
+        'repr-cast-null-as-zero': (
+            'u8sToInt', 'Zig.reprCast (BitVec 32) (p0 : Vector (Option (BitVec 8)) 2)',
+            'Zig.reprCast (BitVec 32) (p0.map (fun o => some (o.getD 0)) : Vector (Option (BitVec 8)) 2)')}),
+    (('packed-casts', [f'air/{v}/error_items' for v in MEMORY[:2]], 'error_items',
+      ['errorsToInt', 'intToErrors', 'intToOptErrorUnions', 'intToOptErrors', 'ix', 'voidUnionsToInt']), {
+        'repr-cast-error-of-any-set': (
+            'intToErrors', '(some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain))); '
+            'Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)',
+            'none); Zig.reprCast (Vector (Zig.ErrName) 2) (p0 : BitVec 32)', 'step', 'complete')}),
+    (('packed-casts', [f'air/{v}/struct_fields' for v in MEMORY[:2]], 'struct_fields',
+      ['errStructsToInt', 'intToNestedStructs', 'ix', 'nestedStructsToInt']), {}),
+    (('packed-casts', [f'air/{v}/tuple_items' for v in MEMORY[:2]], 'tuple_items',
+      ['intToOptPair', 'mixedToInt', 'optPairsToInt']), {}),
+    (('big-endian', [f'air/{v}/err_casts/{t}' for v in MEMORY[:2] for t in ('mips64-linux', 's390x-linux')], 'err_casts',
+      ['firstIsHigh', 'highIsFirst', 'highNull', 'unionHigh']), {
+        'repr-cast-error-little-endian': (
+            'firstIsHigh', ' (o := .big)); Zig.reprCast (BitVec 32) (p0 :', '); Zig.reprCast (BitVec 32) (p0 :')}),
     *((('air-semantics', [f'fixtures/casts/{v}/{t}' for v in versions for t in TARGETS], 'casts', ['toBytes']), {})
       for versions in (MEMORY, ['0.17.1'])),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {
@@ -55,29 +75,22 @@ CHECKED = [
             'step', 'complete')}),
 ]
 
-# Casts without a rule, and the types of the reason: the dictionary of an error or an optional is another one in a cast.
-REFUSED = {
-    'highIsFirst': 'an integer to an array (an error)',
-    'highNull': 'an integer to an array (an optional (an error))',
-    'unionHigh': 'an array (an error union (an integer)) to an integer',
-}
+# Casts without a rule: a tagged union has none in a cast of bytes.
+REFUSED = ['unionPayload1', 'unionsToInt']
 
 test_lean.SELF = 'tests/roadmap/air-semantics/cast_certificates.py'
 
 
 def check_refused(binary, tmp):
     """The functions of `REFUSED` have no certificate, next to one that has."""
-    air = test_lean.ROOT / 'tests/roadmap/big-endian/air/0.15.2'
     (tmp / 'air').mkdir()
-    shutil.copy(air / 's390x-linux/big_endian.u32ToBytes.json', tmp / 'air')
-    for file in ('error-table.air2lean', *(f'err_casts.{name}.json' for name in REFUSED)):
-        shutil.copy(air / 'err_casts/s390x-linux' / file, tmp / 'air')
+    for name in ['structsToInt', *REFUSED]:
+        shutil.copy(test_lean.ROOT / f'tests/roadmap/packed-casts/air/0.15.2/auto_items/auto_items.{name}.json', tmp / 'air')
     _, cert, certified = test_lean.certify(binary, tmp / 'air', tmp, 'Refused', '')
-    assert certified == ['big_endian.u32ToBytes'], certified
-    for name, types in REFUSED.items():
-        reason = rf'^\* `err_casts\.{name}`: .*a bitcast of {re.escape(types)}'
-        assert re.search(reason, cert.read_text(), re.M), (name, types)
-    print(f'casts of errors: {len(REFUSED)} functions refused')
+    assert certified == ['auto_items.structsToInt'], certified
+    for name in REFUSED:
+        assert re.search(rf'^\* `auto_items\.{name}`: .*tagged union', cert.read_text(), re.M), name
+    print(f'casts of tagged unions: {len(REFUSED)} functions refused')
 
 
 if __name__ == '__main__':

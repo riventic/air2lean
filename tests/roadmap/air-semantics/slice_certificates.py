@@ -24,16 +24,14 @@ ITEMS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/slice_items'
 # 4 Zig versions, 3 targets, without wasm32 at 0.14.1: there the compiler aligns an integer above 64 bits to 8, which the
 # translator rejects.
 EXPORTS = 11
-# The function without a certificate, and the reason.
+# Why `lanesAt` has no certificate from Zig 0.16 on. The AIR of the versions before loads the whole item, whose lane has
+# one.
 LANES = 'an item, through its pointer, of a vector whose lanes have no byte of their own'
-# The AIR of the versions before 0.16 loads the whole item, whose lane has a certificate at the 64-bit targets.
-LOADED = {'0.15.2/wasm32-freestanding': 'an item of a value that is no array or vector of the fragment'}
 
 
 def excluded(export):
     """The functions of `export` without a certificate, each with the reason."""
-    reason = LOADED.get(export) if export < '0.16' else LANES
-    return {'lanesAt': reason} if reason else {}
+    return {} if export < '0.16' else {'lanesAt': LANES}
 
 
 # A cast to a pointer to a function, which reads its alignment (`fnAlignFacts`).

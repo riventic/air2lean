@@ -37,7 +37,7 @@ ONLY = {
 # fixture -> the functions without a certificate, each with a word of the reason: at every export, at a target, at one export.
 PARTS = {
     'tuples': {None: {'chosenValue': 'parameter', 'lanes': 'whose size has no rule'}},
-    'lanes': {None: {'reduced': 'reduction'}, SMALL: {'castBack': 'an item of a value'}},
+    'lanes': {None: {}},
     'lane_index': {None: {}},
     'equal': {None: {}},
     'handles': {None: {}},

@@ -135,8 +135,8 @@ def putPlace (f : Func) (pl : Place) (align : Nat) (q : Zig.Ptr) (x : Value) : M
   | .cell .. => StateT.lift stuck
 
 theorem storePlace_put (f : Func) (env : Env) {pl : Place} {r : BitRule} {host off : Nat} {d : PackedDict}
-    (hp : pl = .bits r host off d) (align : Nat) (q : Zig.Ptr) {v : Val} (hv : v.isUndef = false) :
-    storePlace f env pl align q v = (do putPlace f pl align q (← StateT.lift (operand f env v))) := by
+    (hp : pl = .bits r host off d) (align : Nat) (q : Zig.Ptr) {v : Val} (hv : v.isUndef = false)
+    {exact : Bool} : storePlace f env pl align q v exact = (do putPlace f pl align q (← StateT.lift (operand f env v))) := by
   subst hp
   cases v <;> first | rfl | cases hv
 

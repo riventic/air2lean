@@ -385,31 +385,35 @@ theorem fields_tupleEnc {size : Nat} (align : Nat) {τ : Type} (ps : Zig.Enc.Par
 
 variable {f : Func} {n : Nat} {t : TyId}
 
-/-- `StoredFields` of the encoding `enc` of the fields as one aggregate, for the dictionary `e` of a tuple of `size` bytes
+/-- `FieldsBy` of the encoding `enc` of the fields as one aggregate, for the dictionary `e` of a tuple of `size` bytes
 that the generated code builds from the fields', whose values have the byte ranges `ranges`. -/
-def TupleParts {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat) (enc : τ → Value) (size align : Nat)
-    (ranges : List (Nat × Nat)) (e : Zig.Enc τ) : Prop :=
+def TupleBy {τ : Type} (E : TyId → Option (Zig.Enc Value)) (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat)
+    (enc : τ → Value) (size align : Nat) (ranges : List (Nat × Nat)) (e : Zig.Enc τ) : Prop :=
   ∃ ps : Zig.Enc.Parts τ, tupleEnc size align ps = e ∧ ∃ items, (∀ a, enc a = .ofList (items a)) ∧
-    StoredFields f n ts offs items ps ∧ ∀ a, fieldsOk f n ts (items a) = true → Zig.partSizes (ps.parts a) = ranges
+    FieldsBy E f n ts offs items ps ∧ ∀ a, fieldsOk f n ts (items a) = true → Zig.partSizes (ps.parts a) = ranges
 
-theorem Stored.size_encode {α : Type} {enc : α → Value} {e : Zig.Enc α} (h : Stored f n t enc e)
-    (hz : sizedTy f n t = true) (a : α) (ha : valOkIn f n t (enc a) = true) : (e.encode a).size = e.size := by
+section
+variable {E : TyId → Option (Zig.Enc Value)}
+
+theorem StoredBy.size_encode {α : Type} {enc : α → Value} {e : Zig.Enc α} (h : StoredBy E f n t enc e)
+    (hz : ∀ d, E t = some d → Sized d) (a : α) (ha : valOkIn f n t (enc a) = true) : (e.encode a).size = e.size := by
   obtain ⟨d, hd, he⟩ := h
   rw [← he.encode a ha, ← he.size]
-  exact encOf_sized f n t hz hd _
+  exact hz d hd _
 
-theorem TupleParts.last {α : Type} {o size align : Nat} {enc : α → Value} {e : Zig.Enc α} (hz : sizedTy f n t = true)
-    (h : Stored f n t enc e) :
-    TupleParts f n [t] [o] (Value.tupLast enc) size align [(o, e.size)] (Zig.Enc.tupleLast size align o e) := by
+theorem TupleBy.last {α : Type} {o size align : Nat} {enc : α → Value} {e : Zig.Enc α}
+    (hz : ∀ d, E t = some d → Sized d) (h : StoredBy E f n t enc e) :
+    TupleBy E f n [t] [o] (Value.tupLast enc) size align [(o, e.size)] (Zig.Enc.tupleLast size align o e) := by
   refine ⟨.last o e, rfl, fun a => [enc a], fun _ => rfl, .last h, fun a ha => ?_⟩
   rw [fieldsOk_cons, Bool.and_eq_true] at ha
   show [(o, (e.encode a).size)] = [(o, e.size)]
   rw [h.size_encode hz a ha.1]
 
-theorem TupleParts.cons {α β : Type} {ts : List TyId} {o size align : Nat} {offs : List Nat} {enc : α → Value}
-    {encs : β → Value} {ranges : List (Nat × Nat)} {e : Zig.Enc α} {es : Zig.Enc β} (hz : sizedTy f n t = true)
-    (h : Stored f n t enc e) (hs : TupleParts f n ts offs encs size align ranges es) :
-    TupleParts f n (t :: ts) (o :: offs) (Value.tupCons enc encs) size align ((o, e.size) :: ranges)
+theorem TupleBy.cons {α β : Type} {ts : List TyId} {o size align : Nat} {offs : List Nat} {enc : α → Value}
+    {encs : β → Value} {ranges : List (Nat × Nat)} {e : Zig.Enc α} {es : Zig.Enc β}
+    (hz : ∀ d, E t = some d → Sized d) (h : StoredBy E f n t enc e)
+    (hs : TupleBy E f n ts offs encs size align ranges es) :
+    TupleBy E f n (t :: ts) (o :: offs) (Value.tupCons enc encs) size align ((o, e.size) :: ranges)
       (Zig.Enc.tupleCons o e es) := by
   obtain ⟨ps, rfl, items, he, hf, hp⟩ := hs
   refine ⟨.cons o e ps, rfl, fun p => enc p.1 :: items p.2, fun p => congrArg (Value.aggCons _) (he p.2), .cons h hf,
@@ -418,17 +422,19 @@ theorem TupleParts.cons {α β : Type} {ts : List TyId} {o size align : Nat} {of
   show (o, (e.encode a.1).size) :: Zig.partSizes (ps.parts a.2) = (o, e.size) :: ranges
   rw [h.size_encode hz a.1 ha.1, hp a.2 ha.2]
 
-/-- **A tuple with fields**: the dictionary that the generated code builds from its fields', which fit in its size and do
-not overlap. -/
-theorem Stored.tuple {τ : Type} {fields : Array TyId} {l : Layout} {size align : Nat} {enc : τ → Value}
+/-- **A tuple with fields** through the dictionaries that `E` gives these: the dictionary that the generated code builds
+from them, which fit in its size and do not overlap. -/
+theorem TupleBy.tuple {τ : Type} {fields : Array TyId} {l : Layout} {size align : Nat} {enc : τ → Value}
     {ranges : List (Nat × Nat)} {e : Zig.Enc τ} (h : f.types[t]? = some (.tuple fields)) (hly : f.layouts[t]? = some l)
     (hsz : l.size = some size) (hal : l.align = some align) (hof : (l.offsets.size == fields.size) = true)
-    (hs : TupleParts f n fields.toList l.offsets.toList enc size align ranges e)
-    (hok : Zig.LayoutOk size ranges = true) : Stored f (n + 1) t enc e := by
+    (hs : TupleBy E f n fields.toList l.offsets.toList enc size align ranges e)
+    (hok : Zig.LayoutOk size ranges = true) :
+    ∃ d, structEncOf f.layouts[t]? fields.size (fields.toList.mapM E) = some d ∧
+      EncVia (valOkIn f (n + 1) t · = true) enc d e := by
   obtain ⟨ps, rfl, items, hi, ⟨ds, hds, henc, hdec⟩, hp⟩ := hs
   refine ⟨structEnc size align (l.offsets.toList.zip ds), ?_, (tupleEnc_size ..).symm, (tupleEnc_align ..).symm,
     fun a ha => ?_, fun bs => ?_⟩
-  · simp only [encOf, h, hds, structEncOf, hly, hsz, hal, hof, ↓reduceIte]
+  · simp only [hds, structEncOf, hly, hsz, hal, hof, ↓reduceIte]
   · rw [hi, valOkIn_tuple h] at ha
     rw [hi]
     show (match (Value.ofList _).items? with | some vs => Zig.Enc.fields _ _ | none => _) = _
@@ -438,5 +444,36 @@ theorem Stored.tuple {τ : Type} {fields : Array TyId} {l : Layout} {size align 
       (fun vs => pure (Value.ofList vs)) = enc <$> (tupleEnc size align ps).decode bs
     rw [hdec, tupleEnc_decode size align, bind_assoc, map_eq_pure_bind]
     simp only [pure_bind, hi]
+
+end
+
+/-- `TupleBy` in memory (`StoredFields`). -/
+def TupleParts {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat) (enc : τ → Value) (size align : Nat)
+    (ranges : List (Nat × Nat)) (e : Zig.Enc τ) : Prop := TupleBy (encOf f n) f n ts offs enc size align ranges e
+
+theorem Stored.size_encode {α : Type} {enc : α → Value} {e : Zig.Enc α} (h : Stored f n t enc e)
+    (hz : sizedTy f n t = true) (a : α) (ha : valOkIn f n t (enc a) = true) : (e.encode a).size = e.size :=
+  StoredBy.size_encode h (fun _ => encOf_sized f n t hz) a ha
+
+theorem TupleParts.last {α : Type} {o size align : Nat} {enc : α → Value} {e : Zig.Enc α} (hz : sizedTy f n t = true)
+    (h : Stored f n t enc e) :
+    TupleParts f n [t] [o] (Value.tupLast enc) size align [(o, e.size)] (Zig.Enc.tupleLast size align o e) :=
+  TupleBy.last (fun _ => encOf_sized f n t hz) h
+
+theorem TupleParts.cons {α β : Type} {ts : List TyId} {o size align : Nat} {offs : List Nat} {enc : α → Value}
+    {encs : β → Value} {ranges : List (Nat × Nat)} {e : Zig.Enc α} {es : Zig.Enc β} (hz : sizedTy f n t = true)
+    (h : Stored f n t enc e) (hs : TupleParts f n ts offs encs size align ranges es) :
+    TupleParts f n (t :: ts) (o :: offs) (Value.tupCons enc encs) size align ((o, e.size) :: ranges)
+      (Zig.Enc.tupleCons o e es) := TupleBy.cons (fun _ => encOf_sized f n t hz) h hs
+
+/-- **A tuple with fields**: the dictionary that the generated code builds from its fields', which fit in its size and do
+not overlap. -/
+theorem Stored.tuple {τ : Type} {fields : Array TyId} {l : Layout} {size align : Nat} {enc : τ → Value}
+    {ranges : List (Nat × Nat)} {e : Zig.Enc τ} (h : f.types[t]? = some (.tuple fields)) (hly : f.layouts[t]? = some l)
+    (hsz : l.size = some size) (hal : l.align = some align) (hof : (l.offsets.size == fields.size) = true)
+    (hs : TupleParts f n fields.toList l.offsets.toList enc size align ranges e)
+    (hok : Zig.LayoutOk size ranges = true) : Stored f (n + 1) t enc e := by
+  obtain ⟨d, hd, hv⟩ := TupleBy.tuple h hly hsz hal hof hs hok
+  exact ⟨d, by simp only [encOf, h]; exact hd, hv⟩
 
 end Air2Lean.Sem

@@ -161,10 +161,18 @@ theorem map2M_pure (g : α → β → δ) (va : Vec α n) (vb : Vec β n) :
 
 /-! ## The operations that are not lane-wise -/
 
-/-- `@select`. -/
-theorem selectOf_ofVec (p : Vec Bool n) (va vb : Vec α n) :
-    selectOf n (.ofVec .bool p) (.ofVec ea va) (.ofVec ea vb) = pure (.ofVec ea (Vec.select p va vb)) := by
-  simp only [selectOf, lanes_ofVec, pure_bind]
+/-- `@select` on the lanes of its operands. -/
+def selectLanes (ps xs ys : List Value) : Zig.Result Value := do
+  pure (.ofList (← (ps.zip (xs.zip ys)).mapM fun (q, x, y) => do pure (if ← q.asBool then x else y)))
+
+theorem selectOf_lanes (n : Nat) (p a b : Value) : selectOf n p a b =
+    (do selectLanes (← p.lanes n) (← a.lanes n) (← b.lanes n)) := rfl
+
+/-- `@select`: the lanes of each operand are those of a vector, also of a constant given lane by lane. -/
+theorem selectLanes_map (p : Vec Bool n) (va vb : Vec α n) :
+    selectLanes (p.lanes.toList.map .bool) (va.lanes.toList.map ea) (vb.lanes.toList.map ea) =
+      pure (.ofVec ea (Vec.select p va vb)) := by
+  unfold selectLanes
   have h : ((p.lanes.toList.map Value.bool).zip ((va.lanes.toList.map ea).zip (vb.lanes.toList.map ea))).mapM
       (fun (q, x, y) => (do pure (if ← q.asBool then x else y) : Zig.Result Value)) =
       pure ((Vec.select p va vb).lanes.toList.map ea) := by
@@ -369,7 +377,7 @@ theorem noPtr_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
   cases v.lanes.toList.map enc <;> rfl
 
 attribute [air_sem] id_map' List.map_cons List.map_nil lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
-  shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_ofVec
+  shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_lanes selectLanes_map
 
 variable {n : Nat} {c : TyId}
 
@@ -436,19 +444,50 @@ end
 section
 variable {f : Func} (fmt : Zig.FloatFmt) (v : Vec (Zig.Float fmt) n) (hn : 0 < n)
 include hn
-theorem reduce_floatAdd : reduceLanes f .add (v.lanes.toList.map (.float fmt)) =
+@[air_sem] theorem reduce_floatAdd : reduceLanes f .add (v.lanes.toList.map (.float fmt)) =
     softF80 f (v.lanes.toList.map (.float fmt)) (pure (.float fmt (Vec.reduce Zig.Float.add v))) :=
   reduceLanes_pure hn (fun _ _ => by simp [reduceStep, floatArith, Value.asFloat]) v
-theorem reduce_floatMul : reduceLanes f .mul (v.lanes.toList.map (.float fmt)) =
-    softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM (floatArith f .mul) v) :=
-  reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, Value.asFloat]) v
-theorem reduce_floatMin : reduceLanes f .min (v.lanes.toList.map (.float fmt)) =
+/-- A product takes the multiplication of the build, as `floatArith`. -/
+@[air_sem] theorem reduce_floatMul : reduceLanes f .mul (v.lanes.toList.map (.float fmt)) =
+    softF80 f (v.lanes.toList.map (.float fmt))
+      (if floatSeveral f .mul fmt then .float fmt <$> Vec.reduceM Zig.Float.mulRoutes v
+      else if floatRt f then pure (.float fmt (Vec.reduce Zig.Float.mulRt v))
+      else pure (.float fmt (Vec.reduce Zig.Float.mul v))) := by
+  by_cases hs : floatSeveral f .mul fmt = true
+  · rw [if_pos hs]
+    exact reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, Value.asFloat, floatArith, hs]) v
+  · rw [if_neg hs]
+    by_cases hr : floatRt f = true
+    · rw [if_pos hr]
+      exact reduceLanes_pure hn (fun _ _ => by simp [reduceStep, Value.asFloat, floatArith, hs, hr]) v
+    · rw [if_neg hr]
+      exact reduceLanes_pure hn (fun _ _ => by simp [reduceStep, Value.asFloat, floatArith, hs, hr]) v
+@[air_sem] theorem reduce_floatMin : reduceLanes f .min (v.lanes.toList.map (.float fmt)) =
     softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM Zig.Float.minChk v) :=
   reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, floatMinMax, Value.asFloat]) v
-theorem reduce_floatMax : reduceLanes f .max (v.lanes.toList.map (.float fmt)) =
+@[air_sem] theorem reduce_floatMax : reduceLanes f .max (v.lanes.toList.map (.float fmt)) =
     softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM Zig.Float.maxChk v) :=
   reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, floatMinMax, Value.asFloat]) v
 end
+
+/-- What is done with a checked result is done behind the check. -/
+@[air_sem] theorem softF80Chk_map {α β : Type} (g : α → β) (xs : List (Zig.Float .f80)) (r : Zig.Result α) :
+    g <$> Zig.Float.softF80Chk xs r = Zig.Float.softF80Chk xs (g <$> r) := by
+  unfold Zig.Float.softF80Chk
+  split <;> rfl
+
+/-- The lanes that the soft-float check (`softF80`) reads: those of an `f80` vector, and no others. -/
+@[air_sem] theorem f80_lanes (l : List (Zig.Float .f80)) : (l.map (Value.float .f80)).filterMap Value.f80? = l := by
+  induction l with
+  | nil => rfl
+  | cons x l ih => simp [Value.f80?, ih]
+theorem f80_lanes_none {fmt : Zig.FloatFmt} (h : ∀ x : Zig.Float fmt, (Value.float fmt x).f80? = none)
+    (l : List (Zig.Float fmt)) : (l.map (Value.float fmt)).filterMap Value.f80? = [] :=
+  List.filterMap_eq_nil_iff.2 fun w hw => by obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw; exact h x
+@[air_sem] theorem f80_lanes_f16 (l : List (Zig.Float .f16)) : (l.map (Value.float .f16)).filterMap Value.f80? = [] := f80_lanes_none (fun _ => rfl) l
+@[air_sem] theorem f80_lanes_f32 (l : List (Zig.Float .f32)) : (l.map (Value.float .f32)).filterMap Value.f80? = [] := f80_lanes_none (fun _ => rfl) l
+@[air_sem] theorem f80_lanes_f64 (l : List (Zig.Float .f64)) : (l.map (Value.float .f64)).filterMap Value.f80? = [] := f80_lanes_none (fun _ => rfl) l
+@[air_sem] theorem f80_lanes_f128 (l : List (Zig.Float .f128)) : (l.map (Value.float .f128)).filterMap Value.f80? = [] := f80_lanes_none (fun _ => rfl) l
 
 end Cert
 

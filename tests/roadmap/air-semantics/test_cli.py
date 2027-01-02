@@ -76,11 +76,12 @@ CERTIFIED = {
     'variants': ['variants.advance', 'variants.area', 'variants.codeOf', 'variants.isRound', 'variants.isUrgent',
                  'variants.lightOf', 'variants.next', 'variants.prioValue', 'variants.radius', 'variants.severity',
                  'variants.totalArea'],
-    'vectors': ['vectors.addTo', 'vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
-                'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
-                'vectors.splatAdd', 'vectors.twiceInMem', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
-                'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.vToFloat',
-                'vectors.xorLanes'],
+    'vectors': ['vectors.addTo', 'vectors.andLanes', 'vectors.checkedAdd', 'vectors.fDot', 'vectors.fMax', 'vectors.fMin',
+                'vectors.interleave', 'vectors.maxLane', 'vectors.minLane', 'vectors.orLanes', 'vectors.pick',
+                'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd', 'vectors.splatAdd',
+                'vectors.twiceInMem', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
+                'vectors.vDiv', 'vectors.vLess', 'vectors.vMinMax', 'vectors.vMod', 'vectors.vNarrow', 'vectors.vNeg',
+                'vectors.vShift', 'vectors.vToFloat', 'vectors.xorLanes'],
 }
 
 
