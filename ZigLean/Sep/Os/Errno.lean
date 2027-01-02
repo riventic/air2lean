@@ -128,7 +128,7 @@ theorem _root_.Zig.Mem.LiveLayout.changeErrnoOf {m : Mem} (h : m.LiveLayout) (t 
   Mem.changeErrnoOf_ind (P := Mem.LiveLayout) h (fun _ => h) fun n b blk v hb _ hsz hv =>
     LDMono.set (m := m) (m' := { m with arbitraryNext := n, blocks := m.blocks.set! b _ })
       (nb := { blk with bytes := Enc.encode v }) hb id rfl (Nat.le_of_eq (hv.trans hsz.symm)) rfl
-      (Nat.le_refl _) h
+      (Nat.le_refl _) id h
 
 /-- A change of `errno` keeps the invariant of a sequential memory. -/
 theorem _root_.Zig.Mem.FSeq.changeErrnoOf {m : Mem} (hs : m.FSeq) (t : ThreadId) :
@@ -479,7 +479,7 @@ theorem _root_.Zig.Mem.write_errno (m : Mem) {b : BlockId} {blk : Block} (hs : b
     · rw [Mem.write_errno _ hsz]
       exact ⟨⟨singleThread_recordAt hs.1.single b 0 _ .write⟩, hs.2.1,
         LDMono.set (m := m) (nb := { blk with bytes := Enc.encode w }) hb id rfl
-          (Nat.le_of_eq (hw.trans hsz.symm)) rfl (Nat.le_refl _) hs.2.2⟩
+          (Nat.le_of_eq (hw.trans hsz.symm)) rfl (Nat.le_refl _) id hs.2.2⟩
 
 /-! ## Local to the thread -/
 

@@ -787,6 +787,13 @@ last item (for pointer formation `&xs[i]`, `ptrProject_elemOf_of`, through `Reac
     obtain ⟨A, S, K, bs, -, hs, -, hb, -⟩ := hp
     exact ⟨A, S, K, bs, by rw [hs]; exact Nat.mul_pos hn hl, by omega, hb⟩
 
+/-- A nonempty array's block is no read-only global. -/
+@[fsym_provider] theorem Mutable.arr {b : BlockId} (hpb : p.block = some b) (hn : 0 < Enc.size T)
+    (hl : 0 < vs.length) : Mutable b (up (Zig.arr p vs)) :=
+  Mutable.bytes hpb fun _ hp => by
+    obtain ⟨A, S, K, bs, -, hs, -, hb, hK⟩ := hp
+    exact ⟨A, S, K, bs, by rw [hs]; exact Nat.mul_pos hn hl, hK, hb⟩
+
 /-- The `n` bytes at `q`, inside an array at `p` (the locality of an access in a thread,
 `Fsym/AutoThread.lean`; an item `p.elem (Enc.size T) i` by `OwnsPtr.arr_elem`). -/
 theorem OwnsPtr.arr_in {q : Ptr} {n : Nat} (hq : q.block = p.block) (h0 : p.off ≤ q.off)

@@ -161,10 +161,10 @@ theorem ApartL.key_ne [K.HasWord] {m : Mem} (h : L.ApartL K) (hl : m.LiveLayout)
   case neg => exact L.keyAt_ne_key hw m hkK e
   have hL := hL
   have hkL := hL.keyAt
-  obtain ⟨blk, hb, hv, hs, -, -, ho⟩ := hK
+  obtain ⟨blk, hb, hv, hs, -, hk, ho⟩ := hK
   obtain ⟨blk', hb', hv', hs', -, -, ho'⟩ := hL
   have hne : K.b ≠ L.b ∨ K.o ≠ L.o := h.ne.imp Ne.symm Ne.symm
-  exact Mem.keyAt_ne hl hb hb' hv hv' (by omega) (by omega) hne false false ho ho'
+  exact Mem.keyAt_ne hl hb hb' hv hv' (by omega) (by omega) hne (.inl hk) false false ho ho'
     (hkK.trans (by rw [e]; exact hkL.symm))
 
 /-- A byte of `L`'s word is not a byte of `K`'s. -/

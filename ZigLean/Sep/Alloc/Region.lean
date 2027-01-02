@@ -15,7 +15,7 @@ what generated code that works on regions needs beyond the step rules of `AutoRu
 
 * **Memory facts** (`MemFacts P φ`): a fact of every memory that holds `P` (not only of the
   resource, as `AtomFacts`; `@[fsym_facts]`, `fsym` adds them for a pair of atoms when it needs
-  more facts). `MemFacts.bytes_apart`: two separately owned nonempty byte ranges of any kinds
+  more facts). `MemFacts.bytes_apart`: two separately owned nonempty byte ranges, one of them no read-only global's
   (`regions_apart`, `bytes_region_apart`: a region on either side) lie at disjoint address
   ranges: in one block by separation, in two blocks because live blocks lie apart
   (`Holds.apart`). This is the `@memcpy` aliasing check of the generated `dupe` and `realloc`
@@ -52,9 +52,10 @@ section Apart
 
 variable {p q : Ptr} {A S A' S' a a' : Nat} {K K' : BlockKind} {bs cs : Array Byte}
 
-/-- Byte `i` of owned bytes is a cell of the resource, at their address label. -/
+/-- Byte `i` of owned bytes is a cell of the resource, with their address and kind labels. -/
 theorem bytes_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi : i < bs.size)
-    (hr : up (bytesAt p A S K bs) r) : ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A := by
+    (hr : up (bytesAt p A S K bs) r) :
+    ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A ∧ fc.cell.kind = K := by
   obtain ⟨⟨b', hb', -, hl⟩, -⟩ := hr
   rw [hb] at hb'; cases hb'
   have := hl (b, p.off.toNat + i)
@@ -65,17 +66,19 @@ theorem bytes_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi
   | some fc =>
     rw [e] at this
     simp only [Option.map_some, Option.some.injEq] at this
-    exact ⟨fc, rfl, by rw [this]⟩
+    exact ⟨fc, rfl, by rw [this], by rw [this]⟩
 
 /-- Byte `i` of a region is a cell of the resource, at the region's address label. -/
 theorem region_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi : i < bs.size)
     (hr : up (regionIn p A S K a bs) r) : ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A :=
-  bytes_cell hb hi (up_imp (fun _ h => h.2.2) hr)
+  let ⟨fc, h, ha, _⟩ := bytes_cell hb hi (up_imp (fun _ h => h.2.2) hr)
+  ⟨fc, h, ha⟩
 
 /-- **Two separately owned byte ranges lie at disjoint address ranges** (one of them may be
-empty), whatever their kinds (a constant global's bytes too). In one block their bytes are
-disjoint cells; in two blocks the blocks lie apart (`Holds.apart`). -/
-theorem MemFacts.bytes_apart :
+empty), if one of them is no read-only global's (`hk`; the bytes of two constants may have one
+address, SEM-07). In one block their bytes are disjoint cells; in two blocks the blocks lie apart
+(`Holds.apart`). -/
+theorem MemFacts.bytes_apart (hk : K ≠ .constGlobal ∨ K' ≠ .constGlobal) :
     MemFacts (up (bytesAt p A S K bs) ⋆ up (bytesAt q A' S' K' cs))
       (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
         (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) := by
@@ -100,8 +103,8 @@ theorem MemFacts.bytes_apart :
   by_cases hbb : b = b'
   · subst hbb
     -- one block: the same address, and disjoint offsets
-    obtain ⟨f1, e1, a1⟩ := bytes_cell hb (i := 0) hn h1
-    obtain ⟨f2, e2, a2⟩ := bytes_cell hb' (i := 0) hn' h2
+    obtain ⟨f1, e1, a1, -⟩ := bytes_cell hb (i := 0) hn h1
+    obtain ⟨f2, e2, a2, -⟩ := bytes_cell hb' (i := 0) hn' h2
     obtain ⟨blk, hblk, -, -, -, ha1, -⟩ := hh.block (inL _ _ e1)
     obtain ⟨blk', hblk', -, -, -, ha2, -⟩ := hh.block (inR _ _ e2)
     rw [hblk] at hblk'; cases hblk'
@@ -122,20 +125,27 @@ theorem MemFacts.bytes_apart :
       · rw [e] at f2'; cases f2'
     omega
   · -- two blocks: the last byte of each lies before the first byte of the other
-    obtain ⟨f1, e1, a1⟩ := bytes_cell hb (i := bs.size - 1) (by omega) h1
-    obtain ⟨f2, e2, a2⟩ := bytes_cell hb' (i := cs.size - 1) (by omega) h2
+    obtain ⟨f1, e1, a1, k1⟩ := bytes_cell hb (i := bs.size - 1) (by omega) h1
+    obtain ⟨f2, e2, a2, k2⟩ := bytes_cell hb' (i := cs.size - 1) (by omega) h2
     obtain ⟨g1, e1', -⟩ := bytes_cell hb (i := 0) hn h1
     obtain ⟨g2, e2', -⟩ := bytes_cell hb' (i := 0) hn' h2
     have := hh.apart hs hbb (inL _ _ e1) (inL _ _ e1') (inR _ _ e2) (inR _ _ e2')
+      (by rw [k1, k2]; exact hk)
     rw [a1, a2] at this
     omega
+
+/-- A region is no read-only global's. -/
+private theorem region_kind {P : FAssn} {r : Res} (h : (P ⋆ up (regionIn q A' S' K' a' cs)) r) :
+    K' ≠ .constGlobal :=
+  let ⟨_, _, _, _, _, h⟩ := h
+  h.1.2.1
 
 /-- **Two separately owned regions lie at disjoint address ranges** (`bytes_apart`). -/
 theorem MemFacts.regions_apart :
     MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs))
       (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
         (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) :=
-  fun m r rF hh hp hs => MemFacts.bytes_apart m r rF hh
+  fun m r rF hh hp hs => MemFacts.bytes_apart (.inr (region_kind hp)) m r rF hh
     (sep_mono (fun _ => up_imp fun _ h => h.2.2) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 /-- **Owned bytes and a separately owned region lie at disjoint address ranges** (`bytes_apart`;
@@ -144,7 +154,7 @@ theorem MemFacts.bytes_region_apart :
     MemFacts (up (bytesAt p A S K bs) ⋆ up (regionIn q A' S' K' a' cs))
       (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
         (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) :=
-  fun m r rF hh hp hs => MemFacts.bytes_apart m r rF hh
+  fun m r rF hh hp hs => MemFacts.bytes_apart (.inr (region_kind hp)) m r rF hh
     (sep_mono (fun _ h => h) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 attribute [fsym_facts] MemFacts.bytes_apart MemFacts.regions_apart MemFacts.bytes_region_apart
@@ -165,15 +175,15 @@ theorem MemFacts.regionIn_bound (hpos : 0 < bs.size) :
     MemFacts (up (regionIn p A S K a bs)) (A + p.off.toNat + bs.size ≤ 2 ^ 63) :=
   fun m r rF hh hp hs => MemFacts.bytesAt_bound hpos m r rF hh (up_imp (fun _ h => h.2.2) hp) hs
 
-/-- **Two separately owned byte ranges hold at most `2 ^ 63` bytes together**, whatever their
-kinds: they lie at disjoint address ranges (`bytes_apart`) below `2 ^ 63` (`bytesAt_bound`). So
+/-- **Two separately owned byte ranges hold at most `2 ^ 63` bytes together**, if one of them is no
+read-only global's (`hk`): they lie at disjoint address ranges (`bytes_apart`) below `2 ^ 63` (`bytesAt_bound`). So
 the checked `end + len` of a copy from one into the other (`std.Io.Writer.write`'s copy into its
 buffer) does not overflow a `usize`. Not a default facts lemma (as `bytesAt_bound`); a proof that
 needs it makes it `local fsym_facts`. -/
-theorem MemFacts.bytes_total :
+theorem MemFacts.bytes_total (hk : K ≠ .constGlobal ∨ K' ≠ .constGlobal) :
     MemFacts (up (bytesAt p A S K bs) ⋆ up (bytesAt q A' S' K' cs)) (bs.size + cs.size ≤ 2 ^ 63) := by
   intro m r rF hh hp hs
-  have ha := MemFacts.bytes_apart m r rF hh hp hs
+  have ha := MemFacts.bytes_apart hk m r rF hh hp hs
   obtain ⟨_, _, _, _, ⟨⟨_, _, hp0, _⟩, _⟩, ⟨⟨_, _, hq0, _⟩, _⟩⟩ := id hp
   have ep : (p.off.toNat : Int) = p.off := Int.toNat_of_nonneg hp0
   have eq : (q.off.toNat : Int) = q.off := Int.toNat_of_nonneg hq0
@@ -191,13 +201,13 @@ theorem MemFacts.bytes_total :
 /-- `bytes_total` for owned bytes and a separately owned region. -/
 theorem MemFacts.bytes_region_total :
     MemFacts (up (bytesAt p A S K bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
-  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+  fun m r rF hh hp hs => MemFacts.bytes_total (.inr (region_kind hp)) m r rF hh
     (sep_mono (fun _ h => h) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 /-- `bytes_total` for two separately owned regions. -/
 theorem MemFacts.regions_total :
     MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
-  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+  fun m r rF hh hp hs => MemFacts.bytes_total (.inr (region_kind hp)) m r rF hh
     (sep_mono (fun _ => up_imp fun _ h => h.2.2) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 end Apart

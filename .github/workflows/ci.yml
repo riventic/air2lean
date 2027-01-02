@@ -1769,6 +1769,8 @@ jobs:
           set -euo pipefail
           lake build ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Init ZigLean.Sep.Core.Strength
           bash tests/roadmap/global-init/check.sh
+          # The addresses of two constants (SEM-07), in the model and the interpreter under three placements.
+          bash tests/roadmap/constant-addresses/check.sh
 
       # Q01 fuzz seeds 18/19/39: comptime-resolved locals (dead address-0 placeholders dropped,
       # a read one rejected); retained translations, native-value guards and a native zig test.
@@ -2685,6 +2687,14 @@ jobs:
           # run on stage2_x86_64 and LLVM.
           bash tests/roadmap/union-bases/check.sh
           bash tests/roadmap/union-bases/check.sh --native
+
+      # SEM-07: the addresses of two constants in a Debug build of both backends and a ReleaseSafe one.
+      - name: Native addresses of constants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate }}
+        env:
+          AIR2LEAN_TOOLS: node
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: bash tests/roadmap/constant-addresses/check.sh --native
 
       # C01's checked source/export/proof fragment is qualified on 0.17.1 and 0.16.0: the
       # artifact check below covers both committed exports; the fresh export and native tests

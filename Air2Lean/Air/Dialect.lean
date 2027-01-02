@@ -539,6 +539,18 @@ def fnAlign? (arch : String) : Option Nat :=
 
 namespace Dialect
 
+/-- Whether the target's `c_char` is signed (`std.Target.cCharSignedness`); `none` for an architecture without a
+row. A legacy profile's reference model is x86_64. -/
+def cCharSigned? (d : Dialect) : Option Bool :=
+  match d.arch with
+  | "" | "x86_64" | "wasm32" | "mips64" => some true
+  | "aarch64" => some (d.os == "macos")
+  | "s390x" => some false
+  | _ => none
+
+-- Every qualified target has a row.
+#guard Target.qualified.all fun t => ({ version := .v0_17_1, arch := t.arch } : Dialect).cCharSigned?.isSome
+
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
 

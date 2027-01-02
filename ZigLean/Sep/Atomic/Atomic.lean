@@ -641,10 +641,6 @@ theorem abytesAt_fix {m : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S :
   · rw [if_pos hc', if_pos hc']; simp [hc'.1, hblk]
   · rw [if_neg hc', if_neg hc']; rfl
 
-theorem norm_ne_constGlobal {K K' : BlockKind} (h : K'.norm = K.norm) (hK : K ≠ .constGlobal) :
-    K' ≠ .constGlobal := by
-  rintro rfl; cases K <;> simp_all [BlockKind.norm]
-
 theorem wpts_fix {m : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {v : BitVec 64}
     (h : wpts p v r) : wpts p v (r.fix m) := by
   obtain ⟨A, S, K, bs, tg, hal, hK, hsz, hv, hab⟩ := h

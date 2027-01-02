@@ -1161,6 +1161,8 @@ def errorTable : Array Zig.ErrName := #["Canceled", "InputOutput", "SystemResour
   -- 106: Io.failingNetLookup
   (#[.undef], 1, .constGlobal),
   -- 107: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
+  -- 108: a constant
   (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
@@ -1662,7 +1664,7 @@ def offer [Ext] (p0 : Io) (p1 : Io_File) (p2 : Zig.Slice) : Zig.ConcM Tgt (Excep
     let _i5 ← Zig.store (α := Zig.Slice) 8 i4 p2
     let i6 ← pure (i3)
     let i7 ← pure (⟨i6, (1 : BitVec 64)⟩ : Zig.Slice)
-    let i8 ← pure { file := p1, header := (⟨(⟨some 107, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), data := i7, splat := (1 : BitVec 64) : Io_Operation_FileWriteStreaming }
+    let i8 ← pure { file := p1, header := (⟨(⟨some 108, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), data := i7, splat := (1 : BitVec 64) : Io_Operation_FileWriteStreaming }
     let i9 ← pure (Io_Operation.file_write_streaming i8)
     let i10 ← Zig.callC (Io_operate p0 i9)
     let _i11 ← Zig.callC (Io_File_close p1 p0)

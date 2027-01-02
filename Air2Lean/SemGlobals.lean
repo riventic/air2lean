@@ -17,11 +17,9 @@ A function is one undefined byte, so that a pointer to it has a block: the addre
 `Value.ptr ⟨some b, 0⟩` for the block `b` of `f`'s global (`Program.funcOfBlock?` is the way back).
 
 **Kinds.** A `var` is a writable block (`.global`), every other global read-only (`.constGlobal`: a store
-to it is illegal behaviour, `Zig.store`). Two unnamed constants share a block when their bytes and their
-types' alignments are equal, where the emitter compares the terms it writes (with their types), and two
-without bytes when they are the same constant of one function. A partition that differs from the emitter's moves
-later blocks, so a disagreement on an address shows it, and a certificate compares the two tables first
-(`withBlocks`, `Air2Lean/Certificate.lean`).
+to it is illegal behaviour, `Zig.store`). Two unnamed constants share a block when they are one value of one Zig
+type (`Func.constKey?`, `Air2Lean/Program.lean`), on both sides. A certificate compares the two tables before it
+uses an address (`withBlocks`, `Air2Lean/Certificate.lean`).
 
 **`extern` globals.** The initial value of one is the environment's (`ExtInit`, the generated
 `ExternInit`): any value of its type, encoded through its type's dictionary, and any external storage
@@ -138,18 +136,12 @@ def closeRefs (refs : Array (Array Nat)) : Nat → Array Bool → Array Bool
 
 /-- The program `p` with the block of each of its globals (`Global.block`, `Global.tlsKey`) and names
 (`Func.nameBlocks`), and its memory at program start. The blocks are the program's block table
-(`assignGlobalBlocks`); an unnamed constant shares the block of an earlier one with the same bytes and
-alignment. An error says why there is no such memory (see above). -/
+(`assignGlobalBlocks`). An error says why there is no such memory (see above). -/
 def withGlobals (p : Program) : Except String Start := do
   -- The block of the global `g` for a pointer constant: none for a `threadlocal` one.
   let blockOf (f : Func) (ids : Array Nat) (g : Nat) : Option Nat :=
     if f.globals[g]?.any (·.threadlocal) then none else (ids[g]?).filter (· != noGlobalBlock)
-  -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
-  let gb := assignGlobalBlocks (κ := Nat × (Array Zig.Byte ⊕ (String × TyId × Option Val))) p.funcs
-    fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,
-      match initBytes f (blockOf f ids) g with
-      | some bs => .inl bs
-      | none => .inr (f.name, g.ty, g.init))
+  let gb := assignGlobalBlocks p.funcs
   if let some (k, j) := gb.cyclic[0]? then
     throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
   let defs ← gb.defs.zipIdx.mapM fun ((k, j), id) => do

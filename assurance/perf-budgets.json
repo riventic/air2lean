@@ -3385,11 +3385,11 @@
           "Proofs.Lists.Policy"
         ],
         "accepted_output": {
-          "bytes": 88224,
-          "sha256": "dc12311905ec4d692cc4fdb6e48188883df1131c53fe1132d7fe843e7052aada",
+          "bytes": 88335,
+          "sha256": "6647dc23cb6dd9ff4af24d89c37771230aed175892605ed4f7a329381d0f2346",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}",
+          "revision": "34e41b1070ef2c5dd7dc0d7248cad6f18fd94ac1"
         }
       }
     },
@@ -4770,6 +4770,17 @@
       "workloads": [
         "asm",
         "asm-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "b293ff756a",
+      "effect": "`globals0` has one more block, a second `[0]u32` constant: a constant without bytes shares no block (`Func.constKey?`, SEM-07), so one pointer constant names block 1; nothing else differs",
+      "commits": [
+        "b293ff756a9f65d0e5b41e425792f46e444d83a6"
+      ],
+      "workloads": [
+        "lists-0.17.1"
       ]
     }
   ]
