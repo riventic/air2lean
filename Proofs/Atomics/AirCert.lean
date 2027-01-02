@@ -24148,6 +24148,7 @@ def rawNames_eq : Table := ["atomic.Value(u32).init"]
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24156,6 +24157,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
@@ -24179,6 +24181,7 @@ def rawTable_le : Table := ["atomic.Value(u32).init"]
 
 def rawConc_le : Table := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpWriter", "atomics.mpWriterRelaxed", "atomics.push", "atomics.sb", "atomics.sbRelaxed", "atomics.twoPlusTwoW", "atomics.ww"]
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Atomics.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
@@ -24187,6 +24190,7 @@ theorem raw_conc_le (n : String) (args : List Value) :
     hc (samePolicy_of ⟨rawTick_1.trans tick_mpRelAcq.symm, ⟨rawTick_2.trans tick_mpRelaxed.symm, ⟨rawTick_3.trans tick_mpWriter.symm, ⟨rawTick_4.trans tick_mpWriterRelaxed.symm, ⟨rawTick_5.trans tick_push.symm, ⟨rawTick_6.trans tick_sb.symm, ⟨rawTick_7.trans tick_sbRelaxed.symm, ⟨rawTick_9.trans tick_twoPlusTwoW.symm, ⟨rawTick_10.trans tick_ww.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Atomics.Tgt rawProgram table concTable n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩

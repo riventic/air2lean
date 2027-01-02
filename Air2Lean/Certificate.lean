@@ -2799,16 +2799,6 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
         s!"theorem {air}_memsetTo{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    memsetItem {air} {t} p k al (some w) = {access "memset"} al p k (some ({dec} w)) :=\n  {mem}.memset rfl ({air}_typed{t} {fuel}) p k al h",
         s!"theorem {air}_memsetUndef{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) :\n    memsetItem {air} {t} p k al none = {setOp} al p k none :=\n  {mem}.memset_undef rfl p k al"]
       names := names ++ [s!"{air}_memset{t}", s!"{air}_memsetTo{t}", s!"{air}_memsetUndef{t}"]
-  for (fact, k) in (c.errs f).zipIdx do
-    let .within small large := fact | continue
-    let rec nest : List String → String
-      | [] => "false"
-      | [e] => s!"(e == {str e})"
-      | e :: es => s!"(e == {str e} || {nest es})"
-    let norm := "simpa only [List.contains_cons, List.contains_nil, Bool.or_false] using"
-    out := out ++ #[s!"/-- An error of a declared set is one of a larger set. -/",
-      s!"theorem {air}_within{k} (e : Zig.ErrName) (h : {nest small.toList} = true) :\n    {nest large.toList} = true := by\n  {norm} contains_sub (l := {list str small}) (m := {list str large}) (e := e) (by {norm} h) (by decide +kernel)",
-      s!"attribute [local air_sem] {air}_within{k}"]
   -- `↓`: before the simp set unfolds `valOkIn`, `loadEnc` and `storeEnc`.
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out.push ""
@@ -4084,32 +4074,44 @@ def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» .. | .tryPtr ..)
 
+/-- Is a `try` of `f` on a parameter? -/
+def paramTry (f : Func) : Bool :=
+  let insts := allInsts f.body
+  insts.any fun i => match i.op with
+    | .«try» (.inst x) _ => insts.any fun j => j.id == x && (j.op matches .arg _)
+    | _ => false
+
 /-- The rule that unfolds the generated definition `gen` of `f`: a definition that is one `match` on a
 parameter has an equation per constructor, and only its `eq_def` rewrites it at a variable. -/
-def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++ ".eq_def" else gen
+def unfoldName (f : Func) (gen : String) : String := if enumSwitch f || paramTry f then gen ++ ".eq_def" else gen
 
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
 that the AIR does not have (`boundsReason`): each branch and each result of `numLaws` that returns gives its
 inequality, and a check that these decide goes away. `with_reducible`: the result of any other step (a read of a
 slice) is no sum, and unfolding it to find out is slow. `conc`: the step is one of trees (`Air2Lean/SemConc.lean`),
-where a pure step and a check are lifted. -/
+where a pure step and a check are lifted. Unfolding two trees that differ goes as deep as the function is long, and no
+alternative after a recursion limit is tried, so there every alternative is reducible (`closeAlts`). -/
 def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let simpOnly (rules : String) := s!"simp (config := \{ failIfUnchanged := false }) only [{rules}]"
   let at_ := simpOnly s!"le_toNat, lt_toNat, eq_toNat, {nums}" ++ " at h"
-  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
-    else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
+  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "bind_congr_pureC")
+    else ("StateT.run_pure", "memcpy_count", "bind_congr_result")
+  let refine := if conc then "with_reducible refine" else "refine"
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
     s!"    | (rw [{rule} ?bound]; (case bound => {simpOnly nums}; omega); simp only [{done}, pure_bind])"
   let results := " | ".intercalate ((numLaws f).map fun law => s!"(with_reducible replace h := {law} h; {at_})")
-  #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
-    -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
-    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => {simpOnly s!"toNat_wide32, {nums}"}; omega))"
-      else s!"    | (refine ({count} (by omega) ..).trans ?_)",
-    s!"    | ({congr} fun _ h => ?_; first | {results})",
-    s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
+  -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
+  let counts := s!"(case count => {simpOnly (if narrowPtr f then s!"toNat_wide32, {nums}" else nums)}; omega)"
+  -- Reducible, a copy that is the last step of a tree is no bind.
+  let last := if conc then #[s!"    | (with_reducible refine {count}_map ?count ..; {counts})"] else #[]
+  #[drop "checkSliceEnd_of", drop "checkCopyLen_of"] ++ last ++ #[
+    if narrowPtr f then s!"    | ({refine} ({count} ?count ..).trans (bind_congr fun _ => ?_); {counts})"
+      else s!"    | ({refine} ({count} (by omega) ..).trans ?_)",
+    s!"    | ({refine} {congr} fun _ h => ?_; first | {results})",
+    s!"    | ({refine} ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- At Sema's check of a shift count, the rules for the branch `h` where it holds: the semantics' check holds too. One
 group for each width, the smallest first: the check of a count against a width is none for a smaller one. -/
@@ -4190,9 +4192,12 @@ def DefinedStep.alts (s : DefinedStep) (set opt : String) (conc same : Bool) : A
     | .mem, true => ("memC", "rintro r ⟨_, _, h⟩")
     | .conc, _ => ("treeC", "intro r h")
   let alt (start : String) := s!"    | ({start}; {intro}; {s.known}; {s.finish simp})"
-  #[alt s!"refine bind_congr_{kind} ?_"] ++
-    -- `flatStep` swaps the sides of an `enumSwitch`.
-    if same then #[alt s!"(first | refine map_self_{kind} ?_ | refine Eq.symm (map_self_{kind} ?_) | refine map_congr_{kind} ?_)"] else #[]
+  let bind := #[alt s!"refine bind_congr_{kind} ?_"]
+  -- `flatStep` swaps the sides of an `enumSwitch`.
+  let last (by_ : String) := if same then
+    #[alt s!"({by_}first | refine map_self_{kind} ?_ | refine Eq.symm (map_self_{kind} ?_) | refine map_congr_{kind} ?_)"] else #[]
+  -- In `Zig.ConcM` the rule of a bind also applies to `f <$> x = g <$> x`, a map unfolded to a bind, which `simp` does not close.
+  (if conc then last "with_reducible_and_instances " else #[]) ++ bind ++ last ""
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
@@ -4201,8 +4206,10 @@ of a bind are two variables at a `try`: `split` then puts the case of the value 
 syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
 def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
     (calls : Array DefinedStep := #[]) (same : Bool := false) (tasks : List String := []) : Array String :=
-  let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
-  let bind := "    | (refine bind_congr fun _ => ?_)"
+  -- As in `boundsStep`.
+  let refine := if conc && checksBounds f then "with_reducible refine" else "refine"
+  let branch := s!"    | ({refine} ite_congr rfl (fun _ => ?_) fun _ => ?_)"
+  let bind := s!"    | ({refine} bind_congr fun _ => ?_)"
   -- A `try` on a carried error union, which `Sem.carryProgram` writes as an `is_err`.
   let isErr := !conc && (partReads f).any (·.1.op matches .isErr _)
   boundsStep f conc ++
@@ -5148,12 +5155,29 @@ def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run d
   -- `high`: also after the arguments, as an operand's type is known then.
   return out ++ attr " ↓" early ++ attr " high" (early ++ late) ++ #[""]
 
+/-- The widenings of `f` (`ErrFact.within`): an error of a declared set is one of a larger set. Also for a
+function without a type in memory, whose own results widen the errors of a call. -/
+def withinFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  for (fact, k) in (c.errs f).zipIdx do
+    let .within small large := fact | continue
+    let rec nest : List String → String
+      | [] => "false"
+      | [e] => s!"(e == {str e})"
+      | e :: es => s!"(e == {str e} || {nest es})"
+    let norm := "simpa only [List.contains_cons, List.contains_nil, Bool.or_false] using"
+    out := out ++ #[
+      s!"theorem {air}_within{k} (e : Zig.ErrName) (h : {nest small.toList} = true) :\n    {nest large.toList} = true := by\n  {norm} contains_sub (l := {list str small}) (m := {list str large}) (e := e) (by {norm} h) (by decide +kernel)",
+      s!"attribute [local air_sem] {air}_within{k}"]
+  return out
+
 /-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
-of its structs, arrays, floats and vectors. Nothing for another function. -/
+of its structs, arrays, floats and vectors. For another function only the facts of its packed structs and
+the widenings of its errors. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
-  let packed := packedFacts c f air
-  unless folded f do return packed
-  return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
+  let always := packedFacts c f air ++ withinFacts c f air
+  unless folded f do return always
+  return always ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ fnAlignFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ coerceFacts f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++ errEqFacts f air ++ optEqFacts f air ++
     osFacts c f air ++ constStoreFacts c f air ++ madeFacts c f air
@@ -7247,8 +7271,8 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         "    exact RelN.answer (run_congr ..) hn ha"]
     else if eq then
       out := out ++ #[
-        "    funext m",
-        s!"    show (run program {str f.name} _).run m = (callGen {str f.name} _).run m",
+        -- Not `funext` and `show`: the kernel then compares the two runs as functions, and unfolds the program.
+        "    refine StateT.ext fun m => ?_",
         s!"    rw [callGen_{d} {s.argNames}, ← runOn_eq_run{calledOk table models} closed (by decide), {(theoremOf f).1} {s.argNames} m]",
         "    simp only [air_sem]"]
     else
@@ -7679,8 +7703,8 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   let taskRule (g : Func) : String :=
     let (rule, test) := (ResultLaw.errs.rule (declOf g), s!"(P := fun r => {errTest g g.ret} r = true)")
     if names.contains g.name then rule
-    else if (genMemFuncs program).contains g.name then s!"LoopMonad.returns_mem {test} fun _ _ h => {rule} h"
-    else s!"LoopMonad.returns_lift {test} fun _ h => {rule} h"
+    else if (genMemFuncs program).contains g.name then s!"returns_memC {test} fun _ _ h => {rule} h"
+    else s!"returns_pureC {test} fun _ h => {rule} h"
   let vars := (if open_ then #[s!"variable [{ns}.Ext]"] else #[]) ++ (if osEnv then #["variable [Zig.Os.HasEnv]"] else #[])
   let mut out := (if vars.isEmpty then #[] else #["section"] ++ vars ++ #[""]) ++ unread ++ targetsCert c spawn T covered others airName declOf osEnv ++
     environmentCert program c opens T ns
