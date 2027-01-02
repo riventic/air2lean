@@ -191,6 +191,8 @@ active). A provider kind `K` is a constant with a lemma `K.of_within : K … X �
   no first live offset (MM-19). A rule that needs a live block up to a bound takes `Live b l k₀`
   and `Reaches b k` apart (`Live.reach`, not a provider: with `Reaches.of_live` it would cycle),
   so the first live offset comes from owned bytes and the bound from any part (a node's share).
+  `Mutable b P`: the block is no read-only global, from any atom but raw `bytesAt`; `OneMutable b b' P` needs it
+  of one of two blocks, which then share no live address (two read-only globals may, SEM-07).
 
 A provider lemma about a command (`ThreadLocal P (c …)`, §Threads) is a candidate only for the
 goals about `c` (`normCmds`, `cmdHeads`, `providerLemmas`): the goal's command is compared by its
@@ -209,7 +211,7 @@ facts of the state's atoms before the walk unfolds its command. So a node pointe
 end through a share tagged with the arena's epoch while the tail region may be empty, and pointer
 `==` of two pointers into blocks that may differ (`ptrEqAddr_live`, a thread rule read sequentially
 too: both at live bytes in bounds, or both past a live byte; one past a full node is past its header
-and within its share) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
+and within its share; one of the blocks no read-only global) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
 of a block it owns no bytes of in the precondition (the arena's `grant_live`: a grant lies past an
 owned word of its block). The Boolean test becomes facts (`b = b'` substitutes the block).
 `fsym_entail` closes a goal `Within X P` the same way, through definitions of `P`. Regression:

@@ -20,6 +20,9 @@ guarantees for an object (`Mem.placeOk`):
 * disjoint from every live block (`Mem.addrFree`). Blocks may be adjacent, in any order, and
   may reuse a dead block's address. A zero-size block constrains nothing.
 
+A read-only global at program start may also lie on other read-only globals, where the bytes of both may
+agree (`Mem.sharedPlace?`): §Constants.
+
 Otherwise the block goes to `alignUp Mem.top align`, past every block with a 1-byte gap, if it
 ends inside the address space there (`Mem.roomFor`). An allocation without room fails as for an
 exhausted address space: `rawAlloc` returns null, `mmap`/`mremap` fail with `ENOMEM`, and
@@ -62,6 +65,9 @@ address invariant (`Mem.AddrBelow` and `Mem.nextAddr` are gone), so no rule expo
 between blocks (MM-8). In-place growth (of a page mapping, `Mem.mappingRoom`) needs only that the grown range is clear
 of the other live blocks.
 
+Two live blocks have no address in common only if one of them is not a read-only global
+(`Mem.LiveDisjoint.addr_ne`, `Mem.keyAt_ne`, `Holds.apart`; in `fsym` the provider `OneMutable`).
+
 A result that depends on addresses is therefore not provable as a constant:
 `tests/roadmap/architecture-audit/memory-model/Theorems.lean` checks in the kernel that
 `addrOfLocal = 4096`, `crossDistance = 9` and "`overAlign` never panics" each fail under some
@@ -77,6 +83,26 @@ for `?*T`), as LLVM's `icmp` does, and so does a `switch` on a pointer
 are equal (`Proofs/Pointers/Proofs.lean`, `same_address`). Block identity is used only for
 liveness and provenance: an access, `free` and `@ptrFromInt`'s provenance recovery
 ([address-reuse.md](address-reuse.md)).
+
+## Constants
+
+Zig does not say whether two constants are one object, and its builds differ: the self-hosted backends write one
+object per Zig type and value, LLVM and the linker merge constants of equal bytes, also one with the tail of another,
+and functions of equal code. So a theorem must claim neither that the addresses of two constants are equal nor that they
+differ ([the note](architecture-audit/2027-01-01-constant-addresses.md) has the native results):
+
+* **One block** claims equality. Only one value of one Zig type has one, in the generated `mem0` and in the
+  interpreter by the same key (`Func.constKey?`, `Air2Lean/Program.lean`). Where the AIR does not say whether two types
+  of two functions are one (`u64` and `usize`, `Func.zigTyKey`) there are two blocks. A constant without bytes shares
+  none: its address is a number made from its pointer type's alignment.
+* **Two blocks** claim nothing: at program start the placement may put a read-only global on others if the bits that are
+  known in both are equal (`Block.admitsConst`). An undefined byte, and a byte of a pointer or of an error's code, may be
+  any. No step changes, ends or moves a read-only global, so the bytes agree during the whole run, and a later
+  block is clear of it (`Mem.addrFree`).
+
+`@ptrFromInt` of an address that two constants cover takes the rule of two covering blocks
+([address-reuse.md](address-reuse.md)). Two read-only words at one address have one futex key, as natively.
+`tests/roadmap/constant-addresses` runs each case under three placements.
 
 ## Limits
 

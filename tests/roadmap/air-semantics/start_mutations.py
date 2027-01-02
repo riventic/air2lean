@@ -16,18 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mutations  # noqa: E402
 from mutations import one  # noqa: E402
 
-# The key of an unnamed constant's block: its type's alignment and its bytes.
-KEY_ALIGN = 'fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,\n'
-KEY_BYTES = '      match initBytes f (blockOf f ids) g with\n      | some bs => .inl bs\n'
+# (The key of an unnamed constant's block is in the shared table: tests/roadmap/constant-addresses/mutants.py.)
 KIND = 'if g.name.isSome && !g.isConst then .global else .constGlobal'
 
 # name -> the edit of Air2Lean/SemGlobals.lean (of `BYTES`: Air2Lean/Sem.lean), and the SemArms checks that must fail.
 GLOBALS = {
     'global-const-writable': one(KIND, 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
     'global-var-read-only': one(KIND, 'if false then .global else .constGlobal', 'global.var.store'),
-    'global-lit-key-bytes-ignored': one(KEY_BYTES, KEY_BYTES.replace('.inl bs', '.inl (bs.extract 0 0)'),
-                                        'global.lit.distinct'),
-    'global-lit-key-align-ignored': one(KEY_ALIGN, 'fun f ids g => (1,\n', 'global.lit.align'),
     'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
                                  '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
     # What has no bytes: no initial value, a part of another type than its place.

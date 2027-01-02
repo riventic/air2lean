@@ -1,0 +1,19 @@
+twice 1 1 1
+signs 0 1 0
+structs 0 1 0
+floatInt 0 1 0
+lanes 0 1 0
+named 0 1 0
+namedUnnamed 0 1 0
+tail 0 1 0
+empty 0 1 1
+emptyAligned 0 1 1
+across 1 1 1
+pointers 0 1 0
+functions 0 1 0
+words 0 1 0
+other 0 0 0
+writable 0 0 0
+33 blocks, without bytes: none (0 blocks); 16 roots, stuck: none
+33 blocks, without bytes: none (0 blocks); 16 roots, stuck: none
+33 blocks, without bytes: none (0 blocks); 16 roots, stuck: none

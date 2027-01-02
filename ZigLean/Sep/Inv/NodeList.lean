@@ -125,9 +125,13 @@ private theorem wholeAt_owns [hY : Y.Lawful] {N : Ptr} {nd : ChildNode} {nxt : O
   obtain ⟨r₁, r₂, hd, rfl, h1, -⟩ := sep_assoc (sep_lift.mp h).2
   obtain ⟨hn, ho⟩ := hY.words hb r₁ h1
   refine ⟨hn, fun l hl => ?_⟩
-  rcases hd l with e | e
-  · exact (ho l hl e).elim
-  · simpa [e] using ho l hl
+  obtain ⟨fc, e, hK⟩ := ho l hl
+  exact ⟨fc, by simp [e], hK⟩
+
+/-- A whole node's block is no read-only global. -/
+@[fsym_provider] theorem _root_.Zig.Mutable.wholeAt [Y.Lawful] {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} {b : BlockId}
+    (hb : N.block = some b) (hl : 0 < Y.link.toNat) : Mutable b (Y.WholeAt CI N nd nxt) :=
+  Mutable.of_ownsList (wholeAt_owns hb) hl
 
 /-- **A whole node is not at an owned word**, for example at the header of the node that the walk has open. The word's
 block is known there; the fact waits for the node's (the branch of a pointer comparison that says it is the same one). -/
@@ -213,6 +217,17 @@ theorem ends_first {F L : Ptr} {q : Option Ptr} {r : Res} (h : Y.Ends CI F L q r
     Live b L.off.toNat (L.off.toNat + Y.link.toNat) (Y.Ends CI F L q) := fun m r rF hh h => by
   obtain ⟨_, _, h⟩ := NodeLayout.ends_last.mp h
   exact (Live.wholeAt hb hl).of_within (fun _ h => ⟨_, h⟩) m r rF hh h
+
+/-- The ends' blocks are no read-only globals. -/
+@[fsym_provider] theorem _root_.Zig.Mutable.ends_first [Y.Lawful] {F L : Ptr} {q : Option Ptr} {b : BlockId}
+    (hb : F.block = some b) (hl : 0 < Y.link.toNat) : Mutable b (Y.Ends CI F L q) := fun m r rF hh h => by
+  obtain ⟨_, _, R, h⟩ := NodeLayout.ends_first h
+  exact (Mutable.wholeAt hb hl).of_within (fun _ h => ⟨R, h⟩) m r rF hh h
+
+@[fsym_provider] theorem _root_.Zig.Mutable.ends_last [Y.Lawful] {F L : Ptr} {q : Option Ptr} {b : BlockId}
+    (hb : L.block = some b) (hl : 0 < Y.link.toNat) : Mutable b (Y.Ends CI F L q) := fun m r rF hh h => by
+  obtain ⟨_, _, h⟩ := NodeLayout.ends_last.mp h
+  exact (Mutable.wholeAt hb hl).of_within (fun _ h => ⟨_, h⟩) m r rF hh h
 
 /-- **The ends are not at an owned word** (`facts_wholeAt_wpts`). -/
 @[fsym_facts] theorem facts_ends_wpts [Y.Lawful] {F L M : Ptr} {q : Option Ptr} {v : BitVec 64} {b : BlockId}

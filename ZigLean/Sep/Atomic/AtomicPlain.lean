@@ -370,8 +370,8 @@ attribute [fsym_provider] OwnsPtr.apts OwnsPtr.aptsE OwnsPtr.wpts OwnsPtr.wptsE
 /-- A word owns its 8 bytes (`OwnedBound.lean`, for `Holds.owned_length_le`). -/
 theorem OwnsList.tptsE {α : Type} [Enc α] {p : Ptr} {tg : Option (Nat × Nat)} {v : α} {b : BlockId}
     (hb : p.block = some b) : OwnsList (locRange b p.off.toNat 8) (tptsE p tg v) := by
-  rintro r ⟨A, S, K, bs, -, -, hs, -, hab⟩
-  exact hs ▸ ownsList_bytes hb (abytesAt_bytesAt hab)
+  rintro r ⟨A, S, K, bs, -, hK, hs, -, hab⟩
+  exact hs ▸ ownsList_bytes hb hK (abytesAt_bytesAt hab)
 
 theorem OwnsList.apts {p : Ptr} {b : BlockId} {v : BitVec 64} (hb : p.block = some b) :
     OwnsList (locRange b p.off.toNat 8) (apts p v) :=

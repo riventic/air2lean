@@ -1706,7 +1706,23 @@ def errorTable : Array Zig.ErrName := #["Canceled", "PermissionDenied", "SystemR
   -- 119: a constant
   (Zig.Enc.encode (({ drain := (⟨some 112, 0⟩ : Zig.Ptr), sendFile := (⟨some 113, 0⟩ : Zig.Ptr), flush := (⟨some 114, 0⟩ : Zig.Ptr), rebase := (⟨some 115, 0⟩ : Zig.Ptr) } : Io_Writer_VTable) : Io_Writer_VTable), 8, .constGlobal),
   -- 120: a constant
-  (Zig.Enc.encode (({ alloc := (⟨some 108, 0⟩ : Zig.Ptr), resize := (⟨some 109, 0⟩ : Zig.Ptr), remap := (⟨some 110, 0⟩ : Zig.Ptr), free := (⟨some 111, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
+  (Zig.Enc.encode (({ alloc := (⟨some 108, 0⟩ : Zig.Ptr), resize := (⟨some 109, 0⟩ : Zig.Ptr), remap := (⟨some 110, 0⟩ : Zig.Ptr), free := (⟨some 111, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
+  -- 121: a constant
+  (Zig.Enc.encode ((#v[none] : Vector (Option (Zig.Ptr)) 1) : Vector (Option (Zig.Ptr)) 1), 8, .constGlobal),
+  -- 122: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
+  -- 123: a constant
+  (Zig.Enc.encode ((#v[none] : Vector (Option (Zig.Ptr)) 1) : Vector (Option (Zig.Ptr)) 1), 8, .constGlobal),
+  -- 124: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
+  -- 125: a constant
+  (Zig.Enc.encode ((#v[none] : Vector (Option (Zig.Ptr)) 1) : Vector (Option (Zig.Ptr)) 1), 8, .constGlobal),
+  -- 126: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal),
+  -- 127: a constant
+  (Zig.Enc.encode ((#v[none] : Vector (Option (Zig.Ptr)) 1) : Vector (Option (Zig.Ptr)) 1), 8, .constGlobal),
+  -- 128: a constant
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 8) 0) : Vector (BitVec 8) 0), 1, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The main thread's instance of a `threadlocal` global is its block (its TLS key). -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := (Zig.Mem.ofGlobals σ globals0).mainTls #[0]

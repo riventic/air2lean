@@ -196,6 +196,10 @@ def _root_.Zig.BlockKind.norm : BlockKind → BlockKind
   | .mapped _ => .mapped 0
   | k => k
 
+theorem norm_ne_constGlobal {K K' : BlockKind} (h : K'.norm = K.norm) (hK : K ≠ .constGlobal) :
+    K' ≠ .constGlobal := by
+  rintro rfl; cases K <;> simp_all [BlockKind.norm]
+
 /-- A cell without its block's size and mapping start: the byte, the block's address (which
 never changes) and the kind's constructor. A frame's cell pins only this, so the owner of a
 block's extent (`bext`) can resize it under the frame (`docs/sep-full-state.md` §Block extents). -/

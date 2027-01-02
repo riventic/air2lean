@@ -298,7 +298,7 @@ def _root_.Zig.Active (t : STag) (P : FAssn) : Prop := ∀ r, P r → Act r.gh.l
 
 /-- Every memory that holds `P` has block `b` live with at least `k` bytes, live from offset `l`
 on (at or above its first live offset, `BlockKind.mappedLo`): owned bytes from `l` to below `k`.
-Two live blocks share no live byte (pointer `==` across blocks, `ptrEqAddr_live`); a share gives
+Two live blocks, one of them no read-only global (`OneMutable`), share no live byte (pointer `==` across blocks, `ptrEqAddr_live`); a share gives
 no such bound (the bytes below an OS mapping's first live offset may be a thread's stack, MM-19). -/
 def _root_.Zig.Live (b : BlockId) (l k : Nat) (P : FAssn) : Prop :=
   ∀ m r rF, Holds m r rF → P r → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
@@ -396,10 +396,53 @@ theorem _root_.Zig.Live.reach {k₀ : Nat} (hl : Live b l k₀ P) (hr : Reaches 
     rw [hb] at hb'; cases hb'
     exact ⟨blk, hb, hlv, hlo, hk⟩
 
+/-- Every memory that holds `P` has the block `b`, and it is no read-only global. Apart from `Live`, which raw
+bytes of any kind provide: two read-only globals may have one address (SEM-07). -/
+def _root_.Zig.Mutable (b : BlockId) (P : FAssn) : Prop :=
+  ∀ m r rF, Holds m r rF → P r → ∃ blk, m.blocks[b]? = some blk ∧ blk.kind ≠ .constGlobal
+
+theorem _root_.Zig.Mutable.of_within (h : Mutable b X) (hw : Within X P) : Mutable b P :=
+  fun m r rF hh hp => by
+    obtain ⟨_, r₁, r₂, hd, rfl, h1, -⟩ := hw r hp
+    exact h m r₁ _ (Holds.split hd hh) h1
+
+/-- A nonempty owned byte range that is no read-only global's (`Live.bytes`). -/
+theorem _root_.Zig.Mutable.bytes {Y : Assn} {p : Ptr} (hpb : p.block = some b)
+    (hy : ∀ h, Y h → ∃ A S K bs, 0 < bs.size ∧ K ≠ .constGlobal ∧ bytesAt p A S K bs h) :
+    Mutable b (up Y) := fun m r rF hh hr => by
+  obtain ⟨A, S, K, bs, hpos, hK, b', hb', -, hl⟩ := hy _ hr.1
+  cases hpb.symm.trans hb'
+  have hc := hl (b, p.off.toNat)
+  rw [if_pos ⟨rfl, Nat.le_refl _, by omega⟩] at hc
+  obtain ⟨fc, hfc, hcell⟩ := erase_cell hc
+  obtain ⟨blk, hblk, -, -, -, -, hn⟩ := hh.block hfc
+  exact ⟨blk, hblk, norm_ne_constGlobal hn.symm (by rw [hcell]; exact hK)⟩
+
+theorem _root_.Zig.Mutable.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : Mutable b (up (regionIn p A S K a bs)) :=
+  Mutable.bytes hpb fun _ hr => ⟨A, S, K, bs, hpos, hr.2.1, hr.2.2⟩
+
+theorem _root_.Zig.Mutable.pts {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} (hpb : p.block = some b)
+    (hn : 0 < Enc.size T) : Mutable b (up (Zig.pts p a v)) :=
+  Mutable.bytes hpb fun _ hp => by
+    obtain ⟨A, S, K, bs, -, hs, -, hb, hK⟩ := hp
+    exact ⟨A, S, K, bs, by omega, hK, hb⟩
+
+/-- One of the blocks `b` and `b'` is no read-only global: then they have no live address in common
+(`Mem.LiveDisjoint.addr_ne`). -/
+def _root_.Zig.OneMutable (b b' : BlockId) (P : FAssn) : Prop := Mutable b P ∨ Mutable b' P
+
+theorem _root_.Zig.OneMutable.of_within {b' : BlockId} (h : OneMutable b b' X) (hw : Within X P) : OneMutable b b' P :=
+  h.imp (·.of_within hw) (·.of_within hw)
+
+theorem _root_.Zig.OneMutable.left {b' : BlockId} (h : Mutable b P) : OneMutable b b' P := .inl h
+
+theorem _root_.Zig.OneMutable.right {b' : BlockId} (h : Mutable b' P) : OneMutable b b' P := .inr h
+
 end Whole
 
 attribute [fsym_provider] Active.root Active.allocOwn Active.gauthP Live.region Live.pts
-  Reaches.shareW Reaches.of_live
+  Reaches.shareW Reaches.of_live Mutable.region Mutable.pts OneMutable.left OneMutable.right
 
 /-- `ptrEqAddr p q` of pointers into blocks `b` and `b'` at the blocks' addresses. -/
 theorem ptrEqAddr_blocks_run {m : Mem} {p q : Ptr} {b b' : BlockId} {blk blk' : Block}
@@ -415,7 +458,8 @@ theorem ptrEqAddr_blocks_run {m : Mem} {p q : Ptr} {b b' : BlockId} {blk blk' : 
 /-- **Pointer `==` of pointers into two live blocks** (possibly the same one): equal when the
 blocks and the offsets are. Both pointers are at live bytes (from `l`, `l'` on, `Live`) in bounds,
 or both are past a live byte (up to one past the end): two live blocks share no live byte
-(`Mem.LiveDisjoint.addr_ne`), but one block's end may be the next one's start, and a byte below an
+(`Mem.LiveDisjoint.addr_ne`) if one of them is no read-only global (`OneMutable`: two constants of equal
+bytes may have one address, SEM-07), but one block's end may be the next one's start, and a byte below an
 OS mapping's first live offset may be another block's (MM-19). Each block's first live offset
 comes from owned bytes (`Live`) and its bound from any part that reaches it (`Reaches`: a share's
 bound, or owned bytes further up; `Live.reach`): a pointer one past a full node lies past the
@@ -424,7 +468,7 @@ node's header and within its share. It reads only the blocks' addresses, so it h
 sequential rule `FTotalTriple.ptrEqAddr_live` is its reading in one thread. -/
 theorem FTTotalTriple.ptrEqAddr_live {p q : Ptr} {b b' : BlockId} {l l' k₀ k₀' k k' : Nat}
     {P : FAssn} (hpb : p.block = some b) (hqb : q.block = some b') (hp : Live b l k₀ P)
-    (hpk : Reaches b k P) (hq : Live b' l' k₀' P) (hqk : Reaches b' k' P)
+    (hpk : Reaches b k P) (hq : Live b' l' k₀' P) (hqk : Reaches b' k' P) (hM : OneMutable b b' P)
     (hk : ((l : Int) ≤ p.off ∧ p.off < k ∧ (l' : Int) ≤ q.off ∧ q.off < k') ∨
       ((l : Int) < p.off ∧ p.off ≤ k ∧ (l' : Int) < q.off ∧ q.off ≤ k')) :
     FTTotalTriple P (ptrEqAddr p q) (fun r => ⟪r = decide (b = b' ∧ p.off = q.off)⟫ ⋆ P) :=
@@ -437,9 +481,12 @@ theorem FTTotalTriple.ptrEqAddr_live {p q : Ptr} {b b' : BlockId} {l l' k₀ k�
     · subst hbb
       rw [hb] at hb'; cases hb'
       exact decide_eq_decide.mpr ⟨fun h => ⟨rfl, by omega⟩, fun h => by omega⟩
-    · have hne : ∀ x x', l ≤ x → x < blk.bytes.size → l' ≤ x' → x' < blk'.bytes.size →
+    · have hK : blk.kind ≠ .constGlobal ∨ blk'.kind ≠ .constGlobal := hM.imp
+        (fun h => let ⟨_, e, h⟩ := h m r rF hh hr; Option.some.inj (e.symm.trans hb) ▸ h)
+        (fun h => let ⟨_, e, h⟩ := h m r rF hh hr; Option.some.inj (e.symm.trans hb') ▸ h)
+      have hne : ∀ x x', l ≤ x → x < blk.bytes.size → l' ≤ x' → x' < blk'.bytes.size →
           blk.addr + x ≠ blk'.addr + x' :=
-        fun x x' h0 hx h0' hx' => hs.2.2.1.addr_ne hbb hb hb' hl hl' hx hx' (by omega) (by omega)
+        fun x x' h0 hx h0' hx' => hs.2.2.1.addr_ne hbb hb hb' hl hl' hx hx' hK (by omega) (by omega)
       refine decide_eq_decide.mpr ⟨fun h => ?_, fun h => absurd h.1 hbb⟩
       rcases hk with ⟨h0, h1, h2, h3⟩ | ⟨h0, h1, h2, h3⟩
       · exact absurd h (by
@@ -451,11 +498,11 @@ theorem FTTotalTriple.ptrEqAddr_live {p q : Ptr} {b b' : BlockId} {l l' k₀ k�
 /-- `FTTotalTriple.ptrEqAddr_live` read sequentially. -/
 @[fsym] theorem FTotalTriple.ptrEqAddr_live {p q : Ptr} {b b' : BlockId} {l l' k₀ k₀' k k' : Nat}
     {P : FAssn} (hpb : p.block = some b) (hqb : q.block = some b') (hp : Live b l k₀ P)
-    (hpk : Reaches b k P) (hq : Live b' l' k₀' P) (hqk : Reaches b' k' P)
+    (hpk : Reaches b k P) (hq : Live b' l' k₀' P) (hqk : Reaches b' k' P) (hM : OneMutable b b' P)
     (hk : ((l : Int) ≤ p.off ∧ p.off < k ∧ (l' : Int) ≤ q.off ∧ q.off < k') ∨
       ((l : Int) < p.off ∧ p.off ≤ k ∧ (l' : Int) < q.off ∧ q.off ≤ k')) :
     FTotalTriple P (ptrEqAddr p q) (fun r => ⟪r = decide (b = b' ∧ p.off = q.off)⟫ ⋆ P) :=
-  (FTTotalTriple.ptrEqAddr_live hpb hqb hp hpk hq hqk hk).toFTotalTriple
+  (FTTotalTriple.ptrEqAddr_live hpb hqb hp hpk hq hqk hM hk).toFTotalTriple
 
 /-! ## Fields of typed values (`EncField`) -/
 

@@ -506,6 +506,8 @@ free address after every block (`Mem.top`). The oracle is an arbitrary function 
 and a run is deterministic given it, so quantifying over it covers every address assignment
 that keeps live blocks apart: every native layout, with or without address reuse.
 
+Only read-only globals may overlap live blocks, each other, where their bytes agree (`Mem.sharedPlace?`).
+
 `addrLimit` is the end of the user address space (O-H, premise SEM-07): no block ends above it,
 of any kind. A theorem for every placement holds for every limit up to `2 ^ 63`, which covers
 every modelled 64-bit target (user space in the lower half). The default is `2 ^ 47`, the smaller
@@ -1806,12 +1808,53 @@ block (`Mem.fitFrom`). One step per block suffices (`Mem.firstFit_spec`). -/
 def Mem.firstFit (m : Mem) (size align : Nat) : Nat :=
   m.fitFrom size align (m.blocks.size + 1) (alignUp 4096 align)
 
-/-- The address of a global at program start: the placement's (`Mem.newAddr`) while it fits in
+/-- The bits of a byte whose native value the model knows, and their values: all of an `.int`, the defined
+ones of a `.part` or a `.mask`. Of the others the target's value is open: an undefined byte has any, and a byte of a
+pointer, of an error's code or of a model handle has one that depends on addresses or on the compilation. -/
+def Byte.knownBits : Byte → BitVec 8 × BitVec 8
+  | .int b => (BitVec.allOnes 8, b)
+  | .part m b => (BitVec.ofNat 8 (2 ^ m - 1), b)
+  | .mask d b => (d, b)
+  | .undef | .ptrFrag .. | .handle .. | .errFrag .. => (0, 0)
+
+/-- The two bytes can be one byte of a native object: no bit that is known in both differs. -/
+def Byte.mayAgree (x y : Byte) : Bool :=
+  x.knownBits.1 &&& y.knownBits.1 &&& (x.knownBits.2 ^^^ y.knownBits.2) == 0
+
+/-- `blk` allows a read-only global of the bytes `bytes` at `A`: it does not constrain the range
+(`Block.clearOf`), or it is a read-only global too and the bytes that overlap may agree. Zig does not say
+that two constants are two objects, and LLVM and the linker put equal ones, or one and a part of
+another, at one address (`docs/architecture-audit/2027-01-01-constant-addresses.md`). -/
+def Block.admitsConst (blk : Block) (A : Nat) (bytes : Array Byte) : Bool :=
+  blk.clearOf A bytes.size || (decide (blk.kind = .constGlobal) &&
+    (List.range (Nat.min (A + bytes.size) (blk.addr + blk.bytes.size) - Nat.max A blk.addr)).all fun i =>
+      (bytes.getD (Nat.max A blk.addr + i - A) .undef).mayAgree
+        (blk.bytes.getD (Nat.max A blk.addr + i - blk.addr) .undef))
+
+/-- The placement's address for the next block, a read-only global of the bytes `bytes`, if it is valid: as
+`Mem.placeOk`, but the block may lie on other read-only globals that agree with it
+(`Block.admitsConst`). Only globals at program start are placed so: every other block, a writable global
+too, is clear of every live block (`Mem.addrFree`), and no step changes, ends or moves a read-only
+global, so the bytes agree during the whole run. -/
+def Mem.sharedPlace? (m : Mem) (bytes : Array Byte) (align : Nat) : BlockKind → Option Nat
+  | .constGlobal =>
+    match m.place.propose m.blocks.size with
+    | some A =>
+      if decide (0 < A) && decide (A % align = 0) && decide (A + bytes.size ≤ m.place.addrLimit) &&
+          m.blocks.all (·.admitsConst A bytes) && m.reservesFree A bytes.size then some A
+      else none
+    | none => none
+  | _ => none
+
+/-- The address of a global at program start: the placement's, for a read-only one also on others that agree
+with it (`Mem.sharedPlace?`), else `Mem.newAddr`'s while it fits in
 the address space (`Mem.roomFor`), else the first fit (`Mem.firstFit`). The first fit packs the
 globals into the gaps the placement left, so the globals of every program whose globals fit
 (`Mem.GlobalsFit`) end below `2 ^ 63` under every placement (`Mem.ofGlobals_liveBounded`). -/
-def Mem.globalPlace (m : Mem) (size align : Nat) : Nat :=
-  if m.roomFor size align then m.newAddr size align else m.firstFit size align
+def Mem.globalPlace (m : Mem) (bytes : Array Byte) (align : Nat) (kind : BlockKind) : Nat :=
+  match m.sharedPlace? bytes align kind with
+  | some A => A
+  | none => if m.roomFor bytes.size align then m.newAddr bytes.size align else m.firstFit bytes.size align
 
 /-- The globals fit in the address space with room to spare: `4096 + (n + 1) * T ≤ 2 ^ 63`, `T`
 the sum of their sizes and alignments. The translator rejects a program whose globals do not. -/
@@ -1826,7 +1869,7 @@ instance (gs : List (Array Byte × Nat × BlockKind)) : Decidable (Mem.GlobalsFi
 def Mem.addGlobal (m : Mem) (bytes : Array Byte) (align : Nat) (kind : BlockKind) : Mem :=
   { m with
     blocks := m.blocks.push
-      { bytes, align, kind, live := true, addr := m.globalPlace bytes.size align } }
+      { bytes, align, kind, live := true, addr := m.globalPlace bytes align kind } }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`, with its
 initial bytes, alignment and kind, at the address that `σ` gives it. -/

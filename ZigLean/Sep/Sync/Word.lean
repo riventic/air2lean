@@ -144,14 +144,14 @@ theorem ApartL.keyAt_ne {L : LockWord} {m : Mem} (hap : W.ApartL L) (hl : m.Live
   case neg => exact fun e => L.keyAt_ne_key hw m e rfl
   have hL := hL
   rw [← hL.keyAt]
-  obtain ⟨blk, hb, hv, hs, -, -, ho⟩ := hW.blk
+  obtain ⟨blk, hb, hv, hs, -, hk, ho⟩ := hW.blk
   obtain ⟨blk', hb', hv', hs', -, -, ho'⟩ := hL
   have := W.sz_pos
   have hne : W.b ≠ L.b ∨ W.o ≠ L.o := by
     rcases hap.ne with h | h
     · exact .inl (Ne.symm h)
     · exact .inr (Ne.symm h)
-  exact Mem.keyAt_ne hl hb hb' hv hv' (by omega) (by omega) hne sh false ho ho'
+  exact Mem.keyAt_ne hl hb hb' hv hv' (by omega) (by omega) hne (.inl hk) sh false ho ho'
 
 theorem cellKey_norm (c : Cell) : cellKey c.norm = cellKey c := by
   obtain ⟨b, a, s, k⟩ := c

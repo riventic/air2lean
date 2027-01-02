@@ -90,7 +90,7 @@ theorem Live.of_ownsList {P : FAssn} {b : BlockId} {lo n : Nat} (h : OwnsList (l
     Live b lo (lo + n) P := fun m r rF hh hp => by
   have cell : ∀ x, lo ≤ x → x < lo + n → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ x < blk.bytes.size ∧
       blk.kind.mappedLo ≤ x := fun x h1 h2 => by
-    obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((h r hp).2 (b, x) (mem_locRange.mpr ⟨rfl, h1, h2⟩))
+    obtain ⟨fc, hfc, -⟩ := (h r hp).2 (b, x) (mem_locRange.mpr ⟨rfl, h1, h2⟩)
     obtain ⟨blk, hb, hl, hs, hlo, -⟩ := hh.block hfc
     exact ⟨blk, hb, hl, hs, hlo⟩
   obtain ⟨blk, hb, hl, -, hlo⟩ := cell lo (Nat.le_refl _) (by omega)
@@ -117,6 +117,31 @@ theorem Live.apts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some 
   Live.aptsE (α := BitVec 64) hpb
 
 attribute [fsym_provider] Live.wpts Live.wptsE Live.apts Live.aptsE
+
+/-- Bytes that an `OwnsList` names are in a block that is no read-only global. -/
+theorem Mutable.of_ownsList {P : FAssn} {b : BlockId} {lo n : Nat} (h : OwnsList (locRange b lo n) P) (hn : 0 < n) :
+    Mutable b P := fun m r rF hh hp => by
+  obtain ⟨fc, hfc, hK⟩ := (h r hp).2 (b, lo) (mem_locRange.mpr ⟨rfl, Nat.le_refl _, by omega⟩)
+  obtain ⟨blk, hb, -, -, -, -, hn⟩ := hh.block hfc
+  exact ⟨blk, hb, norm_ne_constGlobal hn.symm hK⟩
+
+/-- A word's block is no read-only global. -/
+@[fsym_provider] theorem Mutable.wptsE {α : Type} [Enc α] {p : Ptr} {v : α} {b : BlockId}
+    (hpb : p.block = some b) : Mutable b (wptsE p v) := fun m r rF hh h =>
+  let ⟨_, h⟩ := wptsE_tpts h
+  Mutable.of_ownsList (OwnsList.tptsE hpb) (by decide) m r rF hh h
+
+@[fsym_provider] theorem Mutable.wpts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some b) :
+    Mutable b (wpts p v) :=
+  Mutable.wptsE (α := BitVec 64) hpb
+
+@[fsym_provider] theorem Mutable.aptsE {α : Type} [Enc α] {p : Ptr} {v : α} {b : BlockId}
+    (hpb : p.block = some b) : Mutable b (aptsE p v) :=
+  fun m r rF hh h => Mutable.wptsE hpb m r rF hh (aptsE_wptsE h)
+
+@[fsym_provider] theorem Mutable.apts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some b) :
+    Mutable b (apts p v) :=
+  Mutable.aptsE (α := BitVec 64) hpb
 
 /-! ## Read-modify-write values -/
 

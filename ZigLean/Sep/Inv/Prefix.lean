@@ -180,9 +180,9 @@ the walks that use it are the clients of a loop, not one module, so it cannot be
 @[fsym_facts] theorem MemFacts.arr_size {T : Type} [Enc T] {p : Ptr} {vs : List T} :
     MemFacts (up (arr p vs)) (Enc.size T * vs.length ≤ 2 ^ 63) := by
   intro m r rF hh hp hs
-  obtain ⟨A, S, K, bs, -, hsz, -, hb, -⟩ := hp.1
+  obtain ⟨A, S, K, bs, -, hsz, -, hb, hK⟩ := hp.1
   obtain ⟨b, hpb, -⟩ := id hb
-  obtain ⟨hnd, hown⟩ := ownsList_bytes hpb hb
+  obtain ⟨hnd, hown⟩ := ownsList_bytes hpb hK hb
   have := hh.owned_length_le hs hnd hown
   simp only [locRange, List.length_map, List.length_range] at this
   omega

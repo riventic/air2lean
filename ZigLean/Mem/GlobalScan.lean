@@ -8,7 +8,9 @@ def scanGlobal (s : Mem × Nat) (g : Array Byte × Nat × BlockKind) : Mem × Na
   let (m, top) := s
   let (bytes, align, kind) := g
   let next := (m.placed? bytes.size align).getD (alignUp top align)
-  let addr := if decide (next + bytes.size ≤ m.place.addrLimit) then next
+  let addr := match m.sharedPlace? bytes align kind with
+    | some A => A
+    | none => if decide (next + bytes.size ≤ m.place.addrLimit) then next
               else m.firstFit bytes.size align
   ({ m with blocks := m.blocks.push { bytes, align, kind, live := true, addr } },
    Nat.max top (addr + bytes.size + 1))
