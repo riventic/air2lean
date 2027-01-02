@@ -71,16 +71,32 @@ theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} 
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ :=
   LoopMonad.returns_congr hx h
 
+/-- The results of a pure step in a tree. Stated for `ConcM.liftMem`, as a proof by `with_reducible` does not
+open `BodyMonad.mem`. -/
+theorem returns_pureC [SpawnTargets Tgt] {α : Type} {P : α → Prop} {x : Result α}
+    (h : ∀ r, x.run = some (.ok r) → P r) : Returns P (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) :=
+  LoopMonad.returns_lift (M := ConcM Tgt) h
+
+/-- The results of a step in memory in a tree (`returns_pureC`). -/
+theorem returns_memC [SpawnTargets Tgt] {α : Type} {P : α → Prop} {x : MemM α}
+    (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) : Returns P (ConcM.liftMem x : ConcM Tgt α) :=
+  LoopMonad.returns_mem (M := ConcM Tgt) h
+
 /-- The rest of a tree after a pure step, for the results of the step (`bind_congr_result`). -/
 theorem bind_congr_pureC [SpawnTargets Tgt] {α β : Type} {x : Result α} {k₁ k₂ : α → ConcM Tgt β}
     (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
     ConcM.liftMem (StateT.lift x) >>= k₁ = ConcM.liftMem (StateT.lift x) >>= k₂ :=
-  bind_congr_returns (LoopMonad.returns_lift (M := ConcM Tgt) fun _ hr => hr) h
+  bind_congr_returns (returns_pureC fun _ hr => hr) h
 
 /-- `memcpy_count` in a tree. -/
 theorem memcpy_countC {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr)
     (rest : Unit → ConcM Tgt β) :
     ConcM.liftMem (Zig.memcpy size da sa d s k k) >>= rest = ConcM.liftMem (Zig.memcpy size da sa d s k l) >>= rest := by
+  rw [BitVec.eq_of_toNat_eq h]
+
+/-- `memcpy_countC` where the copy is the last step: its result is mapped. -/
+theorem memcpy_countC_map {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr) (f : Unit → β) :
+    (f <$> ConcM.liftMem (Zig.memcpy size da sa d s k k) : ConcM Tgt β) = f <$> ConcM.liftMem (Zig.memcpy size da sa d s k l) := by
   rw [BitVec.eq_of_toNat_eq h]
 
 /-- What the mapped results of a run satisfy, its results satisfy through the map. -/

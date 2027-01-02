@@ -22815,6 +22815,7 @@ def rawNames_eq : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
@@ -22827,6 +22828,7 @@ def rawNames_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u3
 
 def rawCalled_le : Table := rawNames_le
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
   have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
@@ -22835,6 +22837,7 @@ theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
 
@@ -22876,6 +22879,7 @@ instance : Environment Threads.Tgt rawProgram := .empty (by decide +kernel)
 theorem rawOpen : openCall Threads.Tgt program = openCall Threads.Tgt rawProgram :=
   openCall_of_shells rawShells rfl (.inl (by decide +kernel))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Threads.Tgt rawProgram table concTable n args) (runConc Threads.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩

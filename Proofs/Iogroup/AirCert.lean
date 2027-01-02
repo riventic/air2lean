@@ -35681,6 +35681,7 @@ def rawNames_eq : Table := ["debug.assert"]
 
 def rawCalled_eq : Table := rawNames_eq
 
+set_option maxHeartbeats 400000 in
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rawLookup_4, lookup_debug_assert, raw_bound_4.mono (by decide)⟩, trivial⟩
@@ -35689,6 +35690,7 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (closed_of_calls ⟨⟨source_4, false, _, lookup_debug_assert, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
+set_option maxHeartbeats 400000 in
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
   closed_of_calls ⟨⟨source_4, false, _, lookup_debug_assert, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
@@ -35708,6 +35710,7 @@ instance : Environment Iogroup.Tgt rawProgram := .empty (by decide +kernel)
 theorem rawOpen : openCall Iogroup.Tgt program = openCall Iogroup.Tgt rawProgram :=
   openCall_of_shells rawShells rfl (.inl (by decide +kernel))
 
+set_option maxHeartbeats 400000 in
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Iogroup.Tgt rawProgram table concTable n args) (runConc Iogroup.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program table := ⟨⟨raw_4, source_4, rawLookup_4, lookup_debug_assert, raw_bound_4.mono (by decide)⟩, trivial⟩
