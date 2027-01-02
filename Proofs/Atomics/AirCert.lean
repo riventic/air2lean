@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLoop
 import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
@@ -22611,7 +22612,7 @@ def enc_push : Atomics.pushExit → Exit
 
 set_option maxHeartbeats 3200000 in
 theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Atomics.pushLocals) :
+    (s : Atomics.pushLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, (.cell 1 4 []))) :
     (execIteration ⟨program, air_push, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
@@ -22660,7 +22661,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -22668,7 +22669,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     | rfl)
 
 theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Atomics.pushLocals) :
+    (s : Atomics.pushLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, (.cell 1 4 []))) :
     (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
@@ -22718,18 +22719,17 @@ theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$> (Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 12) Atomics.push.again12 enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h))))
-    (fun s => push_loop12_body call args slots env st x0 h0 h1 s)
+    (fun t => push_loop12_body call args slots env st x0 t h0 h1)
     (by intro e; cases e <;> rfl) s
 
 theorem push_loop12_exits (x0 : Zig.Ptr) (s : Atomics.pushLocals) :
     Returns (fun r => Exit.again 12 (enc_push r.1) = false ∧ exitOk [11] [] (enc_push r.1) = true) ((Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 4 (.cell 1 4 []))
   exact returns_transfer (P := fun e => Exit.again 12 e = false ∧ exitOk [11] [] e = true) (F := fun s : Atomics.pushLocals => (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.h))))
-    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 s (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 12 _ env [11] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨57, 1, (.line 3)⟩,
+theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
     ⟨59, 1, (.line 4)⟩,
@@ -22775,17 +22775,16 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
     ⟨75, 1, (.line 6)⟩,
     ⟨76, 1, (.dbg none none)⟩,
     ⟨45, 14, (.repeat 12)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (4, .cell 1 4 []))
-    (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) :
+    (x0 : Zig.Ptr) (s : Atomics.pushLocals)
+    (h : env 0 = some (0, (Value.ptr x0)) ∧ env 1 = some (4, (.cell 1 4 [])) ∧ st.cells 1 = some (Value.int false 32 s.h)) :
     (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 B env).run st =
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$>
-        (Zig.loop (Atomics.push.loop12 (Value.toPtr (env.val 0))) Atomics.push.again12).run { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) } := by
+        (Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s := by
   subst hB
-  have e : (Frame.setCell st 1 (some (Value.int false 32 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }.h))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc1]
+  obtain ⟨h0, h1, hc1⟩ := h
+  have e : (Frame.setCell st 1 (some (Value.int false 32 s.h))) = st := by rw [Frame.setCell_eq _ _ _ hc1]
   conv => lhs; rw [← e]
-  exact push_loop12_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
+  exact push_loop12_comm call args slots env st x0 s h0 h1
 
 set_option maxHeartbeats 4400000 in
 set_option maxRecDepth 1744 in
@@ -22794,12 +22793,13 @@ theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_returns (push_loop12_exits _ _) ?_
+    | ((try with_reducible refine Cert.loop_alone ?_); (first | with_reducible refine Cert.loop_bind (push_loop12 _ _ _ _ _ _ rfl _ _ ?_) (push_loop12_exits _ _) (id_map _) ?_ | with_reducible refine Cert.loop_map (push_loop12 _ _ _ _ _ _ rfl _ _ ?_) (push_loop12_exits _ _) (id_map _) ?_ | with_reducible refine Cert.loop_self (push_loop12 _ _ _ _ _ _ rfl _ _ ?_) (push_loop12_exits _ _) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_abiCalls, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

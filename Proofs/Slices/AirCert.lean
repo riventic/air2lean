@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
+import Air2Lean.SemLoop
 import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
@@ -20231,7 +20232,7 @@ def enc_indexOfScalar : Slices.indexOfScalarExit → Exit
 
 set_option maxHeartbeats 1600000 in
 theorem indexOfScalar_loop4_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 8)
-    (h0 : env 0 = some (0, (Value.int false 8 x0))) (h1 : env 1 = some (2, .cell 1 2 [])) (s : Slices.indexOfScalarLocals) (m : Zig.Mem) :
+    (s : Slices.indexOfScalarLocals) (h0 : env 0 = some (0, (Value.int false 8 x0))) (h1 : env 1 = some (2, (.cell 1 2 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_indexOfScalar, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨5, 4, (.load (.inst 1))⟩,
     ⟨6, 3, (.block #[⟨7, 6, (.bitcast false (.inst 5))⟩,
     ⟨8, 7, (.cmp .lt (.inst 7) (.int 6 (12 : Int)))⟩,
@@ -20251,7 +20252,7 @@ theorem indexOfScalar_loop4_body (call : Oracle) (args : List Value) (slots : Li
     ⟨21, 5, (.repeat 4)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 64 s.local1)))).run m =
       ((fun r => (enc_indexOfScalar r.1, (Frame.setCell st 1 (some (Value.int false 64 r.2.local1))))) <$> (Slices.indexOfScalar.loop4 x0).run s).run m := by
   conv => rhs; rw [Slices.indexOfScalar.loop4]
-  simp (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, h0, h1, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -20259,7 +20260,7 @@ theorem indexOfScalar_loop4_body (call : Oracle) (args : List Value) (slots : Li
     | rfl)
 
 theorem indexOfScalar_loop4_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 8)
-    (h0 : env 0 = some (0, (Value.int false 8 x0))) (h1 : env 1 = some (2, .cell 1 2 [])) (s : Slices.indexOfScalarLocals) :
+    (s : Slices.indexOfScalarLocals) (h0 : env 0 = some (0, (Value.int false 8 x0))) (h1 : env 1 = some (2, (.cell 1 2 []))) :
     (execLoop ⟨program, air_indexOfScalar, args, call, (fun _ => none), slots⟩ 4 #[⟨5, 4, (.load (.inst 1))⟩,
     ⟨6, 3, (.block #[⟨7, 6, (.bitcast false (.inst 5))⟩,
     ⟨8, 7, (.cmp .lt (.inst 7) (.int 6 (12 : Int)))⟩,
@@ -20280,7 +20281,7 @@ theorem indexOfScalar_loop4_comm (call : Oracle) (args : List Value) (slots : Li
       mapRes enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1)))) <$> (Zig.loop (Slices.indexOfScalar.loop4 x0) Slices.indexOfScalar.again4).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 4) Slices.indexOfScalar.again4 enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1))))
-    (fun s => StateT.ext fun m => indexOfScalar_loop4_body call args slots env st x0 h0 h1 s m)
+    (fun t => StateT.ext fun m => indexOfScalar_loop4_body call args slots env st x0 t h0 h1 m)
     (by intro e; cases e <;> rfl) s
 
 theorem indexOfScalar_loop4_exits (x0 : BitVec 8) (s : Slices.indexOfScalarLocals) (m : Zig.Mem) (r : (Slices.indexOfScalarExit × Slices.indexOfScalarLocals) × Zig.Mem)
@@ -20288,11 +20289,10 @@ theorem indexOfScalar_loop4_exits (x0 : BitVec 8) (s : Slices.indexOfScalarLocal
     Exit.again 4 (enc_indexOfScalar r.1.1) = false ∧ exitOk [3] [] (enc_indexOfScalar r.1.1) = true := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 8 x0)) 1 2 (.cell 1 2 []))
   exact ok_transfer (F := fun s : Slices.indexOfScalarLocals => (Frame.setCell ({} : Frame) 1 (some (Value.int false 64 s.local1))))
-    (indexOfScalar_loop4_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (indexOfScalar_loop4_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 s (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 4 _ env [3] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem indexOfScalar_loop4 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨5, 4, (.load (.inst 1))⟩,
+theorem indexOfScalar_loop4 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨5, 4, (.load (.inst 1))⟩,
     ⟨6, 3, (.block #[⟨7, 6, (.bitcast false (.inst 5))⟩,
     ⟨8, 7, (.cmp .lt (.inst 7) (.int 6 (12 : Int)))⟩,
     ⟨9, 5, (.condBr (.inst 8) #[⟨10, 0, (.ptrElemVal (.ptrConst 9 0 0) (.inst 5))⟩,
@@ -20309,17 +20309,16 @@ theorem indexOfScalar_loop4 (call : Oracle) (args : List Value) (slots : List (I
     ⟨19, 4, (.arith .add .unchecked (.inst 5) (.int 4 (1 : Int)))⟩,
     ⟨20, 3, (.store (.inst 1) (.inst 19))⟩,
     ⟨21, 5, (.repeat 4)⟩])
-    (h0 : env 0 = some (0, (Value.int false 8 (Value.toBV 8 (env.val 0))))) (h1 : env 1 = some (2, .cell 1 2 []))
-    (hc1 : st.cells 1 = some (Value.int false 64 (Value.toBV 64 (st.cell 1)))) :
+    (x0 : BitVec 8) (s : Slices.indexOfScalarLocals)
+    (h : env 0 = some (0, (Value.int false 8 x0)) ∧ env 1 = some (2, (.cell 1 2 [])) ∧ st.cells 1 = some (Value.int false 64 s.local1)) :
     (execLoop ⟨program, air_indexOfScalar, args, call, (fun _ => none), slots⟩ 4 B env).run st =
       mapRes enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1)))) <$>
-        (Zig.loop (Slices.indexOfScalar.loop4 (Value.toBV 8 (env.val 0))) Slices.indexOfScalar.again4).run { (default : Slices.indexOfScalarLocals) with local1 := (Value.toBV 64 (st.cell 1)) } := by
+        (Zig.loop (Slices.indexOfScalar.loop4 x0) Slices.indexOfScalar.again4).run s := by
   subst hB
-  have e : (Frame.setCell st 1 (some (Value.int false 64 { (default : Slices.indexOfScalarLocals) with local1 := (Value.toBV 64 (st.cell 1)) }.local1))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc1]
+  obtain ⟨h0, h1, hc1⟩ := h
+  have e : (Frame.setCell st 1 (some (Value.int false 64 s.local1))) = st := by rw [Frame.setCell_eq _ _ _ hc1]
   conv => lhs; rw [← e]
-  exact indexOfScalar_loop4_comm call args slots env st (Value.toBV 8 (env.val 0)) h0 h1 { (default : Slices.indexOfScalarLocals) with local1 := (Value.toBV 64 (st.cell 1)) }
+  exact indexOfScalar_loop4_comm call args slots env st x0 s h0 h1
 
 set_option maxHeartbeats 2000000 in
 /-- `slices.indexOfScalar`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -20327,12 +20326,13 @@ theorem indexOfScalar_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_indexOfScalar [(Value.int false 8 p0)]).run m =
       (fun r => ((Value.ofOpt (fun x => (Value.int false 64 x)) r.1), r.2)) <$> (Slices.indexOfScalar p0).run m := by
   conv => rhs; rw [Slices.indexOfScalar]
-  simp (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, indexOfScalar_loop4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => indexOfScalar_loop4_exits _ _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_mem (indexOfScalar_loop4 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => indexOfScalar_loop4_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_mem (indexOfScalar_loop4 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => indexOfScalar_loop4_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_self_mem (indexOfScalar_loop4 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => indexOfScalar_loop4_exits _ _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, indexOfScalar_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_indexOfScalar_name, air_indexOfScalar_dialect, air_indexOfScalar_body, air_indexOfScalar_types, air_indexOfScalar_layouts, air_indexOfScalar_params, air_indexOfScalar_abiCalls, air_indexOfScalar_ioModel, air_indexOfScalar_global0, air_sem, enc_indexOfScalar, policy_indexOfScalar, entry_indexOfScalar, frame_indexOfScalar, source_10, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -20426,7 +20426,7 @@ def enc_reverse : Slices.reverseExit → Exit
 set_option maxHeartbeats 4800000 in
 set_option maxRecDepth 1664 in
 theorem reverse_loop15_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Slice)
-    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 [])) (s : Slices.reverseLocals) (m : Zig.Mem) :
+    (s : Slices.reverseLocals) (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, (.cell 8 9 []))) (h10 : env 10 = some (9, (.cell 10 9 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
     ⟨17, 5, (.load (.inst 8))⟩,
     ⟨18, 5, (.load (.inst 10))⟩,
@@ -20485,7 +20485,7 @@ theorem reverse_loop15_body (call : Oracle) (args : List Value) (slots : List (I
     ⟨71, 8, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))).run m =
       ((fun r => (enc_reverse r.1, (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 r.2.i))) 10 (some (Value.int false 64 r.2.j))))) <$> (Slices.reverse.loop15 x0).run s).run m := by
   conv => rhs; rw [Slices.reverse.loop15]
-  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, h0, h8, h10, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h8, h10, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -20493,7 +20493,7 @@ theorem reverse_loop15_body (call : Oracle) (args : List Value) (slots : List (I
     | rfl)
 
 theorem reverse_loop15_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Slice)
-    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 [])) (s : Slices.reverseLocals) :
+    (s : Slices.reverseLocals) (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, (.cell 8 9 []))) (h10 : env 10 = some (9, (.cell 10 9 []))) :
     (execLoop ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ 15 #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
     ⟨17, 5, (.load (.inst 8))⟩,
     ⟨18, 5, (.load (.inst 10))⟩,
@@ -20553,7 +20553,7 @@ theorem reverse_loop15_comm (call : Oracle) (args : List Value) (slots : List (I
       mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$> (Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 15) Slices.reverse.again15 enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
-    (fun s => StateT.ext fun m => reverse_loop15_body call args slots env st x0 h0 h8 h10 s m)
+    (fun t => StateT.ext fun m => reverse_loop15_body call args slots env st x0 t h0 h8 h10 m)
     (by intro e; cases e <;> rfl) s
 
 theorem reverse_loop15_exits (x0 : Zig.Slice) (s : Slices.reverseLocals) (m : Zig.Mem) (r : (Slices.reverseExit × Slices.reverseLocals) × Zig.Mem)
@@ -20561,11 +20561,10 @@ theorem reverse_loop15_exits (x0 : Zig.Slice) (s : Slices.reverseLocals) (m : Zi
     Exit.again 15 (enc_reverse r.1.1) = false ∧ exitOk [14] [] (enc_reverse r.1.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice x0)) 8 9 (.cell 8 9 [])) 10 9 (.cell 10 9 []))
   exact ok_transfer (F := fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell ({} : Frame) 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
-    (reverse_loop15_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (reverse_loop15_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 15 _ env [14] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem reverse_loop15 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+theorem reverse_loop15 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
     ⟨17, 5, (.load (.inst 8))⟩,
     ⟨18, 5, (.load (.inst 10))⟩,
     ⟨19, 6, (.bitcast false (.inst 17))⟩,
@@ -20621,17 +20620,16 @@ theorem reverse_loop15 (call : Oracle) (args : List Value) (slots : List (InstId
     ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
     ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
     ⟨71, 8, (.repeat 15)⟩])
-    (h0 : env 0 = some (0, (Value.slice (Value.toSlice (env.val 0))))) (h8 : env 8 = some (9, .cell 8 9 [])) (h10 : env 10 = some (9, .cell 10 9 []))
-    (hc8 : st.cells 8 = some (Value.int false 64 (Value.toBV 64 (st.cell 8)))) (hc10 : st.cells 10 = some (Value.int false 64 (Value.toBV 64 (st.cell 10)))) :
+    (x0 : Zig.Slice) (s : Slices.reverseLocals)
+    (h : env 0 = some (0, (Value.slice x0)) ∧ env 8 = some (9, (.cell 8 9 [])) ∧ env 10 = some (9, (.cell 10 9 [])) ∧ st.cells 8 = some (Value.int false 64 s.i) ∧ st.cells 10 = some (Value.int false 64 s.j)) :
     (execLoop ⟨program, air_reverse, args, call, (fun _ => none), slots⟩ 15 B env).run st =
       mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$>
-        (Zig.loop (Slices.reverse.loop15 (Value.toSlice (env.val 0))) Slices.reverse.again15).run { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) } := by
+        (Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s := by
   subst hB
-  have e : (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.i))) 10 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.j))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc8, Frame.setCell_eq _ _ _ hc10]
+  obtain ⟨h0, h8, h10, hc8, hc10⟩ := h
+  have e : (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))) = st := by rw [Frame.setCell_eq _ _ _ hc8, Frame.setCell_eq _ _ _ hc10]
   conv => lhs; rw [← e]
-  exact reverse_loop15_comm call args slots env st (Value.toSlice (env.val 0)) h0 h8 h10 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }
+  exact reverse_loop15_comm call args slots env st x0 s h0 h8 h10
 
 set_option maxHeartbeats 6200000 in
 set_option maxRecDepth 2080 in
@@ -20640,12 +20638,13 @@ theorem reverse_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) :
     (execFunc program call air_reverse [(Value.slice p0)]).run m =
       (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
   conv => rhs; rw [Slices.reverse]
-  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, reverse_loop15, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => reverse_loop15_exits _ _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_mem (reverse_loop15 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => reverse_loop15_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_mem (reverse_loop15 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => reverse_loop15_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_self_mem (reverse_loop15 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => reverse_loop15_exits _ _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, reverse_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_reverse_name, air_reverse_dialect, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_reverse_abiCalls, air_reverse_ioModel, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -20748,7 +20747,7 @@ def enc_sumZ : Slices.sumZExit → Exit
 
 set_option maxHeartbeats 1600000 in
 theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) (m : Zig.Mem) :
+    (s : Slices.sumZLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, (.cell 1 5 []))) (h3 : env 3 = some (6, (.cell 3 6 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -20774,7 +20773,7 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstI
     ⟨23, 8, (.repeat 6)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))).run m =
       ((fun r => (enc_sumZ r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.sum))) 3 (some (Value.int false 64 r.2.i))))) <$> (Slices.sumZ.loop6 x0).run s).run m := by
   conv => rhs; rw [Slices.sumZ.loop6]
-  simp (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, h0, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -20782,7 +20781,7 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstI
     | rfl)
 
 theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) :
+    (s : Slices.sumZLocals) (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, (.cell 1 5 []))) (h3 : env 3 = some (6, (.cell 3 6 []))) :
     (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -20809,7 +20808,7 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstI
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$> (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Slices.sumZ.again6 enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (fun s => StateT.ext fun m => sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
+    (fun t => StateT.ext fun m => sumZ_loop6_body call args slots env st x0 t h0 h1 h3 m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)
@@ -20817,11 +20816,10 @@ theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r
     Exit.again 6 (enc_sumZ r.1.1) = false ∧ exitOk [5] [] (enc_sumZ r.1.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1 5 [])) 3 6 (.cell 3 6 []))
   exact ok_transfer (F := fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]))
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
+theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
     ⟨9, 10, (.ptrElemVal (.inst 0) (.inst 8))⟩,
@@ -20844,17 +20842,16 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × 
     ⟨20, 3, (.store (.inst 3) (.inst 19))⟩,
     ⟨21, 8, (.br 7 .void)⟩] #[⟨22, 8, (.br 5 .void)⟩])⟩])⟩,
     ⟨23, 8, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 []))
-    (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
+    (x0 : Zig.Ptr) (s : Slices.sumZLocals)
+    (h : env 0 = some (0, (Value.ptr x0)) ∧ env 1 = some (5, (.cell 1 5 [])) ∧ env 3 = some (6, (.cell 3 6 [])) ∧ st.cells 1 = some (Value.int false 32 s.sum) ∧ st.cells 3 = some (Value.int false 64 s.i)) :
     (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$>
-        (Zig.loop (Slices.sumZ.loop6 (Value.toPtr (env.val 0))) Slices.sumZ.again6).run { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) } := by
+        (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   subst hB
-  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }.sum))) 3 (some (Value.int false 64 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }.i))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
+  obtain ⟨h0, h1, h3, hc1, hc3⟩ := h
+  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))) = st := by rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
-  exact sumZ_loop6_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 h3 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }
+  exact sumZ_loop6_comm call args slots env st x0 s h0 h1 h3
 
 set_option maxHeartbeats 2400000 in
 /-- `slices.sumZ`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -20862,12 +20859,13 @@ theorem sumZ_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_sumZ [(Value.ptr p0)]).run m =
       (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumZ p0).run m := by
   conv => rhs; rw [Slices.sumZ]
-  simp (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => sumZ_loop6_exits _ _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_mem (sumZ_loop6 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => sumZ_loop6_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_mem (sumZ_loop6 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => sumZ_loop6_exits _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_self_mem (sumZ_loop6 _ _ _ _ _ _ rfl _ _ ?_) (fun r hr => sumZ_loop6_exits _ _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_abiCalls, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -21163,7 +21161,7 @@ def enc_sumSlice : Slices.sumSliceExit → Exit
 
 set_option maxHeartbeats 1400000 in
 theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    (s : Slices.sumSliceLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, (.cell 1 3 []))) (h3 : env 3 = some (4, (.cell 3 4 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -21183,7 +21181,7 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     ⟨22, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumSlice r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.t))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Slices.sumSlice.loop7 a0 x5).run s := by
   conv => rhs; rw [Slices.sumSlice.loop7]
-  simp (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -21191,7 +21189,7 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     | rfl)
 
 theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    (s : Slices.sumSliceLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, (.cell 1 3 []))) (h3 : env 3 = some (4, (.cell 3 4 []))) (m : Zig.Mem) :
     ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -21212,7 +21210,7 @@ theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
       (fun r => (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Slices.sumSlice.again7 enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun s m => sumSlice_loop7_body call a0 p0 hs0 args slots env st x5 h0 h5 h1 h3 s m)
+    (fun t m => sumSlice_loop7_body call a0 p0 hs0 args slots env st x5 t h0 h5 h1 h3 m)
     (by intro e; cases e <;> rfl) s m
 
 theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x5 : BitVec 64) (s : Slices.sumSliceLocals) (r : Slices.sumSliceExit × Slices.sumSliceLocals)
@@ -21220,11 +21218,10 @@ theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0
     Exit.again 7 (enc_sumSlice r.1) = false ∧ exitOk [6] [] (enc_sumSlice r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 4 (.cell 3 4 []))
   exact ok_transfer_pure (F := fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
+theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
     ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -21241,31 +21238,31 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
     ⟨20, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
     ⟨21, 2, (.store (.inst 3) (.inst 20))⟩,
     ⟨22, 6, (.repeat 7)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
-    (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
+    (x5 : BitVec 64) (s : Slices.sumSliceLocals)
+    (h : env 0 = some (0, (Value.slice p0)) ∧ env 5 = some (5, (Value.int false 64 x5)) ∧ env 1 = some (3, (.cell 1 3 [])) ∧ env 3 = some (4, (.cell 3 4 [])) ∧ st.cells 1 = some (Value.int false 32 s.t) ∧ st.cells 3 = some (Value.int false 64 s.local3)) :
     (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) <$>
-        (Zig.loop (Slices.sumSlice.loop7 a0 (Value.toBV 64 (env.val 5))) Slices.sumSlice.again7).run { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
+        (Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s) := by
   subst hB
-  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.t))) 3 (some (Value.int false 64 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.local3))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
+  obtain ⟨h0, h5, h1, h3, hc1, hc3⟩ := h
+  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))) = st := by rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact sumSlice_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+  exact sumSlice_loop7_comm call a0 p0 hs0 args slots env st x5 s h0 h5 h1 h3 m
 
 /-- `slices.sumSlice` run with the items of its slices as a view equals the generated definition. -/
 theorem sumSlice_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 : a0.size = p0.len.toNat) (m : Zig.Mem) :
     (execFuncV program call (view_sumSlice a0) air_sumSlice [Value.slice p0]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0 := by
   conv => rhs; rw [Slices.sumSlice]
-  simp (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_sumSlice, len_of_size hs0, hs0, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => sumSlice_loop7_exits a0 p0 hs0 _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_pure (sumSlice_loop7 _ a0 p0 hs0 _ _ _ _ _ rfl _ _ ?_) (fun r hr => sumSlice_loop7_exits a0 p0 hs0 _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_pure (sumSlice_loop7 _ a0 p0 hs0 _ _ _ _ _ rfl _ _ ?_) (fun r hr => sumSlice_loop7_exits a0 p0 hs0 _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_sumSlice, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_abiCalls, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_sumSlice, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

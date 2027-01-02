@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemLoop
 import Air2Lean.SemRun
 import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
@@ -2932,7 +2933,7 @@ def enc_find : Options.findExit → Exit
 
 set_option maxHeartbeats 1800000 in
 theorem find_loop6_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32) (x4 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h4 : env 4 = some (5, (Value.int false 64 x4))) (h2 : env 2 = some (3, .cell 2 3 [])) (s : Options.findLocals) (m : Zig.Mem) :
+    (s : Options.findLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h4 : env 4 = some (5, (Value.int false 64 x4))) (h2 : env 2 = some (3, (.cell 2 3 []))) (m : Zig.Mem) :
     ((execIteration ⟨program, air_find, args, call, (view_find a0), slots⟩ (Array.toList #[⟨7, 5, (.load (.inst 2))⟩,
     ⟨8, 4, (.block #[⟨9, 7, (.bitcast false (.inst 7))⟩,
     ⟨10, 7, (.bitcast false (.inst 4))⟩,
@@ -2953,7 +2954,7 @@ theorem find_loop6_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice
     ⟨24, 6, (.repeat 6)⟩]) env).run (Frame.setCell st 2 (some (Value.int false 64 s.local2)))).run m =
       (fun r => ((enc_find r.1, (Frame.setCell st 2 (some (Value.int false 64 r.2.local2)))), m)) <$> (Options.find.loop6 a0 x1 x4).run s := by
   conv => rhs; rw [Options.find.loop6]
-  simp (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -2961,7 +2962,7 @@ theorem find_loop6_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice
     | rfl)
 
 theorem find_loop6_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32) (x4 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h4 : env 4 = some (5, (Value.int false 64 x4))) (h2 : env 2 = some (3, .cell 2 3 [])) (s : Options.findLocals) (m : Zig.Mem) :
+    (s : Options.findLocals) (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (1, (Value.int false 32 x1))) (h4 : env 4 = some (5, (Value.int false 64 x4))) (h2 : env 2 = some (3, (.cell 2 3 []))) (m : Zig.Mem) :
     ((execLoop ⟨program, air_find, args, call, (view_find a0), slots⟩ 6 #[⟨7, 5, (.load (.inst 2))⟩,
     ⟨8, 4, (.block #[⟨9, 7, (.bitcast false (.inst 7))⟩,
     ⟨10, 7, (.bitcast false (.inst 4))⟩,
@@ -2983,7 +2984,7 @@ theorem find_loop6_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice
       (fun r => (mapRes enc_find (fun s : Options.findLocals => (Frame.setCell st 2 (some (Value.int false 64 s.local2)))) r, m)) <$> (Zig.loop (Options.find.loop6 a0 x1 x4) Options.find.again6).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 6) Options.find.again6 enc_find (fun s : Options.findLocals => (Frame.setCell st 2 (some (Value.int false 64 s.local2))))
-    (fun s m => find_loop6_body call a0 p0 hs0 args slots env st x1 x4 h0 h1 h4 h2 s m)
+    (fun t m => find_loop6_body call a0 p0 hs0 args slots env st x1 x4 t h0 h1 h4 h2 m)
     (by intro e; cases e <;> rfl) s m
 
 theorem find_loop6_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x1 : BitVec 32) (x4 : BitVec 64) (s : Options.findLocals) (r : Options.findExit × Options.findLocals)
@@ -2991,11 +2992,10 @@ theorem find_loop6_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.siz
     Exit.again 6 (enc_find r.1) = false ∧ exitOk [5] [] (enc_find r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 1 (Value.int false 32 x1)) 4 5 (Value.int false 64 x4)) 2 3 (.cell 2 3 []))
   exact ok_transfer_pure (F := fun s : Options.findLocals => (Frame.setCell ({} : Frame) 2 (some (Value.int false 64 s.local2))))
-    (fun m => find_loop6_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x1 x4 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => find_loop6_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x1 x4 s (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) m)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem find_loop6 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨7, 5, (.load (.inst 2))⟩,
+theorem find_loop6 (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = #[⟨7, 5, (.load (.inst 2))⟩,
     ⟨8, 4, (.block #[⟨9, 7, (.bitcast false (.inst 7))⟩,
     ⟨10, 7, (.bitcast false (.inst 4))⟩,
     ⟨11, 8, (.cmp .lt (.inst 9) (.inst 10))⟩,
@@ -3013,31 +3013,31 @@ theorem find_loop6 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) 
     ⟨22, 5, (.arith .add .unchecked (.inst 7) (.int 5 (1 : Int)))⟩,
     ⟨23, 4, (.store (.inst 2) (.inst 22))⟩,
     ⟨24, 6, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h4 : env 4 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 4))))) (h2 : env 2 = some (3, .cell 2 3 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
-    (hc2 : st.cells 2 = some (Value.int false 64 (Value.toBV 64 (st.cell 2)))) :
+    (x1 : BitVec 32) (x4 : BitVec 64) (s : Options.findLocals)
+    (h : env 0 = some (0, (Value.slice p0)) ∧ env 1 = some (1, (Value.int false 32 x1)) ∧ env 4 = some (5, (Value.int false 64 x4)) ∧ env 2 = some (3, (.cell 2 3 [])) ∧ st.cells 2 = some (Value.int false 64 s.local2)) :
     (execLoop ⟨program, air_find, args, call, (view_find a0), slots⟩ 6 B env).run st =
       StateT.lift (mapRes enc_find (fun s : Options.findLocals => (Frame.setCell st 2 (some (Value.int false 64 s.local2)))) <$>
-        (Zig.loop (Options.find.loop6 a0 (Value.toBV 32 (env.val 1)) (Value.toBV 64 (env.val 4))) Options.find.again6).run { (default : Options.findLocals) with local2 := (Value.toBV 64 (st.cell 2)) }) := by
+        (Zig.loop (Options.find.loop6 a0 x1 x4) Options.find.again6).run s) := by
   subst hB
-  have e : (Frame.setCell st 2 (some (Value.int false 64 { (default : Options.findLocals) with local2 := (Value.toBV 64 (st.cell 2)) }.local2))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc2]
+  obtain ⟨h0, h1, h4, h2, hc2⟩ := h
+  have e : (Frame.setCell st 2 (some (Value.int false 64 s.local2))) = st := by rw [Frame.setCell_eq _ _ _ hc2]
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact find_loop6_comm call a0 (Value.toSlice (env.val 0)) hs0 args slots env st (Value.toBV 32 (env.val 1)) (Value.toBV 64 (env.val 4)) h0 h1 h4 h2 { (default : Options.findLocals) with local2 := (Value.toBV 64 (st.cell 2)) } m
+  exact find_loop6_comm call a0 p0 hs0 args slots env st x1 x4 s h0 h1 h4 h2 m
 
 /-- `options.find` run with the items of its slices as a view equals the generated definition. -/
 theorem find_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 : a0.size = p0.len.toNat) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFuncV program call (view_find a0) air_find [Value.slice p0, (Value.int false 32 p1)]).run m =
       (fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1 := by
   conv => rhs; rw [Options.find]
-  simp (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_find, len_of_size hs0, hs0, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
-    | (refine bind_congr_ok _ _ (fun r hr => find_loop6_exits a0 p0 hs0 _ _ _ r hr) ?_
+    | ((try with_reducible refine Cert.loop_alone_mem ?_); (first | with_reducible refine Cert.loop_bind_pure (find_loop6 _ a0 p0 hs0 _ _ _ _ _ rfl _ _ _ ?_) (fun r hr => find_loop6_exits a0 p0 hs0 _ _ _ r hr) (id_map _) ?_ | with_reducible refine Cert.loop_map_pure (find_loop6 _ a0 p0 hs0 _ _ _ _ _ rfl _ _ _ ?_) (fun r hr => find_loop6_exits a0 p0 hs0 _ _ _ r hr) (id_map _) ?_)
+       focus (first | exact True.intro | (simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk, and_self]; done))
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_find_name, air_find_dialect, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_abiCalls, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, Cert.after_loop, Cert.after_dispatch, mapRes, id_eq, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
